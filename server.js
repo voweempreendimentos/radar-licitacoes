@@ -1,0 +1,150 @@
+import fs from 'node:fs';
+import express from 'express';
+
+// Carrega .env simples (sem dependência extra) — antes dos outros módulos
+if (fs.existsSync('.env')) {
+  for (const line of fs.readFileSync('.env', 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^"(.*)"$/, '$1');
+  }
+}
+
+const { db } = await import('./lib/db.js');
+const pncp = await import('./lib/pncp.js');
+const lic = await import('./lib/licitacoes.js');
+const auth = await import('./lib/auth.js');
+const alertas = await import('./lib/alertas.js');
+const { enviarWhatsApp } = await import('./lib/notificar.js');
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '100kb' }));
+app.use(express.static('public'));
+app.use('/vendor/bootstrap', express.static('node_modules/bootstrap/dist'));
+app.use('/vendor/bootstrap-icons', express.static('node_modules/bootstrap-icons/font'));
+app.use(auth.carregarUsuario);
+
+// Proteção simples contra CSRF: requisições que alteram dados precisam ser JSON
+app.use((req, res, next) => {
+  if (['POST', 'PUT', 'PATCH'].includes(req.method) && !req.is('application/json')) {
+    return res.status(415).json({ erro: 'Envie JSON' });
+  }
+  next();
+});
+
+const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((err) => {
+  console.error(err);
+  res.status(err.status || 502).json({ erro: err.message || 'Falha ao consultar o PNCP' });
+});
+const erro400 = (fn) => (req, res) => { try { fn(req, res); } catch (e) { res.status(400).json({ erro: e.message }); } };
+
+/* ---------- Dados gerais ---------- */
+app.get('/api/health', (req, res) => res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync() }));
+app.get('/api/meta', (req, res) => res.json({ ufs: pncp.UFS, modalidades: pncp.MODALIDADES, planos: auth.PLANOS, contato: process.env.CONTATO_EMAIL || '' }));
+app.get('/api/estatisticas', (req, res) => res.json(lic.estatisticas()));
+app.get('/api/municipios', (req, res) => {
+  const uf = String(req.query.uf || '');
+  res.json(lic.MUNICIPIOS.filter((m) => m.uf === uf).map(({ ibge, nome }) => ({ ibge, nome })));
+});
+
+/* ---------- Busca ---------- */
+app.get('/api/busca', wrap(async (req, res) => {
+  const { q, uf, modalidade, municipio, status = 'recebendo_proposta', ordenacao, pagina, tam, valorMin, valorMax, encerraAte } = req.query;
+  // Abertas: usa a base local (rápida, com filtros de valor e prazo). Demais: consulta o PNCP ao vivo.
+  if (status === 'recebendo_proposta' && lic.ultimaSync()) {
+    return res.json(lic.buscarLocal({ q, uf, modalidade, ibge: municipio, ordenacao, pagina, tamPagina: tam, valorMin, valorMax, encerraAte }));
+  }
+  const r = await pncp.buscar({ q, uf, modalidade, municipio, status, ordenacao: ['-data', 'data', 'relevancia'].includes(ordenacao) ? ordenacao : '-data', pagina, tamPagina: tam });
+  res.json({ ...r, fonte: 'pncp' });
+}));
+
+app.get('/api/perto', (req, res) => {
+  const { lat, lon } = req.query;
+  if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lon))) return res.status(400).json({ erro: 'Localização inválida' });
+  res.json(lic.buscarPerto({ ...req.query, tamPagina: req.query.tam }));
+});
+
+const okId = (p) => /^\d{14}$/.test(p.cnpj) && /^\d{4}$/.test(p.ano) && /^\d{1,7}$/.test(p.seq);
+app.get('/api/compra/:cnpj/:ano/:seq/itens', wrap(async (req, res) => {
+  if (!okId(req.params)) return res.status(400).json({ erro: 'Parâmetros inválidos' });
+  res.json(await pncp.itens(req.params.cnpj, req.params.ano, req.params.seq));
+}));
+app.get('/api/compra/:cnpj/:ano/:seq/arquivos', wrap(async (req, res) => {
+  if (!okId(req.params)) return res.status(400).json({ erro: 'Parâmetros inválidos' });
+  res.json(await pncp.arquivos(req.params.cnpj, req.params.ano, req.params.seq));
+}));
+
+/* ---------- Conta ---------- */
+app.get('/api/me', (req, res) => res.json(auth.usuarioPublico(req.usuario)));
+app.post('/api/cadastro', auth.limitarTentativas, erro400((req, res) => {
+  const id = auth.cadastrar(req.body || {});
+  auth.definirCookie(res, auth.criarSessao(id));
+  res.status(201).json(auth.usuarioPublico(db.prepare('SELECT * FROM usuarios WHERE id = ?').get(id)));
+}));
+app.post('/api/login', auth.limitarTentativas, erro400((req, res) => {
+  const id = auth.autenticar(req.body || {});
+  auth.definirCookie(res, auth.criarSessao(id));
+  res.json(auth.usuarioPublico(db.prepare('SELECT * FROM usuarios WHERE id = ?').get(id)));
+}));
+app.post('/api/logout', (req, res) => {
+  auth.encerrarSessao(req.sessaoToken);
+  auth.definirCookie(res, null);
+  res.json({ ok: true });
+});
+app.put('/api/me', auth.exigirLogin, erro400((req, res) => {
+  auth.atualizarPerfil(req.usuario.id, req.body || {});
+  res.json(auth.usuarioPublico(db.prepare('SELECT * FROM usuarios WHERE id = ?').get(req.usuario.id)));
+}));
+app.post('/api/me/testar-whatsapp', auth.exigirLogin, wrap(async (req, res) => {
+  const u = req.usuario;
+  if (!u.whatsapp || !u.callmebot_key) return res.status(400).json({ erro: 'Salve o número e a chave primeiro' });
+  await enviarWhatsApp(u.whatsapp, u.callmebot_key, '✅ Radar Licitações: seu WhatsApp está configurado para receber alertas!');
+  res.json({ ok: true });
+}));
+
+/* ---------- Favoritos ---------- */
+app.get('/api/favoritos', auth.exigirLogin, (req, res) => {
+  res.json(db.prepare('SELECT dados FROM favoritos WHERE usuario_id = ? ORDER BY criado_em DESC').all(req.usuario.id).map((r) => JSON.parse(r.dados)));
+});
+app.post('/api/favoritos', auth.exigirLogin, erro400((req, res) => {
+  const it = req.body || {};
+  if (!it.id || typeof it.id !== 'string') throw new Error('Licitação inválida');
+  db.prepare('INSERT OR REPLACE INTO favoritos (usuario_id, licitacao_id, dados) VALUES (?, ?, ?)').run(req.usuario.id, it.id, JSON.stringify(it).slice(0, 20000));
+  res.status(201).json({ ok: true });
+}));
+app.delete('/api/favoritos', auth.exigirLogin, (req, res) => {
+  db.prepare('DELETE FROM favoritos WHERE usuario_id = ? AND licitacao_id = ?').run(req.usuario.id, String(req.query.id || ''));
+  res.status(204).end();
+});
+
+/* ---------- Alertas ---------- */
+app.get('/api/alertas', auth.exigirLogin, (req, res) => res.json(alertas.listar(req.usuario.id)));
+app.post('/api/alertas', auth.exigirLogin, erro400((req, res) => res.status(201).json(alertas.criar(req.usuario, req.body || {}))));
+app.delete('/api/alertas/:id', auth.exigirLogin, (req, res) => { alertas.remover(req.usuario.id, Number(req.params.id)); res.status(204).end(); });
+
+/* ---------- Administração ---------- */
+app.get('/api/admin/usuarios', auth.exigirAdmin, (req, res) => {
+  res.json(db.prepare(`SELECT u.id, u.nome, u.email, u.plano, u.admin, u.criado_em,
+    (SELECT COUNT(*) FROM alertas a WHERE a.usuario_id = u.id) alertas FROM usuarios u ORDER BY u.id DESC`).all());
+});
+app.put('/api/admin/usuarios/:id', auth.exigirAdmin, erro400((req, res) => {
+  const { plano } = req.body || {};
+  if (!auth.PLANOS[plano]) throw new Error('Plano inválido');
+  db.prepare('UPDATE usuarios SET plano = ? WHERE id = ?').run(plano, Number(req.params.id));
+  res.json({ ok: true });
+}));
+app.get('/api/admin/sync', auth.exigirAdmin, (req, res) => res.json({ ...lic.sync, ultimaSync: lic.ultimaSync(), abertas: lic.totalAbertas() }));
+app.post('/api/admin/sync', auth.exigirAdmin, (req, res) => { lic.sincronizar(); res.json({ ok: true }); });
+
+/* ---------- Início ---------- */
+lic.aoSincronizar((info) => alertas.verificarTodos(info));
+
+const PORT = Number(process.env.PORT || 3000);
+app.listen(PORT, () => {
+  console.log(`Radar Licitações rodando em http://localhost:${PORT}`);
+  if (!process.env.SMTP_HOST) console.log('Aviso: SMTP não configurado (.env) — alertas não enviarão e-mail.');
+  const intervalo = Number(process.env.SYNC_INTERVAL_MIN || 180) * 60_000;
+  const ultima = lic.ultimaSync();
+  if (!ultima || Date.now() - new Date(ultima).getTime() > intervalo) lic.sincronizar();
+  setInterval(() => lic.sincronizar(), intervalo);
+});

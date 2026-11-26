@@ -1,0 +1,582 @@
+/* Radar Licitações — frontend (SPA com rotas por hash) */
+const $ = (s, el = document) => el.querySelector(s);
+const view = $('#view');
+let META = { ufs: [], modalidades: {}, planos: {} };
+let USUARIO = null;
+let FAVS = new Set();
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtNum = (n) => (n == null ? '—' : Number(n).toLocaleString('pt-BR'));
+const fmtMoeda = (n) => (n == null ? 'Valor não informado' : Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+const fmtData = (d) => (d ? new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const hojeISO = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10); // horário de Brasília
+
+async function api(url, opts = {}) {
+  if (opts.body && typeof opts.body !== 'string') {
+    opts = { ...opts, body: JSON.stringify(opts.body), headers: { 'Content-Type': 'application/json', ...opts.headers } };
+  }
+  const r = await fetch(url, opts);
+  if (r.status === 204) return null;
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(data.erro || `Erro ${r.status}`); e.status = r.status; throw e; }
+  return data;
+}
+
+function toast(msg) {
+  $('#toastMsg').textContent = msg;
+  bootstrap.Toast.getOrCreateInstance('#toast', { delay: 3000 }).show();
+}
+
+/* ---------- Usuário ---------- */
+async function carregarUsuario() {
+  USUARIO = await api('/api/me').catch(() => null);
+  FAVS = new Set();
+  if (USUARIO) {
+    const favs = await api('/api/favoritos').catch(() => []);
+    favs.forEach((f) => FAVS.add(f.id));
+  }
+  renderUserArea();
+}
+
+function renderUserArea() {
+  $('#favCount').textContent = USUARIO ? FAVS.size : '';
+  $('#menuAdmin').classList.toggle('d-none', !USUARIO?.admin);
+  $('#userArea').innerHTML = USUARIO
+    ? `<div class="dropdown">
+        <button class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-person-circle"></i> ${esc(USUARIO.nome.split(' ')[0])}
+          <span class="badge ${USUARIO.plano === 'pro' ? 'text-bg-warning' : 'text-bg-secondary'}">${esc(USUARIO.planoInfo.nome)}</span></button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><a class="dropdown-item" href="#conta"><i class="bi bi-gear"></i> Minha conta</a></li>
+          <li><a class="dropdown-item" href="#alertas"><i class="bi bi-bell"></i> Meus alertas</a></li>
+          ${USUARIO.admin ? '<li><a class="dropdown-item" href="#admin"><i class="bi bi-shield-lock"></i> Administração</a></li>' : ''}
+          <li><hr class="dropdown-divider"></li>
+          <li><button class="dropdown-item" id="btnSair"><i class="bi bi-box-arrow-right"></i> Sair</button></li>
+        </ul></div>`
+    : '<a class="btn btn-sm btn-light" href="#entrar"><i class="bi bi-person"></i> Entrar</a>';
+  $('#btnSair')?.addEventListener('click', async () => {
+    await api('/api/logout', { method: 'POST', body: {} });
+    await carregarUsuario();
+    location.hash = 'painel';
+  });
+}
+
+function pedirLogin(msg) {
+  return `<div class="card card-body shadow-sm text-center py-5">
+    <i class="bi bi-person-lock fs-1 text-primary"></i>
+    <p class="lead mt-2">${esc(msg)}</p>
+    <div><a class="btn btn-primary" href="#entrar?volta=${encodeURIComponent(location.hash.slice(1))}">Entrar ou criar conta grátis</a></div>
+  </div>`;
+}
+
+/* ---------- Componentes ---------- */
+const loading = (h = 120) => `<div class="skeleton" style="height:${h}px"></div>`;
+const erro = (msg) => `<div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> ${esc(msg)}</div>`;
+
+function kpi(cor, icone, num, lbl, href) {
+  return `<div class="col-sm-6 col-xl-3"><div class="kpi shadow-sm" style="background:${cor}">
+    <div class="kpi-body"><i class="bi ${icone}"></i><div><div class="num">${num}</div><div class="lbl">${lbl}</div></div></div>
+    <a class="kpi-foot" href="${href}">Ver detalhes <i class="bi bi-arrow-right-circle"></i></a>
+  </div></div>`;
+}
+
+function gridUfs(stats) {
+  return `<div class="row g-3">${META.ufs.map((uf) => `
+    <div class="col-6 col-md-4 col-xl-3">
+      <a class="card uf-card shadow-sm" href="#busca?uf=${uf}">
+        <div class="card-body d-flex justify-content-between align-items-start">
+          <span class="sigla">${uf}</span>
+          <div class="text-end"><div class="qtd">${fmtNum(stats.porUf[uf])}</div><small class="text-muted">abertas</small></div>
+        </div>
+        <div class="card-footer bg-white small text-primary">Ver detalhes</div>
+      </a>
+    </div>`).join('')}</div>`;
+}
+
+function highlight(text, q) {
+  const safe = esc(text);
+  const words = (q || '').split(/\s+/).filter((w) => w.length > 2).map((w) => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return words.length ? safe.replace(new RegExp(`(${words.join('|')})`, 'gi'), '<mark>$1</mark>') : safe;
+}
+
+function cardLicitacao(it, q) {
+  const dias = it.encerramentoPropostas ? (new Date(it.encerramentoPropostas) - Date.now()) / 86_400_000 : null;
+  const encHoje = it.encerramentoPropostas?.slice(0, 10) === hojeISO();
+  const prazo = dias == null ? '' : dias < 0 ? '<span class="badge bg-secondary">Prazo encerrado</span>'
+    : encHoje ? '<span class="badge bg-danger">Encerra hoje</span>'
+    : dias <= 2 ? `<span class="badge bg-danger">Encerra em ${Math.ceil(dias)} dia(s)</span>`
+    : `<span class="badge bg-success">${Math.ceil(dias)} dias para propor</span>`;
+  return `<div class="card lic-card shadow-sm mb-3 ${dias != null && dias >= 0 && dias <= 2 ? 'urgente' : ''}">
+    <div class="card-body">
+      <div class="d-flex justify-content-between gap-2">
+        <div>
+          <span class="badge text-bg-primary">${esc(it.modalidade)}</span>
+          <span class="badge text-bg-light border">${esc(it.municipio)}/${esc(it.uf)}</span>
+          ${it.esfera ? `<span class="badge text-bg-light border">${esc(it.esfera)}</span>` : ''}
+          ${it.distanciaKm != null ? `<span class="badge text-bg-info">${it.distanciaKm} km</span>` : ''}
+          ${prazo}
+        </div>
+        <button class="fav-btn" data-fav="${esc(it.id)}" title="Favoritar"><i class="bi ${FAVS.has(it.id) ? 'bi-star-fill' : 'bi-star'}"></i></button>
+      </div>
+      <h6 class="mt-2 mb-1">${esc(it.titulo)} — <span class="text-muted fw-normal">${esc(it.orgao)}</span></h6>
+      <p class="objeto mb-2">${highlight(it.objeto, q)}</p>
+      <div class="d-flex flex-wrap gap-3 small text-muted">
+        <span><i class="bi bi-calendar-event"></i> Publicada: ${fmtData(it.publicacao)}</span>
+        <span><i class="bi bi-hourglass-split"></i> Propostas até: <b>${fmtData(it.encerramentoPropostas)}</b></span>
+        <span class="${it.valor ? 'text-success fw-semibold' : ''}"><i class="bi bi-cash-coin"></i> ${fmtMoeda(it.valor)}</span>
+      </div>
+      <div class="mt-2">
+        <button class="btn btn-sm btn-outline-primary" data-det="${esc(it.id)}"><i class="bi bi-eye"></i> Detalhes, itens e edital</button>
+        ${it.linkPncp ? `<a class="btn btn-sm btn-link" href="${esc(it.linkPncp)}" target="_blank" rel="noopener">Abrir no PNCP <i class="bi bi-box-arrow-up-right"></i></a>` : ''}
+      </div>
+    </div></div>`;
+}
+
+function bindLista(container, items) {
+  const byId = Object.fromEntries(items.map((i) => [i.id, i]));
+  container.addEventListener('click', async (e) => {
+    const fav = e.target.closest('[data-fav]');
+    if (fav) {
+      if (!USUARIO) { toast('Entre na sua conta para salvar favoritos'); return; }
+      const id = fav.dataset.fav;
+      try {
+        if (FAVS.has(id)) { await api('/api/favoritos?id=' + encodeURIComponent(id), { method: 'DELETE' }); FAVS.delete(id); }
+        else { await api('/api/favoritos', { method: 'POST', body: byId[id] }); FAVS.add(id); }
+        fav.innerHTML = `<i class="bi ${FAVS.has(id) ? 'bi-star-fill' : 'bi-star'}"></i>`;
+        $('#favCount').textContent = FAVS.size;
+      } catch (err) { toast(err.message); }
+      return;
+    }
+    const det = e.target.closest('[data-det]');
+    if (det) abrirDetalhe(byId[det.dataset.det]);
+  });
+}
+
+function paginacao(total, pagina, tam, link) {
+  const totalPag = Math.min(Math.ceil(total / tam), 500);
+  if (totalPag <= 1) return '';
+  return `<nav><ul class="pagination justify-content-center">
+    <li class="page-item ${pagina <= 1 ? 'disabled' : ''}"><a class="page-link" href="${link(pagina - 1)}">« Anterior</a></li>
+    <li class="page-item disabled"><span class="page-link">Página ${pagina} de ${fmtNum(totalPag)}</span></li>
+    <li class="page-item ${pagina >= totalPag ? 'disabled' : ''}"><a class="page-link" href="${link(pagina + 1)}">Próxima »</a></li>
+  </ul></nav>`;
+}
+
+/* ---------- Detalhe ---------- */
+async function abrirDetalhe(it) {
+  $('#detTitulo').textContent = `${it.titulo} — ${it.orgao}`;
+  const info = [
+    ['Órgão', `${it.orgao} (CNPJ ${it.orgaoCnpj})`], ['Unidade', it.unidade], ['Local', `${it.municipio}/${it.uf}`],
+    ['Modalidade', it.modalidade], ['Situação', it.situacao], ['Registro de preços', it.srp ? 'Sim' : 'Não'],
+    ['Publicação', fmtData(it.publicacao)], ['Abertura das propostas', fmtData(it.aberturaPropostas)],
+    ['Encerramento das propostas', fmtData(it.encerramentoPropostas)], ['Valor estimado', fmtMoeda(it.valor)],
+    ['Nº controle PNCP', it.id],
+  ];
+  $('#detCorpo').innerHTML = `
+    <p class="lead fs-6">${esc(it.objeto)}</p>
+    <div class="row">${info.map(([k, v]) => `<div class="col-md-4 mb-2"><small class="text-muted d-block">${k}</small>${esc(v)}</div>`).join('')}</div>
+    ${it.linkSistemaOrigem ? `<a class="btn btn-sm btn-success" href="${esc(it.linkSistemaOrigem)}" target="_blank" rel="noopener"><i class="bi bi-send"></i> Participar no sistema de origem</a>` : ''}
+    <hr><h6><i class="bi bi-paperclip"></i> Documentos / Edital</h6><div id="detArq">${loading(40)}</div>
+    <hr><h6><i class="bi bi-list-ul"></i> Itens</h6><div id="detItens">${loading(80)}</div>`;
+  bootstrap.Modal.getOrCreateInstance('#detalheModal').show();
+
+  const base = `/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}`;
+  api(`${base}/arquivos`).then((arqs) => {
+    $('#detArq').innerHTML = arqs?.length ? `<div class="list-group">${arqs.map((a) => `
+      <a class="list-group-item list-group-item-action" href="${esc(a.url)}" target="_blank" rel="noopener">
+        <i class="bi bi-file-earmark-arrow-down"></i> ${esc(a.titulo)} <small class="text-muted">— ${esc(a.tipo)}</small></a>`).join('')}</div>`
+      : '<p class="text-muted">Nenhum documento publicado.</p>';
+  }).catch((e) => { $('#detArq').innerHTML = erro(e.message); });
+
+  api(`${base}/itens`).then((itens) => {
+    if (!itens?.length) { $('#detItens').innerHTML = '<p class="text-muted">Nenhum item informado.</p>'; return; }
+    const total = itens.reduce((s, i) => s + (Number(i.valorTotal) || 0), 0);
+    $('#detItens').innerHTML = `<div class="table-responsive"><table class="table table-sm table-striped align-middle">
+      <thead><tr><th>#</th><th>Descrição</th><th class="text-end">Qtd</th><th>Unid.</th><th class="text-end">Valor unit.</th><th class="text-end">Total</th><th>Benefício</th></tr></thead>
+      <tbody>${itens.map((i) => `<tr><td>${i.numeroItem}</td><td>${esc(i.descricao)}</td><td class="text-end">${fmtNum(i.quantidade)}</td>
+        <td>${esc(i.unidadeMedida)}</td><td class="text-end">${i.orcamentoSigiloso ? 'Sigiloso' : fmtMoeda(i.valorUnitarioEstimado)}</td>
+        <td class="text-end">${i.orcamentoSigiloso ? 'Sigiloso' : fmtMoeda(i.valorTotal)}</td><td><small>${esc(i.tipoBeneficioNome)}</small></td></tr>`).join('')}</tbody>
+      <tfoot><tr><th colspan="5" class="text-end">Total estimado</th><th class="text-end">${fmtMoeda(total)}</th><th></th></tr></tfoot>
+    </table></div>`;
+  }).catch((e) => { $('#detItens').innerHTML = erro(e.message); });
+}
+
+/* ---------- Estatísticas (atualiza enquanto sincroniza) ---------- */
+let statsTimer;
+async function comStats(render, onErr) {
+  clearTimeout(statsTimer);
+  const rotaAtual = location.hash;
+  try {
+    const s = await api('/api/estatisticas');
+    if (location.hash !== rotaAtual) return;
+    render(s);
+    if (s.sincronizando || s.encerradas == null) statsTimer = setTimeout(() => location.hash === rotaAtual && comStats(render, onErr), 5000);
+  } catch (e) { onErr(e); }
+}
+const rodapeStats = (s) => `<p class="small text-muted mt-3">${s.sincronizando
+  ? `<span class="spinner-border spinner-border-sm"></span> Baixando licitações do PNCP… ${s.progresso}%`
+  : `Base atualizada em ${fmtData(s.atualizadoEm)}`}</p>`;
+
+/* ---------- Páginas ---------- */
+function pgPainel() {
+  view.innerHTML = `<h2 class="fw-light mb-3">Painel geral</h2><div id="aviso"></div><div class="row g-3 mb-4" id="kpis">${loading()}</div>
+    <h3 class="fw-light border-bottom pb-2 mb-3"><a href="#busca">Licitações</a> » Abertas por estado</h3><div id="ufs">${loading(300)}</div>`;
+  comStats((s) => {
+    $('#aviso').innerHTML = s.sincronizando && !s.atualizadoEm
+      ? `<div class="alert alert-info">Primeira carga: baixando todas as licitações abertas do PNCP (${s.progresso}%). Isso leva alguns minutos e acontece só uma vez.
+         <div class="progress mt-2" style="height:6px"><div class="progress-bar" style="width:${s.progresso}%"></div></div></div>` : '';
+    $('#kpis').innerHTML =
+      kpi('#337ab7', 'bi-archive', fmtNum(s.encerradas), 'Licitações encerradas', '#busca?status=encerradas') +
+      kpi('#5cb85c', 'bi-list-check', fmtNum(s.abertas), 'Licitações abertas', '#busca') +
+      kpi('#f0ad4e', 'bi-alarm', fmtNum(s.vencendoHoje), 'Vencendo hoje', '#vencendo') +
+      kpi('#d9534f', 'bi-lightning-charge', fmtNum(s.publicadasHoje), 'Publicadas hoje', `#busca?ordenacao=-data`);
+    $('#ufs').innerHTML = gridUfs(s) + rodapeStats(s);
+  }, (e) => view.insertAdjacentHTML('afterbegin', erro(e.message)));
+}
+
+function pgEstados() {
+  view.innerHTML = `<h2 class="fw-light mb-3">Licitações abertas por estado</h2><div id="ufs">${loading(300)}</div>`;
+  comStats((s) => { $('#ufs').innerHTML = gridUfs(s) + rodapeStats(s); }, (e) => { $('#ufs').innerHTML = erro(e.message); });
+}
+
+function pgModalidades() {
+  view.innerHTML = `<h2 class="fw-light mb-3">Licitações abertas por modalidade</h2><div id="mods">${loading(300)}</div>`;
+  comStats((s) => {
+    $('#mods').innerHTML = `<div class="row g-3">${[...s.porModalidade].sort((a, b) => b.total - a.total).map((m) => `
+      <div class="col-sm-6 col-xl-4"><a class="card uf-card shadow-sm" href="#busca?modalidade=${m.id}">
+        <div class="card-body d-flex justify-content-between align-items-center"><span class="fs-5">${esc(m.nome)}</span><span class="qtd">${fmtNum(m.total)}</span></div>
+      </a></div>`).join('')}</div>` + rodapeStats(s);
+  }, (e) => { $('#mods').innerHTML = erro(e.message); });
+}
+
+function pgPreco() {
+  const faixas = [
+    ['Até R$ 50 mil', '', 50000], ['R$ 50 mil a R$ 200 mil', 50000, 200000], ['R$ 200 mil a R$ 1 milhão', 200000, 1000000],
+    ['R$ 1 a 5 milhões', 1000000, 5000000], ['R$ 5 a 20 milhões', 5000000, 20000000], ['Acima de R$ 20 milhões', 20000000, ''],
+  ];
+  view.innerHTML = `<h2 class="fw-light mb-3">Licitações abertas por faixa de preço</h2>
+    <p class="text-muted">Pelo valor total estimado informado pelo órgão. Algumas licitações não informam valor (orçamento sigiloso).</p>
+    <div class="row g-3">${faixas.map(([nome, min, max]) => `
+      <div class="col-sm-6 col-xl-4"><a class="card uf-card shadow-sm" href="#busca?${new URLSearchParams({ valorMin: min, valorMax: max, ordenacao: '-valor' })}">
+        <div class="card-body"><i class="bi bi-cash-stack text-success fs-3"></i><div class="fs-5 mt-1">${nome}</div></div>
+        <div class="card-footer bg-white small text-primary">Ver licitações</div></a></div>`).join('')}</div>`;
+}
+
+function opts(map, sel, vazio) {
+  return `<option value="">${vazio}</option>` + Object.entries(map).map(([v, t]) => `<option value="${esc(v)}" ${String(sel) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('');
+}
+
+async function preencherMunicipios(select, uf, sel) {
+  if (!uf) { select.innerHTML = '<option value="">Todos os municípios</option>'; select.disabled = true; return; }
+  const lista = await api('/api/municipios?uf=' + uf).catch(() => []);
+  select.innerHTML = opts(Object.fromEntries(lista.map((m) => [m.ibge, m.nome])), sel, 'Todos os municípios');
+  select.disabled = false;
+}
+
+async function pgBusca(params, titulo = 'Busca de licitações') {
+  const p = { q: '', uf: '', modalidade: '', municipio: '', status: 'recebendo_proposta', ordenacao: '-data', valorMin: '', valorMax: '', encerraAte: '', pagina: '1', ...params };
+  const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
+  const abertas = p.status === 'recebendo_proposta';
+  view.innerHTML = `<h2 class="fw-light mb-3">${titulo}</h2>
+    <form class="card card-body shadow-sm mb-3" id="fBusca">
+      <div class="row g-2">
+        <div class="col-lg-4"><input class="form-control" name="q" value="${esc(p.q)}" placeholder="Palavra-chave (ex.: merenda, computador, obra)"></div>
+        <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(ufMap, p.uf, 'Todos os estados')}</select></div>
+        <div class="col-6 col-lg-3"><select class="form-select" name="municipio" disabled><option value="">Todos os municípios</option></select></div>
+        <div class="col-6 col-lg-3"><select class="form-select" name="modalidade">${opts(META.modalidades, p.modalidade, 'Todas as modalidades')}</select></div>
+        <div class="col-6 col-lg-2"><select class="form-select" name="status">${opts({ recebendo_proposta: 'Abertas', encerradas: 'Encerradas', todos: 'Todas' }, p.status, 'Abertas').replace('<option value="">Abertas</option>', '')}</select></div>
+        <div class="col-6 col-lg-2 so-abertas"><input class="form-control" name="valorMin" type="number" min="0" step="1000" value="${esc(p.valorMin)}" placeholder="Valor mín. R$"></div>
+        <div class="col-6 col-lg-2 so-abertas"><input class="form-control" name="valorMax" type="number" min="0" step="1000" value="${esc(p.valorMax)}" placeholder="Valor máx. R$"></div>
+        <div class="col-6 col-lg-3 so-abertas"><div class="input-group"><span class="input-group-text small">Encerra até</span><input class="form-control" name="encerraAte" type="date" value="${esc(p.encerraAte)}"></div></div>
+        <div class="col-6 col-lg-3"><select class="form-select" name="ordenacao">${opts(abertas
+          ? { '-data': 'Mais recentes', data: 'Mais antigas', encerramento: 'Prazo mais próximo', '-valor': 'Maior valor', valor: 'Menor valor' }
+          : { '-data': 'Mais recentes', data: 'Mais antigas', relevancia: 'Relevância' }, p.ordenacao, 'Ordenar').replace('<option value="">Ordenar</option>', '')}</select></div>
+      </div>
+      <div class="mt-2 d-flex flex-wrap gap-2">
+        <button class="btn btn-primary"><i class="bi bi-search"></i> Buscar</button>
+        <a class="btn btn-outline-secondary" href="#busca"><i class="bi bi-x-circle"></i> Limpar</a>
+        <a class="btn btn-outline-success" id="criarAlerta"><i class="bi bi-bell"></i> Criar alerta com estes filtros</a>
+      </div>
+    </form>
+    <div id="res">${loading(400)}</div>`;
+
+  const form = $('#fBusca');
+  form.querySelectorAll('.so-abertas').forEach((el) => el.classList.toggle('d-none', !abertas));
+  preencherMunicipios(form.municipio, p.uf, p.municipio);
+  form.uf.addEventListener('change', () => preencherMunicipios(form.municipio, form.uf.value, ''));
+  form.status.addEventListener('change', () => form.requestSubmit());
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(form));
+    location.hash = 'busca?' + new URLSearchParams(Object.entries(fd).filter(([, v]) => v));
+  });
+  $('#criarAlerta').href = '#alertas?' + new URLSearchParams({ q: p.q, uf: p.uf, modalidade: p.modalidade, valorMin: p.valorMin, valorMax: p.valorMax });
+
+  try {
+    const r = await api('/api/busca?' + new URLSearchParams({ ...p, tam: 20 }));
+    const pag = Number(p.pagina);
+    $('#res').innerHTML = `<p class="text-muted"><b>${fmtNum(r.total)}</b> licitação(ões) encontrada(s)
+        ${r.fonte === 'pncp' && abertas ? '<span class="badge text-bg-light border">consulta direta ao PNCP — filtros de valor disponíveis após a primeira carga</span>' : ''}</p>
+      <div id="lista">${r.items.map((it) => cardLicitacao(it, p.q)).join('') || '<p>Nenhum resultado.</p>'}</div>
+      ${paginacao(r.total, pag, 20, (n) => '#busca?' + new URLSearchParams({ ...p, pagina: n }))}`;
+    bindLista($('#lista'), r.items);
+  } catch (e) { $('#res').innerHTML = erro(e.message); }
+}
+
+function pgVencendo(params) {
+  return pgBusca({ encerraAte: hojeISO(), ordenacao: 'encerramento', ...params }, 'Vencendo hoje');
+}
+
+function pgPerto(params) {
+  const p = { raio: '50', q: '', pagina: '1', ...params };
+  view.innerHTML = `<h2 class="fw-light mb-3">Licitações perto de você</h2>
+    <form class="card card-body shadow-sm mb-3" id="fPerto">
+      <div class="row g-2 align-items-center">
+        <div class="col-lg-4"><input class="form-control" name="q" value="${esc(p.q)}" placeholder="Palavra-chave (opcional)"></div>
+        <div class="col-6 col-lg-3"><select class="form-select" name="raio">${opts({ 20: 'Até 20 km', 50: 'Até 50 km', 100: 'Até 100 km', 200: 'Até 200 km', 400: 'Até 400 km' }, p.raio, 'Raio').replace('<option value="">Raio</option>', '')}</select></div>
+        <div class="col-6 col-lg-3 d-grid"><button class="btn btn-primary"><i class="bi bi-crosshair"></i> Usar minha localização</button></div>
+      </div>
+      <small class="text-muted mt-2">Sua localização é usada só nesta busca e não é salva.</small>
+    </form>
+    <div id="res">${p.lat ? loading(300) : '<p class="text-muted">Clique em "Usar minha localização" para ver as licitações abertas nos municípios ao seu redor.</p>'}</div>`;
+
+  $('#fPerto').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = Object.fromEntries(new FormData(e.target));
+    if (!navigator.geolocation) { $('#res').innerHTML = erro('Seu navegador não permite localização.'); return; }
+    $('#res').innerHTML = '<p><span class="spinner-border spinner-border-sm"></span> Obtendo sua localização…</p>';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { location.hash = 'perto?' + new URLSearchParams({ ...fd, lat: pos.coords.latitude.toFixed(3), lon: pos.coords.longitude.toFixed(3) }); },
+      () => { $('#res').innerHTML = erro('Não foi possível obter sua localização. Autorize o acesso no navegador.'); },
+      { timeout: 15000 });
+  });
+
+  if (!p.lat) return;
+  api('/api/perto?' + new URLSearchParams({ ...p, tam: 20 })).then((r) => {
+    $('#res').innerHTML = `<p class="text-muted"><b>${fmtNum(r.total)}</b> licitação(ões) aberta(s) em ${fmtNum(r.municipios)} município(s) num raio de ${esc(p.raio)} km${r.cidadeMaisProxima ? ` de <b>${esc(r.cidadeMaisProxima)}</b>` : ''}</p>
+      <div id="lista">${r.items.map((it) => cardLicitacao(it, p.q)).join('') || '<p>Nenhuma licitação aberta por perto. Tente um raio maior.</p>'}</div>
+      ${paginacao(r.total, Number(p.pagina), 20, (n) => '#perto?' + new URLSearchParams({ ...p, pagina: n }))}`;
+    bindLista($('#lista'), r.items);
+  }).catch((e) => { $('#res').innerHTML = erro(e.message); });
+}
+
+async function pgFavoritos() {
+  view.innerHTML = '<h2 class="fw-light mb-3">Favoritos</h2><div id="lista"></div>';
+  if (!USUARIO) { $('#lista').innerHTML = pedirLogin('Entre na sua conta para salvar e ver suas licitações favoritas.'); return; }
+  const items = await api('/api/favoritos').catch(() => []);
+  $('#lista').innerHTML = items.map((it) => cardLicitacao(it)).join('') || '<p class="text-muted">Clique na estrela de uma licitação para salvá-la aqui.</p>';
+  bindLista($('#lista'), items);
+}
+
+async function pgAlertas(params) {
+  view.innerHTML = `<h2 class="fw-light mb-3">Alertas por e-mail e WhatsApp</h2>
+    <p class="text-muted">Receba as novas licitações abertas que combinam com seus filtros. A base é atualizada a cada poucas horas.</p><div id="corpo"></div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Crie uma conta grátis para receber alertas de licitações.'); return; }
+  const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
+  const podeWpp = USUARIO.planoInfo.whatsapp;
+  $('#corpo').innerHTML = `
+    <form class="card card-body shadow-sm mb-4" id="fAlerta">
+      <div class="row g-2">
+        <div class="col-lg-4"><input class="form-control" name="q" value="${esc(params.q || '')}" placeholder="Palavra-chave (ex.: material de limpeza)"></div>
+        <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(ufMap, params.uf, 'Todos os estados')}</select></div>
+        <div class="col-6 col-lg-2"><select class="form-select" name="modalidade">${opts(META.modalidades, params.modalidade, 'Todas modalidades')}</select></div>
+        <div class="col-6 col-lg-2"><input class="form-control" name="valorMin" type="number" min="0" value="${esc(params.valorMin || '')}" placeholder="Valor mín. R$"></div>
+        <div class="col-6 col-lg-2"><input class="form-control" name="valorMax" type="number" min="0" value="${esc(params.valorMax || '')}" placeholder="Valor máx. R$"></div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="porEmail" id="cEmail" checked><label class="form-check-label" for="cEmail"><i class="bi bi-envelope"></i> E-mail (${esc(USUARIO.email)})</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="porWhatsapp" id="cWpp" ${podeWpp && USUARIO.whatsappConfigurado ? '' : 'disabled'}>
+          <label class="form-check-label" for="cWpp"><i class="bi bi-whatsapp text-success"></i> WhatsApp
+          ${!podeWpp ? '<a href="#planos" class="badge text-bg-warning text-decoration-none">Pro</a>' : !USUARIO.whatsappConfigurado ? '<a href="#conta" class="small">configurar</a>' : `(${esc(USUARIO.whatsapp)})`}</label></div>
+        <button class="btn btn-primary ms-auto"><i class="bi bi-bell"></i> Criar alerta</button>
+      </div>
+      <div id="msgAlerta" class="mt-2"></div>
+    </form>
+    <h5>Meus alertas <small class="text-muted fs-6" id="qtdAlertas"></small></h5><div id="listaAlertas">${loading(80)}</div>`;
+
+  const carregar = async () => {
+    const list = await api('/api/alertas');
+    $('#qtdAlertas').textContent = `(${list.length} de ${USUARIO.planoInfo.maxAlertas} no plano ${USUARIO.planoInfo.nome})`;
+    $('#listaAlertas').innerHTML = list.length ? `<div class="list-group shadow-sm">${list.map((a) => `
+      <div class="list-group-item d-flex align-items-center gap-3">
+        <div class="flex-grow-1"><b>${esc(a.descricao)}</b><br>
+          <small class="text-muted">${a.por_email ? '<i class="bi bi-envelope"></i> e-mail ' : ''}${a.por_whatsapp ? '<i class="bi bi-whatsapp"></i> WhatsApp ' : ''}· última verificação ${fmtData(a.ultima_verificacao && a.ultima_verificacao + 'Z')}</small></div>
+        <a class="btn btn-sm btn-outline-primary" href="#busca?${new URLSearchParams({ q: a.q, uf: a.uf, modalidade: a.modalidade, valorMin: a.valor_min || '', valorMax: a.valor_max || '' })}">Ver</a>
+        <button class="btn btn-sm btn-outline-danger" data-del="${a.id}" aria-label="Excluir"><i class="bi bi-trash"></i></button>
+      </div>`).join('')}</div>` : '<p class="text-muted">Nenhum alerta cadastrado.</p>';
+  };
+  $('#listaAlertas').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-del]');
+    if (b && confirm('Excluir este alerta?')) { await api(`/api/alertas/${b.dataset.del}`, { method: 'DELETE' }); carregar(); }
+  });
+  $('#fAlerta').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target, btn = e.submitter; btn.disabled = true;
+    try {
+      const body = { q: f.q.value, uf: f.uf.value, modalidade: f.modalidade.value, valorMin: f.valorMin.value, valorMax: f.valorMax.value, porEmail: f.porEmail.checked, porWhatsapp: f.porWhatsapp.checked };
+      const a = await api('/api/alertas', { method: 'POST', body });
+      $('#msgAlerta').innerHTML = `<div class="alert alert-success mb-0">Alerta criado! Hoje há ${fmtNum(a.abertasAgora)} licitações abertas com esses filtros; você receberá as <b>novas</b>.</div>`;
+      carregar();
+    } catch (err) { $('#msgAlerta').innerHTML = erro(err.message); } finally { btn.disabled = false; }
+  });
+  carregar().catch((e) => { $('#listaAlertas').innerHTML = erro(e.message); });
+}
+
+function pgEntrar(params) {
+  if (USUARIO) { location.hash = params.volta || 'painel'; return; }
+  view.innerHTML = `<div class="row justify-content-center"><div class="col-md-8 col-lg-5">
+    <div class="card shadow-sm"><div class="card-body p-4">
+      <ul class="nav nav-pills nav-fill mb-4" role="tablist">
+        <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tLogin">Entrar</button></li>
+        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tCad">Criar conta grátis</button></li>
+      </ul>
+      <div class="tab-content">
+        <form class="tab-pane fade show active" id="tLogin">
+          <div class="mb-3"><label class="form-label">E-mail</label><input class="form-control" type="email" name="email" required autocomplete="email"></div>
+          <div class="mb-3"><label class="form-label">Senha</label><input class="form-control" type="password" name="senha" required autocomplete="current-password"></div>
+          <button class="btn btn-primary w-100">Entrar</button>
+        </form>
+        <form class="tab-pane fade" id="tCad">
+          <div class="mb-3"><label class="form-label">Nome</label><input class="form-control" name="nome" required autocomplete="name"></div>
+          <div class="mb-3"><label class="form-label">E-mail</label><input class="form-control" type="email" name="email" required autocomplete="email"></div>
+          <div class="mb-3"><label class="form-label">Senha (mín. 8 caracteres)</label><input class="form-control" type="password" name="senha" minlength="8" required autocomplete="new-password"></div>
+          <button class="btn btn-success w-100">Criar conta</button>
+        </form>
+      </div>
+      <div id="msgAuth" class="mt-3"></div>
+    </div></div></div></div>`;
+  const enviar = (url) => async (e) => {
+    e.preventDefault();
+    const btn = e.submitter; btn.disabled = true;
+    try {
+      await api(url, { method: 'POST', body: Object.fromEntries(new FormData(e.target)) });
+      await carregarUsuario();
+      location.hash = params.volta || 'painel';
+    } catch (err) { $('#msgAuth').innerHTML = erro(err.message); } finally { btn.disabled = false; }
+  };
+  $('#tLogin').addEventListener('submit', enviar('/api/login'));
+  $('#tCad').addEventListener('submit', enviar('/api/cadastro'));
+}
+
+function pgConta() {
+  view.innerHTML = '<h2 class="fw-light mb-3">Minha conta</h2><div id="corpo"></div>';
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para ver sua conta.'); return; }
+  $('#corpo').innerHTML = `<div class="row g-4">
+    <div class="col-lg-6"><form class="card card-body shadow-sm" id="fPerfil">
+      <h5>Dados</h5>
+      <div class="mb-2"><label class="form-label">Nome</label><input class="form-control" name="nome" value="${esc(USUARIO.nome)}"></div>
+      <div class="mb-2"><label class="form-label">E-mail</label><input class="form-control" value="${esc(USUARIO.email)}" disabled></div>
+      <p class="mb-2">Plano: <span class="badge ${USUARIO.plano === 'pro' ? 'text-bg-warning' : 'text-bg-secondary'}">${esc(USUARIO.planoInfo.nome)}</span> <a href="#planos" class="small">ver planos</a></p>
+      <h6 class="mt-3">Alterar senha</h6>
+      <div class="row g-2"><div class="col"><input class="form-control" type="password" name="senhaAtual" placeholder="Senha atual" autocomplete="current-password"></div>
+        <div class="col"><input class="form-control" type="password" name="novaSenha" placeholder="Nova senha" autocomplete="new-password"></div></div>
+      <button class="btn btn-primary mt-3">Salvar</button><div class="msg mt-2"></div>
+    </form></div>
+    <div class="col-lg-6"><form class="card card-body shadow-sm" id="fWpp">
+      <h5><i class="bi bi-whatsapp text-success"></i> Alertas por WhatsApp ${USUARIO.planoInfo.whatsapp ? '' : '<span class="badge text-bg-warning">Pro</span>'}</h5>
+      <ol class="small text-muted ps-3">
+        <li>Salve o número <b>+34 644 51 95 23</b> (CallMeBot) nos seus contatos.</li>
+        <li>Envie para ele pelo WhatsApp: <code>I allow callmebot to send me messages</code></li>
+        <li>Você receberá uma <b>apikey</b>. Cole abaixo com seu número.</li>
+      </ol>
+      <div class="mb-2"><label class="form-label">Seu WhatsApp</label><input class="form-control" name="whatsapp" value="${esc(USUARIO.whatsapp)}" placeholder="+5511999998888"></div>
+      <div class="mb-2"><label class="form-label">Apikey do CallMeBot</label><input class="form-control" name="callmebotKey" placeholder="${USUARIO.whatsappConfigurado ? '•••••• (já salva — preencha só para trocar)' : 'ex.: 123456'}"></div>
+      <div class="d-flex gap-2"><button class="btn btn-success">Salvar</button>
+        <button type="button" class="btn btn-outline-success" id="testarWpp" ${USUARIO.whatsappConfigurado ? '' : 'disabled'}>Enviar teste</button></div>
+      <div class="msg mt-2"></div>
+    </form></div></div>`;
+
+  const salvar = (form, campos) => async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(campos.map((c) => [c, form[c].value]));
+    try {
+      USUARIO = await api('/api/me', { method: 'PUT', body });
+      renderUserArea();
+      form.querySelector('.msg').innerHTML = '<div class="alert alert-success py-2 mb-0">Salvo!</div>';
+      if (campos.includes('novaSenha')) { form.senhaAtual.value = ''; form.novaSenha.value = ''; }
+      $('#testarWpp').disabled = !USUARIO.whatsappConfigurado;
+    } catch (err) { form.querySelector('.msg').innerHTML = erro(err.message); }
+  };
+  const fp = $('#fPerfil'), fw = $('#fWpp');
+  fp.addEventListener('submit', salvar(fp, ['nome', 'senhaAtual', 'novaSenha']));
+  fw.addEventListener('submit', salvar(fw, ['whatsapp', 'callmebotKey']));
+  $('#testarWpp').addEventListener('click', async () => {
+    try { await api('/api/me/testar-whatsapp', { method: 'POST', body: {} }); toast('Mensagem de teste enviada!'); }
+    catch (err) { fw.querySelector('.msg').innerHTML = erro(err.message); }
+  });
+}
+
+function pgPlanos() {
+  const atual = USUARIO?.plano;
+  const card = (id, preco, itens, destaque) => `<div class="col-md-6 col-xl-4"><div class="card shadow-sm h-100 ${destaque ? 'border-warning border-2' : ''}">
+    <div class="card-body"><h4>${esc(META.planos[id].nome)} ${atual === id ? '<span class="badge text-bg-success fs-6">seu plano</span>' : ''}</h4>
+    <div class="fs-2 fw-light my-2">${preco}</div>
+    <ul class="list-unstyled">${itens.map((i) => `<li class="mb-1"><i class="bi bi-check-circle text-success"></i> ${i}</li>`).join('')}</ul></div>
+    <div class="card-footer bg-white border-0 pb-3">${id === 'pro' && atual !== 'pro'
+      ? `<a class="btn btn-warning w-100" href="mailto:${esc(META.contato || '')}?subject=Quero%20o%20plano%20Pro">Quero o Pro</a>` : ''}</div></div></div>`;
+  view.innerHTML = `<h2 class="fw-light mb-3">Planos</h2><div class="row g-3">
+    ${card('gratis', 'R$ 0', ['Busca completa e painel', 'Filtros por preço, município e prazo', 'Licitações perto de você', 'Favoritos', `Até ${META.planos.gratis.maxAlertas} alertas por e-mail`])}
+    ${card('pro', 'R$ 49<small class="fs-6">/mês</small>', ['Tudo do Grátis', `Até ${META.planos.pro.maxAlertas} alertas`, 'Alertas por WhatsApp', 'Suporte prioritário'], true)}
+  </div><p class="text-muted small mt-3">O administrador ativa o plano Pro em "Administração". A cobrança automática (Mercado Pago, Asaas ou Stripe) pode ser integrada depois.</p>`;
+}
+
+async function pgAdmin() {
+  view.innerHTML = '<h2 class="fw-light mb-3">Administração</h2><div id="corpo"></div>';
+  if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Acesso restrito ao administrador.'); return; }
+  $('#corpo').innerHTML = `<div class="card card-body shadow-sm mb-4" id="syncBox">${loading(40)}</div>
+    <h5>Usuários</h5><div id="usuarios">${loading(100)}</div>`;
+  const carregarSync = async () => {
+    const s = await api('/api/admin/sync');
+    $('#syncBox').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-3">
+      <div><b>Base local:</b> ${fmtNum(s.abertas)} licitações abertas · última atualização ${fmtData(s.ultimaSync)}
+      ${s.rodando ? `<br><span class="spinner-border spinner-border-sm"></span> Sincronizando… ${s.ufsConcluidas}/27 estados` : ''}
+      ${s.erros?.length ? `<br><small class="text-danger">Falhas: ${esc(s.erros.join('; '))}</small>` : ''}</div>
+      <button class="btn btn-outline-primary ms-auto" id="btnSync" ${s.rodando ? 'disabled' : ''}><i class="bi bi-arrow-repeat"></i> Atualizar agora</button></div>`;
+    $('#btnSync')?.addEventListener('click', async () => { await api('/api/admin/sync', { method: 'POST', body: {} }); carregarSync(); });
+    if (s.rodando) setTimeout(() => location.hash === '#admin' && carregarSync(), 5000);
+  };
+  const carregarUsuarios = async () => {
+    const us = await api('/api/admin/usuarios');
+    $('#usuarios').innerHTML = `<div class="table-responsive"><table class="table bg-white shadow-sm align-middle">
+      <thead><tr><th>Nome</th><th>E-mail</th><th>Cadastro</th><th>Alertas</th><th>Plano</th></tr></thead>
+      <tbody>${us.map((u) => `<tr><td>${esc(u.nome)} ${u.admin ? '<span class="badge text-bg-dark">admin</span>' : ''}</td><td>${esc(u.email)}</td>
+        <td>${fmtData(u.criado_em + 'Z')}</td><td>${u.alertas}</td>
+        <td><select class="form-select form-select-sm" data-plano="${u.id}">${opts(Object.fromEntries(Object.entries(META.planos).map(([k, v]) => [k, v.nome])), u.plano, '').replace('<option value=""></option>', '')}</select></td></tr>`).join('')}</tbody>
+    </table></div>`;
+  };
+  $('#usuarios').addEventListener('change', async (e) => {
+    const s = e.target.closest('[data-plano]');
+    if (!s) return;
+    try { await api(`/api/admin/usuarios/${s.dataset.plano}`, { method: 'PUT', body: { plano: s.value } }); toast('Plano atualizado'); await carregarUsuario(); }
+    catch (err) { toast(err.message); }
+  });
+  carregarSync().catch((e) => { $('#syncBox').innerHTML = erro(e.message); });
+  carregarUsuarios().catch((e) => { $('#usuarios').innerHTML = erro(e.message); });
+}
+
+/* ---------- Roteador ---------- */
+const rotas = {
+  painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
+  perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, conta: pgConta, planos: pgPlanos, admin: pgAdmin,
+};
+function router() {
+  clearTimeout(statsTimer);
+  const [rota, qs] = (location.hash.slice(1) || 'painel').split('?');
+  const params = Object.fromEntries(new URLSearchParams(qs || ''));
+  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + rota));
+  bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
+  bootstrap.Modal.getInstance('#detalheModal')?.hide();
+  window.scrollTo(0, 0);
+  (rotas[rota] || pgPainel)(params);
+}
+
+$('#topSearch').addEventListener('submit', (e) => {
+  e.preventDefault();
+  location.hash = 'busca?' + new URLSearchParams({ q: e.target.q.value });
+});
+
+(async () => {
+  try { META = await api('/api/meta'); } catch {}
+  await carregarUsuario();
+  window.addEventListener('hashchange', router);
+  router();
+})();

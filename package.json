@@ -1,0 +1,19 @@
+{
+  "name": "radar-licitacoes",
+  "version": "2.0.0",
+  "description": "Busca e alerta de licitações públicas usando dados abertos do PNCP",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "bootstrap": "^5.3.3",
+    "bootstrap-icons": "^1.11.3",
+    "express": "^4.21.2",
+    "nodemailer": "^6.9.16"
+  }
+}

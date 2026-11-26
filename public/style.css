@@ -1,0 +1,31 @@
+:root { --brand: #1f4e79; }
+body { background: #f4f6f9; }
+.bg-brand { background: var(--brand); }
+.sidebar { width: 230px; flex-shrink: 0; min-height: calc(100vh - 56px); background: #fff; border-right: 1px solid #e3e6ea; }
+.sidebar .nav-link { color: #334; padding: .7rem 1rem; border-bottom: 1px solid #f0f1f3; font-size: .93rem; }
+.sidebar .nav-link i { width: 1.4rem; display: inline-block; color: var(--brand); }
+.sidebar .nav-link.active, .sidebar .nav-link:hover { background: #eaf1f8; color: var(--brand); }
+@media (min-width: 992px) { .sidebar { position: sticky; top: 56px; height: calc(100vh - 56px); overflow-y: auto; } }
+
+.kpi { border: 0; border-radius: 10px; color: #fff; overflow: hidden; }
+.kpi .kpi-body { display: flex; align-items: center; justify-content: space-between; padding: 1.1rem 1.2rem; }
+.kpi .kpi-body > i { font-size: 3rem; opacity: .85; }
+.kpi .num { font-size: 2rem; font-weight: 300; line-height: 1; text-align: right; }
+.kpi .lbl { font-size: .85rem; text-align: right; opacity: .9; }
+.kpi .kpi-foot { background: rgba(0,0,0,.12); color: #fff; padding: .45rem 1.2rem; font-size: .85rem; text-decoration: none; display: flex; justify-content: space-between; }
+
+.uf-card { border-radius: 8px; transition: transform .1s, box-shadow .1s; text-decoration: none; color: inherit; }
+.uf-card:hover { transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+.uf-card .sigla { font-size: 1.8rem; font-weight: 300; }
+.uf-card .qtd { font-size: 1.8rem; color: var(--brand); font-weight: 300; }
+
+.lic-card { border-left: 4px solid var(--brand); }
+.lic-card .objeto { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.lic-card.urgente { border-left-color: #dc3545; }
+.fav-btn { border: 0; background: none; font-size: 1.25rem; color: #f0ad4e; }
+.skeleton { background: linear-gradient(90deg,#eee 25%,#f6f6f6 50%,#eee 75%); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: 6px; }
+@keyframes sk { to { background-position: -200% 0; } }
+mark { padding: 0 .1em; background: #fff3a3; }
+@media (min-width: 992px) { .sidebar.offcanvas-lg { --bs-offcanvas-width: 230px; } }
+.card-footer.small { font-size: .85rem; }
+.sidebar .offcanvas-body { flex-direction: column; }

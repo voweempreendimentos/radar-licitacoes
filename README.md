@@ -1,0 +1,95 @@
+# Radar Licitações
+
+Sistema de busca e alerta de licitações públicas, usando os **dados abertos do PNCP**
+(Portal Nacional de Contratações Públicas — fonte oficial obrigatória pela Lei 14.133/2021).
+
+## Funcionalidades
+
+- **Painel geral**: encerradas, abertas, vencendo hoje, publicadas hoje e contagem por estado
+- **Busca avançada**: palavra-chave (ignora acentos), estado, **município**, modalidade, situação,
+  **faixa de valor**, **prazo de encerramento** e ordenação (recentes, prazo, maior/menor valor)
+- **Vencendo hoje**, **por estado**, **por modalidade** e **por preço**
+- **Perto de você**: usa a localização do navegador e mostra licitações nos municípios num raio de 20 a 400 km
+- **Detalhes**: órgão, prazos, valor estimado, **itens com preços**, **download do edital** e link para participar
+- **Contas de usuário**: cadastro, login, alterar senha (senhas com hash scrypt, sessão em cookie HttpOnly)
+- **Favoritos** salvos na conta
+- **Alertas por e-mail e WhatsApp** com filtros de palavra-chave, estado, modalidade e valor
+- **Planos** Grátis (2 alertas, só e-mail) e Pro (50 alertas + WhatsApp)
+- **Administração**: lista de usuários, troca de plano, status e atualização manual da base
+
+## Como funciona
+
+A cada 3 horas (configurável) o servidor baixa do PNCP **todas as licitações com propostas abertas**
+e guarda numa base local **SQLite** (`data/radar.db`). Por isso as buscas são rápidas e permitem filtros
+que o PNCP não oferece (valor, prazo, distância). Depois de cada atualização, os alertas são verificados
+e os usuários recebem só as licitações **novas**.
+
+Buscas de licitações **encerradas** são feitas direto no PNCP, em tempo real.
+
+A primeira carga demora alguns minutos (são ~40 mil licitações). Durante ela o sistema já funciona,
+consultando o PNCP diretamente.
+
+## Como rodar (Windows, Mac ou Linux)
+
+1. Instale o [Node.js](https://nodejs.org) **versão 22 ou mais nova** (o banco SQLite já vem embutido).
+2. Na pasta do projeto:
+
+   ```bash
+   npm install
+   ```
+
+   ```bash
+   npm start
+   ```
+
+3. Abra http://localhost:3000 e **crie sua conta: o primeiro usuário cadastrado vira administrador** (plano Pro).
+
+## Configuração (`.env`)
+
+Copie `.env.example` para `.env` e ajuste:
+
+| Variável | Para que serve |
+|---|---|
+| `SMTP_*` | Envio dos alertas por e-mail. Com Gmail, use uma **senha de app** (Conta Google → Segurança → Verificação em duas etapas → Senhas de app) |
+| `BASE_URL` | Endereço público do sistema, usado nos links dos alertas |
+| `SYNC_INTERVAL_MIN` | De quanto em quanto tempo atualizar a base (padrão 180 min) |
+| `COOKIE_SECURE` | `true` quando publicado com HTTPS |
+| `CONTATO_EMAIL` | E-mail que recebe pedidos de upgrade para o Pro |
+
+## Alertas por WhatsApp
+
+Usa o serviço gratuito **CallMeBot**. Cada usuário Pro, em "Minha conta":
+
+1. Salva o número +34 644 51 95 23 nos contatos
+2. Envia pelo WhatsApp: `I allow callmebot to send me messages`
+3. Recebe uma *apikey* e cola no sistema junto com seu número, depois clica em "Enviar teste"
+
+Para volume maior/uso comercial, troque `enviarWhatsApp` em `lib/notificar.js` por uma API paga
+(Z-API, Twilio ou a API oficial do WhatsApp Business).
+
+## Planos e cobrança
+
+Os limites ficam em `lib/auth.js` (`PLANOS`). Hoje o administrador ativa o Pro manualmente na tela
+"Administração". Para cobrança automática, integre um gateway (Mercado Pago, Asaas, Stripe) que, ao confirmar
+o pagamento, chame a mesma atualização de plano.
+
+## Estrutura
+
+```
+server.js            Servidor Express e rotas da API
+lib/db.js            Banco SQLite (usuários, sessões, alertas, favoritos, licitações + busca textual)
+lib/pncp.js          Cliente das APIs do PNCP (busca, consulta de propostas, itens, arquivos)
+lib/licitacoes.js    Sincronização da base local, busca, "perto de você" e estatísticas
+lib/auth.js          Cadastro, login, sessões e planos
+lib/alertas.js       Alertas por usuário
+lib/notificar.js     Envio de e-mail (SMTP) e WhatsApp (CallMeBot)
+lib/municipios.json  Coordenadas dos 5.571 municípios (fonte: kelvins/municipios-brasileiros, MIT)
+public/              Interface (HTML + Bootstrap + JavaScript)
+data/                Banco de dados (criado automaticamente — faça backup!)
+```
+
+## Publicar na internet
+
+Precisa de um servidor que mantenha o processo rodando e o disco (`data/`) persistente:
+uma VPS (Hostinger, DigitalOcean, Contabo) ou Railway/Render com volume persistente.
+Use HTTPS e `COOKIE_SECURE=true`.

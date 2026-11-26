@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Radar Licitações</title>
+  <link href="vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+  <link href="vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="style.css" rel="stylesheet">
+</head>
+<body>
+  <nav class="navbar navbar-dark bg-brand px-3 sticky-top">
+    <button class="btn btn-outline-light d-lg-none me-2" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="Menu"><i class="bi bi-list"></i></button>
+    <a class="navbar-brand fw-semibold" href="#painel"><i class="bi bi-broadcast-pin"></i> Radar Licitações</a>
+    <form class="d-none d-md-flex ms-auto me-3" id="topSearch" role="search">
+      <input class="form-control form-control-sm me-2" name="q" placeholder="Buscar licitações…" style="width:280px">
+      <button class="btn btn-sm btn-light" aria-label="Buscar"><i class="bi bi-search"></i></button>
+    </form>
+    <div id="userArea" class="ms-auto ms-md-0"></div>
+  </nav>
+
+  <div class="d-flex">
+    <aside class="offcanvas-lg offcanvas-start sidebar" id="sidebar" tabindex="-1">
+      <div class="offcanvas-header d-lg-none">
+        <h5 class="offcanvas-title">Menu</h5>
+        <button class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebar"></button>
+      </div>
+      <div class="offcanvas-body p-0">
+        <nav class="nav flex-column w-100" id="menu">
+          <a class="nav-link" href="#painel"><i class="bi bi-speedometer2"></i> Painel geral</a>
+          <a class="nav-link" href="#busca"><i class="bi bi-search"></i> Busca avançada</a>
+          <a class="nav-link" href="#vencendo"><i class="bi bi-alarm"></i> Vencendo hoje</a>
+          <a class="nav-link" href="#estados"><i class="bi bi-map"></i> Por estado</a>
+          <a class="nav-link" href="#modalidades"><i class="bi bi-diagram-3"></i> Por modalidade</a>
+          <a class="nav-link" href="#preco"><i class="bi bi-cash-stack"></i> Por preço</a>
+          <a class="nav-link" href="#perto"><i class="bi bi-geo-alt"></i> Perto de você</a>
+          <a class="nav-link" href="#favoritos"><i class="bi bi-star"></i> Favoritos <span class="badge bg-secondary" id="favCount"></span></a>
+          <a class="nav-link" href="#alertas"><i class="bi bi-bell"></i> Alertas (e-mail/WhatsApp)</a>
+          <a class="nav-link" href="#planos"><i class="bi bi-gem"></i> Planos</a>
+          <a class="nav-link d-none" href="#admin" id="menuAdmin"><i class="bi bi-shield-lock"></i> Administração</a>
+        </nav>
+        <p class="small text-muted px-3 mt-4">Dados públicos do <a href="https://pncp.gov.br" target="_blank" rel="noopener">PNCP</a> (Portal Nacional de Contratações Públicas).</p>
+      </div>
+    </aside>
+
+    <main class="flex-grow-1 p-3 p-lg-4" id="view"></main>
+  </div>
+
+  <!-- Modal de detalhes -->
+  <div class="modal fade" id="detalheModal" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="detTitulo"></h5>
+          <button class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body" id="detCorpo"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container position-fixed bottom-0 end-0 p-3"><div class="toast text-bg-dark" id="toast"><div class="toast-body" id="toastMsg"></div></div></div>
+
+  <script src="vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
