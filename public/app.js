@@ -315,7 +315,8 @@ async function pgBusca(params, titulo = 'Busca de licitações') {
     const r = await api('/api/busca?' + new URLSearchParams({ ...p, tam: 20 }));
     const pag = Number(p.pagina);
     $('#res').innerHTML = `<p class="text-muted"><b>${fmtNum(r.total)}</b> licitação(ões) encontrada(s)
-        ${r.fonte === 'pncp' && abertas ? '<span class="badge text-bg-light border">consulta direta ao PNCP — filtros de valor disponíveis após a primeira carga</span>' : ''}</p>
+        ${r.fonte === 'pncp' && abertas ? '<span class="badge text-bg-light border">consulta direta ao PNCP — filtros de valor disponíveis após a primeira carga</span>' : ''}
+        ${r.fonte === 'local-parcial' ? '<span class="badge text-bg-warning">resultado parcial — a base ainda está sendo carregada</span>' : ''}</p>
       <div id="lista">${r.items.map((it) => cardLicitacao(it, p.q)).join('') || '<p>Nenhum resultado.</p>'}</div>
       ${paginacao(r.total, pag, 20, (n) => '#busca?' + new URLSearchParams({ ...p, pagina: n }))}`;
     bindLista($('#lista'), r.items);

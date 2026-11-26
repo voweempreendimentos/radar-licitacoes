@@ -54,8 +54,14 @@ app.get('/api/busca', wrap(async (req, res) => {
   if (status === 'recebendo_proposta' && lic.ultimaSync()) {
     return res.json(lic.buscarLocal({ q, uf, modalidade, ibge: municipio, ordenacao, pagina, tamPagina: tam, valorMin, valorMax, encerraAte }));
   }
-  const r = await pncp.buscar({ q, uf, modalidade, municipio, status, ordenacao: ['-data', 'data', 'relevancia'].includes(ordenacao) ? ordenacao : '-data', pagina, tamPagina: tam });
-  res.json({ ...r, fonte: 'pncp' });
+  try {
+    const r = await pncp.buscar({ q, uf, modalidade, municipio, status, ordenacao: ['-data', 'data', 'relevancia'].includes(ordenacao) ? ordenacao : '-data', pagina, tamPagina: tam });
+    res.json({ ...r, fonte: 'pncp' });
+  } catch (err) {
+    // PNCP instável durante a primeira carga: mostra o que já existe na base local
+    if (status !== 'recebendo_proposta' || lic.totalAbertas() === 0) throw err;
+    res.json({ ...lic.buscarLocal({ q, uf, modalidade, ibge: municipio, ordenacao, pagina, tamPagina: tam, valorMin, valorMax, encerraAte }), fonte: 'local-parcial' });
+  }
 }));
 
 app.get('/api/perto', (req, res) => {
