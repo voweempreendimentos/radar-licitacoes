@@ -88,8 +88,30 @@ public/              Interface (HTML + Bootstrap + JavaScript)
 data/                Banco de dados (criado automaticamente — faça backup!)
 ```
 
-## Publicar na internet
+## Testes
 
-Precisa de um servidor que mantenha o processo rodando e o disco (`data/`) persistente:
-uma VPS (Hostinger, DigitalOcean, Contabo) ou Railway/Render com volume persistente.
-Use HTTPS e `COOKIE_SECURE=true`.
+```bash
+npm test
+```
+
+Testa busca, filtros, "perto de você", contas, favoritos, alertas e segurança (33 verificações).
+Para testar o site publicado, passe o endereço (crie sua conta de administrador no site antes):
+
+```bash
+npm test -- https://seu-site.up.railway.app
+```
+
+## Publicar na internet (Railway)
+
+1. Envie o código para um repositório no GitHub.
+2. Em https://railway.com entre com o GitHub → **New Project** → **Deploy from GitHub repo** → escolha o repositório.
+   O Railway usa o `Dockerfile` automaticamente.
+3. No serviço criado: **Settings → Networking → Generate Domain** (gera o endereço `*.up.railway.app`).
+4. **Disco persistente** (obrigatório, senão o banco é apagado a cada atualização):
+   clique com o botão direito no serviço → **Attach Volume** → caminho de montagem **`/app/data`**.
+5. **Variables**: adicione `BASE_URL` (o endereço gerado), `COOKIE_SECURE=true`, `CONTATO_EMAIL`
+   e as variáveis `SMTP_*` do `.env.example`.
+6. Abra o endereço e **crie sua conta primeiro** (vira administradora). A primeira carga do PNCP leva alguns minutos.
+
+Cada `git push` no repositório publica a nova versão automaticamente.
+Domínio próprio (ex.: radarlicitacoes.com.br): **Settings → Networking → Custom Domain**.

@@ -470,6 +470,7 @@ function pgConta() {
       <div class="row g-2"><div class="col"><input class="form-control" type="password" name="senhaAtual" placeholder="Senha atual" autocomplete="current-password"></div>
         <div class="col"><input class="form-control" type="password" name="novaSenha" placeholder="Nova senha" autocomplete="new-password"></div></div>
       <button class="btn btn-primary mt-3">Salvar</button><div class="msg mt-2"></div>
+      <hr><button type="button" class="btn btn-sm btn-outline-danger align-self-start" id="excluirConta"><i class="bi bi-trash"></i> Excluir minha conta</button>
     </form></div>
     <div class="col-lg-6"><form class="card card-body shadow-sm" id="fWpp">
       <h5><i class="bi bi-whatsapp text-success"></i> Alertas por WhatsApp ${USUARIO.planoInfo.whatsapp ? '' : '<span class="badge text-bg-warning">Pro</span>'}</h5>
@@ -499,6 +500,11 @@ function pgConta() {
   const fp = $('#fPerfil'), fw = $('#fWpp');
   fp.addEventListener('submit', salvar(fp, ['nome', 'senhaAtual', 'novaSenha']));
   fw.addEventListener('submit', salvar(fw, ['whatsapp', 'callmebotKey']));
+  $('#excluirConta').addEventListener('click', async () => {
+    if (!confirm('Excluir sua conta, alertas e favoritos? Esta ação não pode ser desfeita.')) return;
+    try { await api('/api/me', { method: 'DELETE' }); await carregarUsuario(); location.hash = 'painel'; toast('Conta excluída'); }
+    catch (err) { toast(err.message); }
+  });
   $('#testarWpp').addEventListener('click', async () => {
     try { await api('/api/me/testar-whatsapp', { method: 'POST', body: {} }); toast('Mensagem de teste enviada!'); }
     catch (err) { fw.querySelector('.msg').innerHTML = erro(err.message); }

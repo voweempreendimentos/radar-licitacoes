@@ -39,7 +39,7 @@ const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((err) => 
 const erro400 = (fn) => (req, res) => { try { fn(req, res); } catch (e) { res.status(400).json({ erro: e.message }); } };
 
 /* ---------- Dados gerais ---------- */
-app.get('/api/health', (req, res) => res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync() }));
+app.get('/api/health', (req, res) => res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync(), temUsuarios: !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get() }));
 app.get('/api/meta', (req, res) => res.json({ ufs: pncp.UFS, modalidades: pncp.MODALIDADES, planos: auth.PLANOS, contato: process.env.CONTATO_EMAIL || '' }));
 app.get('/api/estatisticas', (req, res) => res.json(lic.estatisticas()));
 app.get('/api/municipios', (req, res) => {
@@ -95,6 +95,14 @@ app.put('/api/me', auth.exigirLogin, erro400((req, res) => {
   auth.atualizarPerfil(req.usuario.id, req.body || {});
   res.json(auth.usuarioPublico(db.prepare('SELECT * FROM usuarios WHERE id = ?').get(req.usuario.id)));
 }));
+app.delete('/api/me', auth.exigirLogin, (req, res) => {
+  if (req.usuario.admin && db.prepare('SELECT COUNT(*) n FROM usuarios WHERE admin = 1').get().n === 1) {
+    return res.status(400).json({ erro: 'Você é o único administrador e não pode excluir sua conta' });
+  }
+  db.prepare('DELETE FROM usuarios WHERE id = ?').run(req.usuario.id);
+  auth.definirCookie(res, null);
+  res.status(204).end();
+});
 app.post('/api/me/testar-whatsapp', auth.exigirLogin, wrap(async (req, res) => {
   const u = req.usuario;
   if (!u.whatsapp || !u.callmebot_key) return res.status(400).json({ erro: 'Salve o número e a chave primeiro' });
