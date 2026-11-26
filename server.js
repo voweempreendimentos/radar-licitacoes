@@ -73,7 +73,7 @@ app.get('/api/busca', wrap(async (req, res) => {
     return res.json(lic.buscarLocal({ q, uf, modalidade, ibge: municipio, ordenacao, pagina, tamPagina: tam, valorMin, valorMax, encerraAte }));
   }
   try {
-    const r = await pncp.buscar({ q, uf, modalidade, municipio, status, ordenacao: ['-data', 'data', 'relevancia'].includes(ordenacao) ? ordenacao : '-data', pagina, tamPagina: tam });
+    const r = await pncp.buscar({ q, uf, modalidade, municipio, status, ordenacao: ['-data', 'data', 'relevancia'].includes(ordenacao) ? ordenacao : '-data', pagina, tamPagina: tam }, { retries: 2 });
     res.json({ ...r, fonte: 'pncp' });
   } catch (err) {
     // PNCP instável durante a primeira carga: mostra o que já existe na base local
