@@ -197,6 +197,75 @@ await teste('listar e excluir alerta', async () => {
   espera((await req('DELETE', `/api/alertas/${alertaId}`)).status === 204, 'não excluiu');
   espera((await req('GET', '/api/alertas')).data.length === 1, 'não sumiu');
 });
+console.log('\nDocumentos da empresa');
+const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+async function upload(params, corpo, tipo) {
+  const r = await fetch(`${BASE}/api/documentos?${new URLSearchParams(params)}`, { method: 'POST', body: corpo,
+    headers: { Cookie: cookie, 'Content-Type': tipo, 'X-Radar-Upload': '1' } });
+  return { status: r.status, data: await r.json().catch(() => null) };
+}
+let docId;
+await teste('enviar documento (PDF) com validade', async () => {
+  const venc = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+  const r = await upload({ tipo: 'fgts', descricao: 'teste', emissao: '2026-11-01', validade: venc, nome: 'crf.pdf' }, pdf, 'application/pdf');
+  espera(r.status === 201 && r.data.status === 'vencendo', `${r.status} ${JSON.stringify(r.data)}`);
+  docId = r.data.id;
+});
+await teste('baixar documento devolve o mesmo arquivo', async () => {
+  const r = await fetch(`${BASE}/api/documentos/${docId}/arquivo`, { headers: { Cookie: cookie } });
+  const b = Buffer.from(await r.arrayBuffer());
+  espera(r.ok && b.equals(pdf), `HTTP ${r.status}, ${b.length} bytes`);
+  espera(/attachment/.test(r.headers.get('content-disposition')), 'não veio como download');
+});
+await teste('arquivo HTML é recusado (segurança)', async () => {
+  const r = await upload({ tipo: 'outro', nome: 'x.html' }, Buffer.from('<script>alert(1)</script>'), 'text/html');
+  espera(r.status === 400, `HTTP ${r.status}`);
+});
+await teste('envio sem cabeçalho de upload é bloqueado', async () => {
+  const r = await fetch(`${BASE}/api/documentos?tipo=outro`, { method: 'POST', body: pdf, headers: { Cookie: cookie, 'Content-Type': 'application/pdf' } });
+  espera(r.status === 415, `HTTP ${r.status}`);
+});
+await teste('documento sem login é bloqueado', async () => {
+  const r = await fetch(`${BASE}/api/documentos/${docId}/arquivo`);
+  espera(r.status === 401, `HTTP ${r.status}`);
+});
+await teste('editar validade e listar', async () => {
+  const r = await req('PUT', `/api/documentos/${docId}`, { tipo: 'fgts', descricao: 'teste', emissao: '2026-11-01', validade: '2020-01-01' });
+  espera(r.status === 200 && r.data.status === 'vencido', JSON.stringify(r.data));
+  espera((await req('GET', '/api/documentos')).data.some((d) => d.id === docId), 'não listou');
+});
+await teste('excluir documento', async () => {
+  espera((await req('DELETE', `/api/documentos/${docId}`)).status === 204, 'não excluiu');
+  espera((await req('GET', `/api/documentos/${docId}/arquivo`)).status === 404, 'ainda existe');
+});
+
+console.log('\nAssistente de lances');
+let planId;
+await teste('criar planilha com itens', async () => {
+  const r = await req('POST', '/api/lances', { titulo: 'Teste', sessaoEm: '2030-01-10T09:00',
+    parametros: { impostos: 10, despesas: 5, margemMin: 5, margemAlvo: 15 }, itens: [{ descricao: 'Item A', quantidade: 2, custo: 100, referencia: 150 }] });
+  espera(r.status === 201 && r.data.itens.length === 1 && r.data.parametros.impostos === 10, JSON.stringify(r.data));
+  planId = r.data.id;
+});
+await teste('salvar alterações da planilha', async () => {
+  const r = await req('PUT', `/api/lances/${planId}`, { itens: [{ descricao: 'Item A', quantidade: 3, custo: 120 }, { descricao: 'Item B', quantidade: 1, custo: 50 }] });
+  espera(r.data.itens.length === 2 && r.data.itens[0].custo === 120, JSON.stringify(r.data.itens));
+});
+await teste('registrar e apagar lance', async () => {
+  let r = await req('POST', `/api/lances/${planId}/registros`, { item: 0, valor: 140.5, posicao: 2, melhorConcorrente: 141 });
+  espera(r.status === 201 && r.data.registros.length === 1, JSON.stringify(r.data));
+  espera((await req('POST', `/api/lances/${planId}/registros`, { item: 9, valor: 1 })).status === 400, 'aceitou item inexistente');
+  r = await req('DELETE', `/api/lances/${planId}/registros/${r.data.registros[0].id}`);
+  espera(r.data.registros.length === 0, 'não apagou');
+});
+await teste('data de sessão inválida é recusada', async () => {
+  espera((await req('PUT', `/api/lances/${planId}`, { sessaoEm: 'amanhã' })).status === 400, 'aceitou');
+});
+await teste('excluir planilha', async () => {
+  espera((await req('DELETE', `/api/lances/${planId}`)).status === 204, 'não excluiu');
+  espera((await req('GET', `/api/lances/${planId}`)).status === 404, 'ainda existe');
+});
+
 await teste('excluir conta (remove alertas e favoritos)', async () => {
   espera((await req('DELETE', '/api/me')).status === 204, 'não excluiu');
   espera((await req('POST', '/api/login', { email, senha: 'nova-senha-123' }, { semCookie: true })).status === 400, 'conta ainda existe');

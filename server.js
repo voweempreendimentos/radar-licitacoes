@@ -15,6 +15,8 @@ const lic = await import('./lib/licitacoes.js');
 const auth = await import('./lib/auth.js');
 const alertas = await import('./lib/alertas.js');
 const { enviarWhatsApp, enviarEmail, emailConfigurado } = await import('./lib/notificar.js');
+const documentos = await import('./lib/documentos.js');
+const lances = await import('./lib/lances.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -25,8 +27,10 @@ app.use('/vendor/bootstrap-icons', express.static('node_modules/bootstrap-icons/
 app.use(auth.carregarUsuario);
 
 // Proteção simples contra CSRF: requisições que alteram dados precisam ser JSON
+// (o envio de arquivos usa um cabeçalho próprio, que outro site não consegue mandar sem permissão)
 app.use((req, res, next) => {
-  if (['POST', 'PUT', 'PATCH'].includes(req.method) && !req.is('application/json')) {
+  const upload = req.method === 'POST' && req.path === '/api/documentos' && req.get('X-Radar-Upload') === '1';
+  if (['POST', 'PUT', 'PATCH'].includes(req.method) && !upload && !req.is('application/json')) {
     return res.status(415).json({ erro: 'Envie JSON' });
   }
   next();
@@ -132,6 +136,7 @@ app.delete('/api/me', auth.exigirLogin, (req, res) => {
     return res.status(400).json({ erro: 'Você é o único administrador e não pode excluir sua conta' });
   }
   db.prepare('DELETE FROM usuarios WHERE id = ?').run(req.usuario.id);
+  documentos.removerPastaUsuario(req.usuario.id);
   auth.definirCookie(res, null);
   res.status(204).end();
 });
@@ -161,6 +166,37 @@ app.delete('/api/favoritos', auth.exigirLogin, (req, res) => {
 app.get('/api/alertas', auth.exigirLogin, (req, res) => res.json(alertas.listar(req.usuario.id)));
 app.post('/api/alertas', auth.exigirLogin, erro400((req, res) => res.status(201).json(alertas.criar(req.usuario, req.body || {}))));
 app.delete('/api/alertas/:id', auth.exigirLogin, (req, res) => { alertas.remover(req.usuario.id, Number(req.params.id)); res.status(204).end(); });
+
+/* ---------- Documentos da empresa ---------- */
+const erroStatus = (fn) => (req, res) => { try { fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } };
+app.get('/api/documentos/tipos', (req, res) => res.json(documentos.TIPOS));
+app.get('/api/documentos', auth.exigirLogin, (req, res) => res.json(documentos.listar(req.usuario.id)));
+app.post('/api/documentos', auth.exigirLogin,
+  express.raw({ type: () => true, limit: documentos.TAMANHO_MAX + 1024 }),
+  erroStatus((req, res) => {
+    const mime = String(req.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+    res.status(201).json(documentos.salvar(req.usuario, req.query, req.query.nome, mime, req.body));
+  }));
+app.put('/api/documentos/:id', auth.exigirLogin, erroStatus((req, res) => res.json(documentos.atualizar(req.usuario.id, req.params.id, req.body || {}))));
+app.delete('/api/documentos/:id', auth.exigirLogin, erroStatus((req, res) => { documentos.remover(req.usuario.id, req.params.id); res.status(204).end(); }));
+app.get('/api/documentos/:id/arquivo', auth.exigirLogin, erroStatus((req, res) => {
+  const a = documentos.arquivo(req.usuario.id, req.params.id);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; object-src 'self'");
+  res.setHeader('Content-Type', a.mime);
+  const inline = req.query.ver === '1' && (a.mime === 'application/pdf' || a.mime.startsWith('image/'));
+  res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(a.nome)}`);
+  res.sendFile(a.caminho, (err) => { if (err && !res.headersSent) res.status(404).json({ erro: 'Arquivo não encontrado' }); });
+}));
+
+/* ---------- Assistente de lances ---------- */
+app.get('/api/lances', auth.exigirLogin, (req, res) => res.json(lances.listar(req.usuario.id)));
+app.post('/api/lances', auth.exigirLogin, erroStatus((req, res) => res.status(201).json(lances.criar(req.usuario, req.body || {}))));
+app.get('/api/lances/:id', auth.exigirLogin, erroStatus((req, res) => res.json(lances.obter(req.usuario.id, req.params.id))));
+app.put('/api/lances/:id', auth.exigirLogin, erroStatus((req, res) => res.json(lances.atualizar(req.usuario.id, req.params.id, req.body || {}))));
+app.delete('/api/lances/:id', auth.exigirLogin, erroStatus((req, res) => { lances.remover(req.usuario.id, req.params.id); res.status(204).end(); }));
+app.post('/api/lances/:id/registros', auth.exigirLogin, erroStatus((req, res) => res.status(201).json(lances.registrarLance(req.usuario.id, req.params.id, req.body || {}))));
+app.delete('/api/lances/:id/registros/:rid', auth.exigirLogin, erroStatus((req, res) => res.json(lances.removerLance(req.usuario.id, req.params.id, req.params.rid))));
 
 /* ---------- Administração ---------- */
 app.get('/api/admin/usuarios', auth.exigirAdmin, (req, res) => {
@@ -192,4 +228,9 @@ app.listen(PORT, () => {
   const ultima = lic.ultimaSync();
   if (!ultima || Date.now() - new Date(ultima).getTime() > intervalo) lic.sincronizar();
   setInterval(() => lic.sincronizar(), intervalo);
+  // Lembretes de sessão (a cada 5 min) e avisos de documentos vencendo (a cada 6 h)
+  const seguro = (fn) => () => fn().catch((e) => console.error(e));
+  setInterval(seguro(lances.enviarLembretes), 5 * 60_000);
+  setTimeout(seguro(documentos.avisarVencimentos), 60_000);
+  setInterval(seguro(documentos.avisarVencimentos), 6 * 3600_000);
 });

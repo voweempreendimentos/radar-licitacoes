@@ -36,6 +36,7 @@ async function carregarUsuario() {
     favs.forEach((f) => FAVS.add(f.id));
   }
   renderUserArea();
+  atualizarAvisoDocs();
 }
 
 function renderUserArea() {
@@ -170,10 +171,14 @@ async function abrirDetalhe(it) {
   $('#detCorpo').innerHTML = `
     <p class="mb-4" style="color:var(--ink)">${esc(it.objeto)}</p>
     <div class="row g-3 mb-3">${info.map(([k, v]) => `<div class="col-6 col-md-4"><div class="small text-muted">${k}</div><div class="fw-medium" style="color:var(--ink)">${esc(v)}</div></div>`).join('')}</div>
-    ${it.linkSistemaOrigem ? `<a class="btn btn-primary btn-sm" href="${esc(it.linkSistemaOrigem)}" target="_blank" rel="noopener"><i class="bi bi-send"></i> Participar no sistema de origem</a>` : ''}
+    <div class="d-flex flex-wrap gap-2">
+      ${it.linkSistemaOrigem ? `<a class="btn btn-primary btn-sm" href="${esc(it.linkSistemaOrigem)}" target="_blank" rel="noopener"><i class="bi bi-send"></i> Participar no sistema de origem</a>` : ''}
+      <button class="btn btn-outline-primary btn-sm" id="btnPrecificar"><i class="bi bi-calculator"></i> Precificar lances</button>
+    </div>
     <h6 class="section-title">Documentos e edital</h6><div id="detArq">${loading(40)}</div>
     <h6 class="section-title">Itens</h6><div id="detItens">${loading(80)}</div>`;
   bootstrap.Modal.getOrCreateInstance('#detalheModal').show();
+  $('#btnPrecificar').addEventListener('click', (e) => { e.target.disabled = true; criarPlanilhaDeLicitacao(it); });
 
   const base = `/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}`;
   api(`${base}/arquivos`).then((arqs) => {
@@ -631,17 +636,403 @@ async function pgAdmin() {
   carregarUsuarios().catch((e) => { $('#usuarios').innerHTML = erro(e.message); });
 }
 
+/* ---------- Documentos da empresa ---------- */
+let TIPOS_DOC = null;
+const fmtDia = (d) => (d ? d.split('-').reverse().join('/') : '—');
+const fmtTam = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+function chipValidade(d) {
+  if (d.status === 'sem_validade') return '<span class="chip">Sem validade</span>';
+  if (d.status === 'vencido') return `<span class="chip chip-red"><i class="bi bi-x-circle"></i> Vencido há ${Math.abs(d.dias)} dia(s)</span>`;
+  if (d.status === 'vencendo') return `<span class="chip chip-amber"><i class="bi bi-exclamation-circle"></i> ${d.dias === 0 ? 'Vence hoje' : `Vence em ${d.dias} dia(s)`}</span>`;
+  return `<span class="chip chip-brand"><i class="bi bi-check-circle"></i> Em dia</span>`;
+}
+
+async function atualizarAvisoDocs() {
+  if (!USUARIO) { $('#docAviso').textContent = ''; return; }
+  const docs = await api('/api/documentos').catch(() => []);
+  const n = docs.filter((d) => d.status === 'vencido' || d.status === 'vencendo').length;
+  $('#docAviso').textContent = n || '';
+  $('#docAviso').classList.toggle('chip-red', n > 0);
+}
+
+async function pgDocumentos() {
+  view.innerHTML = `${cabecalho('Documentos da empresa', 'Guarde certidões e documentos de habilitação e seja avisado antes de vencerem.')}<div id="corpo"></div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para organizar os documentos da sua empresa.'); return; }
+  TIPOS_DOC ??= await api('/api/documentos/tipos');
+  const grupos = {};
+  for (const [k, t] of Object.entries(TIPOS_DOC)) (grupos[t.grupo] ??= []).push([k, t]);
+  const optsTipo = '<option value="">Tipo de documento…</option>' + Object.entries(grupos).map(([g, ts]) =>
+    `<optgroup label="${esc(g)}">${ts.map(([k, t]) => `<option value="${k}">${esc(t.nome)}</option>`).join('')}</optgroup>`).join('');
+
+  $('#corpo').innerHTML = `<div class="row g-3 mb-4" id="resumoDocs">${loading(90)}</div>
+    <form class="filters" id="fDoc">
+      <div class="d-flex align-items-center mb-2"><span class="fw-semibold" style="color:var(--ink)" id="fDocTitulo">Adicionar documento</span>
+        <button type="button" class="btn btn-sm btn-link ms-auto d-none" id="cancelarEdicao">Cancelar edição</button></div>
+      <div class="row g-2">
+        <div class="col-lg-4"><select class="form-select" name="tipo" required>${optsTipo}</select></div>
+        <div class="col-lg-4"><input class="form-control" name="descricao" maxlength="200" placeholder="Descrição (opcional, ex.: Prefeitura de Salvador)"></div>
+        <div class="col-6 col-lg-2"><div class="form-floating"><input class="form-control" type="date" name="emissao" id="dEmissao"><label for="dEmissao">Emissão</label></div></div>
+        <div class="col-6 col-lg-2"><div class="form-floating"><input class="form-control" type="date" name="validade" id="dValidade"><label for="dValidade">Validade</label></div></div>
+        <div class="col-lg-8" id="campoArquivo"><input class="form-control" type="file" name="arquivo" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.zip"></div>
+        <div class="col-lg-4 d-grid"><button class="btn btn-primary"><i class="bi bi-upload"></i> <span>Enviar documento</span></button></div>
+      </div>
+      <div class="small text-muted mt-2" id="dicaValidade">PDF, imagem, Word, Excel ou ZIP de até 15 MB.</div>
+      <div id="msgDoc" class="mt-2"></div>
+    </form>
+    <div id="listaDocs">${loading(200)}</div>`;
+
+  const f = $('#fDoc');
+  let editando = null;
+  const sugerirValidade = () => {
+    const t = TIPOS_DOC[f.tipo.value];
+    if (!t?.dias) { $('#dicaValidade').textContent = 'PDF, imagem, Word, Excel ou ZIP de até 15 MB.'; return; }
+    $('#dicaValidade').textContent = `Validade típica: ${t.dias} dias a partir da emissão. Confira a data no documento.`;
+    if (f.emissao.value && !f.validade.value) {
+      const d = new Date(`${f.emissao.value}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + t.dias);
+      f.validade.value = d.toISOString().slice(0, 10);
+    }
+  };
+  f.tipo.addEventListener('change', sugerirValidade);
+  f.emissao.addEventListener('change', sugerirValidade);
+
+  const modoEdicao = (doc) => {
+    editando = doc;
+    $('#fDocTitulo').textContent = doc ? `Editando: ${doc.nomeOriginal}` : 'Adicionar documento';
+    $('#cancelarEdicao').classList.toggle('d-none', !doc);
+    $('#campoArquivo').classList.toggle('d-none', !!doc);
+    f.querySelector('button.btn-primary span').textContent = doc ? 'Salvar alterações' : 'Enviar documento';
+    if (doc) { f.tipo.value = doc.tipo; f.descricao.value = doc.descricao || ''; f.emissao.value = doc.emissao || ''; f.validade.value = doc.validade || ''; f.scrollIntoView({ behavior: 'smooth' }); }
+    else f.reset();
+  };
+  $('#cancelarEdicao').addEventListener('click', () => modoEdicao(null));
+
+  let docs = [];
+  const carregar = async () => {
+    docs = await api('/api/documentos');
+    const c = (s) => docs.filter((d) => d.status === s).length;
+    const tile = (tom, icone, n, lbl) => `<div class="col-6 col-xl-3"><div class="kpi"><span class="ico tone-${tom}"><i class="bi ${icone}"></i></span><div class="num">${n}</div><div class="lbl">${lbl}</div></div></div>`;
+    $('#resumoDocs').innerHTML = tile('brand', 'bi-check-circle', c('em_dia'), 'Em dia') + tile('amber', 'bi-exclamation-circle', c('vencendo'), 'Vencem em até 15 dias')
+      + tile('red', 'bi-x-circle', c('vencido'), 'Vencidos') + tile('blue', 'bi-files', docs.length, `Documentos (máx. ${USUARIO.planoInfo.maxDocumentos})`);
+    if (!docs.length) { $('#listaDocs').innerHTML = vazio('bi-folder2-open', 'Nenhum documento ainda. Comece pelas certidões: CND Federal, FGTS e CNDT.'); return; }
+    const porGrupo = {};
+    for (const d of docs) (porGrupo[d.grupo] ??= []).push(d);
+    $('#listaDocs').innerHTML = Object.entries(porGrupo).map(([g, ds]) => `<h2 class="section-title">${esc(g)}</h2><div class="panel">${ds.map((d, i) => `
+      <div class="d-flex flex-wrap align-items-center gap-3 p-3 ${i ? 'border-top' : ''}">
+        <span class="ico tone-${d.status === 'vencido' ? 'red' : d.status === 'vencendo' ? 'amber' : 'brand'} rounded-3 d-grid" style="width:40px;height:40px;place-items:center">
+          <i class="bi ${d.mime === 'application/pdf' ? 'bi-file-earmark-pdf' : d.mime.startsWith('image/') ? 'bi-file-earmark-image' : 'bi-file-earmark'}"></i></span>
+        <div class="flex-grow-1" style="min-width:200px"><div class="fw-semibold" style="color:var(--ink)">${esc(d.tipoNome)}${d.descricao ? ` <span class="fw-normal text-muted">· ${esc(d.descricao)}</span>` : ''}</div>
+          <div class="small text-muted">${esc(d.nomeOriginal)} · ${fmtTam(d.tamanho)} · emissão ${fmtDia(d.emissao)} · validade <b>${fmtDia(d.validade)}</b></div></div>
+        ${chipValidade(d)}
+        <div class="d-flex gap-1">
+          ${d.mime === 'application/pdf' || d.mime.startsWith('image/') ? `<a class="btn btn-sm btn-ghost" href="/api/documentos/${d.id}/arquivo?ver=1" target="_blank" rel="noopener" title="Abrir"><i class="bi bi-eye"></i></a>` : ''}
+          <a class="btn btn-sm btn-ghost" href="/api/documentos/${d.id}/arquivo" title="Baixar"><i class="bi bi-download"></i></a>
+          <button class="btn btn-sm btn-ghost" data-editar="${d.id}" title="Editar"><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-ghost text-danger" data-apagar="${d.id}" title="Excluir"><i class="bi bi-trash"></i></button>
+        </div>
+      </div>`).join('')}</div>`).join('');
+  };
+
+  $('#listaDocs').addEventListener('click', async (e) => {
+    const ed = e.target.closest('[data-editar]');
+    if (ed) { modoEdicao(docs.find((d) => d.id === Number(ed.dataset.editar))); return; }
+    const ap = e.target.closest('[data-apagar]');
+    if (ap && confirm('Excluir este documento? O arquivo será apagado.')) {
+      try { await api(`/api/documentos/${ap.dataset.apagar}`, { method: 'DELETE' }); await carregar(); atualizarAvisoDocs(); } catch (err) { toast(err.message); }
+    }
+  });
+
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.submitter; btn.disabled = true;
+    $('#msgDoc').innerHTML = '';
+    const meta = { tipo: f.tipo.value, descricao: f.descricao.value, emissao: f.emissao.value, validade: f.validade.value };
+    try {
+      if (editando) {
+        await api(`/api/documentos/${editando.id}`, { method: 'PUT', body: meta });
+        toast('Documento atualizado');
+      } else {
+        const arq = f.arquivo.files[0];
+        if (!arq) throw new Error('Escolha o arquivo');
+        if (arq.size > 15 * 1024 * 1024) throw new Error('Arquivo maior que 15 MB');
+        const r = await fetch('/api/documentos?' + new URLSearchParams({ ...meta, nome: arq.name }), {
+          method: 'POST', body: arq, headers: { 'Content-Type': arq.type || 'application/octet-stream', 'X-Radar-Upload': '1' },
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.erro || `Erro ${r.status}`);
+        toast('Documento enviado');
+      }
+      modoEdicao(null);
+      await carregar();
+      atualizarAvisoDocs();
+    } catch (err) { $('#msgDoc').innerHTML = erro(err.message); } finally { btn.disabled = false; }
+  });
+
+  carregar().catch((e) => { $('#listaDocs').innerHTML = erro(e.message); });
+}
+
+/* ---------- Assistente de lances ---------- */
+// Preço de venda pelo divisor: (custo + despesas) / (1 − impostos% − margem%)
+function precoVenda(custo, p, margem) {
+  const div = 1 - (Number(p.impostos) + Number(margem)) / 100;
+  if (!custo || div <= 0) return null;
+  return (custo * (1 + Number(p.despesas) / 100)) / div;
+}
+const fmtR = (n) => (n == null || !Number.isFinite(n) ? '—' : Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
+const fmtPct = (n) => (n == null || !Number.isFinite(n) ? '—' : `${n > 0 ? '+' : ''}${n.toFixed(1).replace('.', ',')}%`);
+
+async function criarPlanilhaDeLicitacao(it) {
+  if (!USUARIO) { location.hash = 'entrar?volta=lances'; return; }
+  try {
+    let itens = [];
+    try {
+      const lista = await api(`/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}/itens`);
+      itens = (lista || []).map((i) => ({ numero: i.numeroItem, descricao: i.descricao, unidade: i.unidadeMedida, quantidade: i.quantidade,
+        referencia: i.orcamentoSigiloso ? null : i.valorUnitarioEstimado, custo: 0 }));
+    } catch { /* sem itens: o usuário preenche */ }
+    const p = await api('/api/lances', { method: 'POST', body: { titulo: `${it.titulo} — ${it.orgao}`.slice(0, 200), licitacao: it, itens } });
+    bootstrap.Modal.getInstance('#detalheModal')?.hide();
+    location.hash = `lance?id=${p.id}`;
+  } catch (err) { toast(err.message); }
+}
+
+async function pgLances() {
+  view.innerHTML = `${cabecalho('Assistente de lances', 'Calcule seu preço mínimo, acompanhe a sessão e registre seus lances. Você dá os lances no portal; o assistente faz as contas.')}<div id="corpo"></div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para usar o assistente de lances.'); return; }
+  $('#corpo').innerHTML = `<form class="filters" id="fNova">
+      <div class="fw-semibold mb-2" style="color:var(--ink)">Nova planilha</div>
+      <div class="row g-2">
+        <div class="col-lg-6"><input class="form-control" name="titulo" required maxlength="200" placeholder="Nome (ex.: Pregão 12/2026 — Prefeitura de Salvador)"></div>
+        <div class="col-lg-3"><div class="form-floating"><input class="form-control" type="datetime-local" name="sessaoEm" id="nSessao"><label for="nSessao">Sessão pública (opcional)</label></div></div>
+        <div class="col-lg-3 d-grid"><button class="btn btn-primary"><i class="bi bi-plus-lg"></i> Criar planilha</button></div>
+      </div>
+      <div class="small text-muted mt-2">Dica: abra uma licitação e clique em <b>Precificar lances</b> para trazer os itens e valores de referência automaticamente.</div>
+      <div id="msgNova" class="mt-2"></div>
+    </form>
+    <div id="listaPlan">${loading(150)}</div>`;
+  $('#fNova').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const p = await api('/api/lances', { method: 'POST', body: { titulo: e.target.titulo.value, sessaoEm: e.target.sessaoEm.value, itens: [{ descricao: '', quantidade: 1, custo: 0 }] } });
+      location.hash = `lance?id=${p.id}`;
+    } catch (err) { $('#msgNova').innerHTML = erro(err.message); }
+  });
+  try {
+    const lista = await api('/api/lances');
+    $('#listaPlan').innerHTML = lista.length ? `<div class="panel">${lista.map((p, i) => `
+      <a class="d-flex flex-wrap align-items-center gap-3 p-3 ${i ? 'border-top' : ''}" style="color:inherit" href="#lance?id=${p.id}">
+        <span class="ico tone-brand rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi bi-calculator"></i></span>
+        <div class="flex-grow-1" style="min-width:200px"><div class="fw-semibold" style="color:var(--ink)">${esc(p.titulo)}</div>
+          <div class="small text-muted">${p.itens.length} item(ns) · ${p.lances} lance(s) registrado(s)</div></div>
+        ${p.sessaoEm ? `<span class="chip ${p.sessaoEm.slice(0, 10) === hojeISO() ? 'chip-red' : ''}"><i class="bi bi-calendar-event"></i> ${fmtDia(p.sessaoEm.slice(0, 10))} ${p.sessaoEm.slice(11, 16)}</span>` : '<span class="chip">Sem data de sessão</span>'}
+        <i class="bi bi-chevron-right text-muted"></i></a>`).join('')}</div>` : vazio('bi-calculator', 'Nenhuma planilha ainda.');
+  } catch (e) { $('#listaPlan').innerHTML = erro(e.message); }
+}
+
+async function pgLance(params) {
+  view.innerHTML = `<div id="corpo">${loading(400)}</div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para usar o assistente de lances.'); return; }
+  let P;
+  try { P = await api(`/api/lances/${encodeURIComponent(params.id)}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  const rota = location.hash;
+  let timer, itemSel = 0;
+
+  const salvar = () => {
+    clearTimeout(timer);
+    $('#statusSalvo').textContent = 'Salvando…';
+    timer = setTimeout(async () => {
+      try {
+        const r = await api(`/api/lances/${P.id}`, { method: 'PUT', body: { titulo: P.titulo, sessaoEm: P.sessaoEm || '', lembreteMin: P.lembreteMin, parametros: P.parametros, itens: P.itens } });
+        P.registros = r.registros;
+        if (location.hash === rota) $('#statusSalvo').innerHTML = '<i class="bi bi-check2"></i> Salvo';
+      } catch (err) { $('#statusSalvo').textContent = 'Erro ao salvar'; toast(err.message); }
+    }, 700);
+  };
+
+  const lic = P.licitacao;
+  $('#corpo').innerHTML = `
+    <div class="d-flex flex-wrap align-items-start gap-2 mb-3">
+      <a href="#lances" class="btn btn-sm btn-ghost"><i class="bi bi-arrow-left"></i></a>
+      <div class="flex-grow-1" style="min-width:240px">
+        <input class="form-control border-0 bg-transparent p-0 page-title" id="tTitulo" value="${esc(P.titulo)}" maxlength="200" aria-label="Nome da planilha">
+        ${lic ? `<div class="page-sub">${esc(lic.orgao)} · ${esc(lic.municipio)}/${esc(lic.uf)} · ${esc(lic.modalidade)}</div>` : ''}
+      </div>
+      <span class="small text-muted align-self-center" id="statusSalvo"><i class="bi bi-check2"></i> Salvo</span>
+      ${lic?.linkSistemaOrigem ? `<a class="btn btn-sm btn-primary" href="${esc(lic.linkSistemaOrigem)}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Abrir portal</a>` : ''}
+      <button class="btn btn-sm btn-ghost" id="exportar"><i class="bi bi-filetype-csv"></i> Exportar</button>
+      <button class="btn btn-sm btn-ghost text-danger" id="excluirPlan" title="Excluir planilha"><i class="bi bi-trash"></i></button>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-lg-7"><div class="panel p-3 h-100">
+        <div class="fw-semibold mb-2" style="color:var(--ink)">Seus custos e margens</div>
+        <div class="row g-2" id="params">
+          ${[['impostos', 'Impostos sobre venda (%)', 'Ex.: Simples ~6 a 15%'], ['despesas', 'Despesas sobre custo (%)', 'Frete, embalagem, administrativo'],
+            ['margemMin', 'Margem mínima (%)', 'Abaixo disso você não cobre'], ['margemAlvo', 'Margem desejada (%)', 'Seu lance inicial']].map(([k, l, d]) => `
+            <div class="col-6 col-md-3"><label class="form-label small fw-medium mb-1">${l}</label><input class="form-control" type="number" step="0.1" data-param="${k}" value="${P.parametros[k]}"><div class="form-text" style="font-size:.72rem">${d}</div></div>`).join('')}
+        </div>
+      </div></div>
+      <div class="col-lg-5"><div class="panel p-3 h-100">
+        <div class="fw-semibold mb-2" style="color:var(--ink)">Sessão pública</div>
+        <div class="row g-2">
+          <div class="col-7"><label class="form-label small fw-medium mb-1">Data e hora (Brasília)</label><input class="form-control" type="datetime-local" id="tSessao" value="${esc(P.sessaoEm || '')}"></div>
+          <div class="col-5"><label class="form-label small fw-medium mb-1">Lembrete</label><select class="form-select" id="tLembrete">
+            ${[[15, '15 min antes'], [30, '30 min antes'], [60, '1 h antes'], [180, '3 h antes'], [1440, '1 dia antes']].map(([v, t]) => `<option value="${v}" ${P.lembreteMin === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        </div>
+        <div class="form-text">Enviamos o lembrete por e-mail${USUARIO.planoInfo.whatsapp ? ' e WhatsApp' : ''}.</div>
+        <div class="fw-semibold mt-3 mb-1 small" style="color:var(--ink)">Redução por lance</div>
+        <div class="input-group input-group-sm"><input class="form-control" type="number" step="0.01" min="0" data-param="decremento" value="${P.parametros.decremento}">
+          <select class="form-select" data-param="decrementoTipo" style="max-width:120px"><option value="percentual" ${P.parametros.decrementoTipo === 'percentual' ? 'selected' : ''}>%</option><option value="valor" ${P.parametros.decrementoTipo === 'valor' ? 'selected' : ''}>R$</option></select></div>
+      </div></div>
+    </div>
+
+    <div class="panel mb-3">
+      <div class="d-flex flex-wrap align-items-center gap-2 p-3 pb-2"><span class="fw-semibold" style="color:var(--ink)">Itens e preços</span>
+        <span class="small text-muted">Preencha o <b>custo unitário</b>. Os preços são calculados na hora.</span>
+        <button class="btn btn-sm btn-ghost ms-auto" id="addItem"><i class="bi bi-plus-lg"></i> Item</button></div>
+      <div class="table-responsive"><table class="table align-middle mb-0 small" id="tabItens"></table></div>
+    </div>
+
+    <div class="panel p-3" id="sessao"></div>`;
+
+  const desenharItens = () => {
+    const p = P.parametros;
+    let tMin = 0, tAlvo = 0, tRef = 0;
+    const linhas = P.itens.map((it, i) => {
+      const min = precoVenda(it.custo, p, p.margemMin), alvo = precoVenda(it.custo, p, p.margemAlvo);
+      const q = it.quantidade || 1;
+      tMin += (min || 0) * q; tAlvo += (alvo || 0) * q; tRef += (it.referencia || 0) * q;
+      const dif = min && it.referencia ? ((it.referencia - min) / it.referencia) * 100 : null;
+      return `<tr data-i="${i}">
+        <td class="ps-3 text-muted">${esc(it.numero || i + 1)}</td>
+        <td style="min-width:220px"><input class="form-control form-control-sm" data-campo="descricao" value="${esc(it.descricao)}" placeholder="Descrição do item"></td>
+        <td style="width:90px"><input class="form-control form-control-sm text-end" type="number" min="0" step="any" data-campo="quantidade" value="${it.quantidade}"></td>
+        <td class="text-muted">${esc(it.unidade || '')}</td>
+        <td style="width:130px"><input class="form-control form-control-sm text-end" type="number" min="0" step="0.01" data-campo="custo" value="${it.custo || ''}" placeholder="0,00"></td>
+        <td style="width:130px"><input class="form-control form-control-sm text-end" type="number" min="0" step="0.01" data-campo="referencia" value="${it.referencia ?? ''}" placeholder="—"></td>
+        <td class="text-end">${fmtR(alvo)}</td>
+        <td class="text-end fw-semibold" style="color:var(--ink)">${fmtR(min)}</td>
+        <td class="text-end">${dif == null ? '—' : `<span class="chip ${dif < 0 ? 'chip-red' : dif < 5 ? 'chip-amber' : 'chip-brand'}" title="Folga entre a referência do órgão e o seu mínimo">${fmtPct(dif)}</span>`}</td>
+        <td class="pe-3"><button class="btn btn-sm btn-link text-muted p-0" data-remover="${i}" title="Remover item"><i class="bi bi-x-lg"></i></button></td></tr>`;
+    }).join('');
+    $('#tabItens').innerHTML = `<thead><tr class="text-muted"><th class="ps-3 fw-medium">#</th><th class="fw-medium">Descrição</th><th class="fw-medium text-end">Qtd</th><th class="fw-medium">Unid.</th>
+        <th class="fw-medium text-end">Custo unit.</th><th class="fw-medium text-end" title="Valor unitário estimado pelo órgão">Referência</th><th class="fw-medium text-end">Lance inicial</th>
+        <th class="fw-medium text-end">Mínimo</th><th class="fw-medium text-end" title="Quanto o seu mínimo está abaixo da referência">Folga</th><th></th></tr></thead>
+      <tbody>${linhas}</tbody>
+      <tfoot><tr class="fw-semibold"><td colspan="5" class="ps-3 text-end">Totais (× quantidade)</td><td class="text-end">${tRef ? fmtR(tRef) : '—'}</td><td class="text-end">${fmtR(tAlvo)}</td><td class="text-end" style="color:var(--brand)">${fmtR(tMin)}</td><td colspan="2"></td></tr></tfoot>`;
+    if (Number(p.impostos) + Math.max(Number(p.margemMin), Number(p.margemAlvo)) >= 100) toast('Impostos + margem precisam ficar abaixo de 100%');
+  };
+
+  const desenharSessao = () => {
+    const p = P.parametros, it = P.itens[itemSel];
+    if (!it) { $('#sessao').innerHTML = '<div class="text-muted small">Adicione itens para usar o painel da sessão.</div>'; return; }
+    const min = precoVenda(it.custo, p, p.margemMin), alvo = precoVenda(it.custo, p, p.margemAlvo);
+    const meus = P.registros.filter((r) => r.item === itemSel);
+    $('#sessao').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 mb-3"><span class="fw-semibold" style="color:var(--ink)"><i class="bi bi-broadcast"></i> Painel da sessão</span>
+        <select class="form-select form-select-sm ms-auto" id="itemSel" style="max-width:360px">${P.itens.map((x, i) => `<option value="${i}" ${i === itemSel ? 'selected' : ''}>Item ${esc(x.numero || i + 1)} — ${esc((x.descricao || 'sem descrição').slice(0, 60))}</option>`).join('')}</select></div>
+      <div class="row g-3">
+        <div class="col-md-4"><div class="kpi"><div class="lbl">Seu mínimo (unitário)</div><div class="num" style="margin-top:.3rem">${fmtR(min)}</div><div class="lbl">Lance inicial sugerido: ${fmtR(alvo)}</div></div></div>
+        <div class="col-md-8"><div class="kpi">
+          <label class="lbl d-block mb-1" for="concorrente">Melhor lance dos concorrentes agora (unitário)</label>
+          <div class="input-group"><span class="input-group-text">R$</span><input class="form-control form-control-lg" type="number" step="0.01" min="0" id="concorrente" placeholder="Digite o valor que aparece no portal"></div>
+          <div id="sugestao" class="mt-2 small text-muted">${min ? 'Digite o melhor lance para ver a sugestão.' : 'Preencha o custo deste item na tabela acima.'}</div>
+        </div></div>
+      </div>
+      <form class="row g-2 align-items-end mt-2" id="fLance">
+        <div class="col-6 col-md-3"><label class="form-label small fw-medium mb-1">Meu lance (unitário)</label><input class="form-control" type="number" step="0.01" min="0" name="valor" required></div>
+        <div class="col-6 col-md-2"><label class="form-label small fw-medium mb-1">Posição</label><input class="form-control" type="number" min="1" name="posicao" placeholder="ex.: 1"></div>
+        <div class="col-md-4"><label class="form-label small fw-medium mb-1">Observação</label><input class="form-control" name="observacao" maxlength="300" placeholder="opcional"></div>
+        <div class="col-md-3 d-grid"><button class="btn btn-primary"><i class="bi bi-journal-plus"></i> Registrar lance</button></div>
+      </form>
+      ${meus.length ? `<div class="table-responsive mt-3"><table class="table table-sm small align-middle mb-0"><thead><tr class="text-muted"><th class="fw-medium">Hora</th><th class="fw-medium text-end">Meu lance</th><th class="fw-medium text-end">Concorrente</th><th class="fw-medium">Posição</th><th class="fw-medium">Margem real</th><th class="fw-medium">Obs.</th><th></th></tr></thead>
+        <tbody>${meus.map((r) => {
+          const margemReal = it.custo ? (1 - Number(p.impostos) / 100 - (it.custo * (1 + Number(p.despesas) / 100)) / r.valor) * 100 : null;
+          return `<tr><td>${fmtData(r.criado_em + 'Z')}</td><td class="text-end fw-semibold">${fmtR(r.valor)}</td><td class="text-end">${fmtR(r.melhor_concorrente)}</td><td>${r.posicao ? `${r.posicao}º` : '—'}</td>
+          <td>${margemReal == null ? '—' : `<span class="chip ${margemReal < Number(p.margemMin) ? 'chip-red' : 'chip-brand'}">${margemReal.toFixed(1).replace('.', ',')}%</span>`}</td><td>${esc(r.observacao)}</td>
+          <td class="text-end"><button class="btn btn-sm btn-link text-muted p-0" data-apagar-lance="${r.id}" title="Apagar registro"><i class="bi bi-x-lg"></i></button></td></tr>`; }).join('')}</tbody></table></div>` : ''}`;
+
+    let ultimoConcorrente = null;
+    $('#itemSel').addEventListener('change', (e) => { itemSel = Number(e.target.value); desenharSessao(); });
+    $('#concorrente').addEventListener('input', (e) => {
+      const c = Number(e.target.value);
+      ultimoConcorrente = c || null;
+      if (!c || !min) { $('#sugestao').innerHTML = min ? 'Digite o melhor lance para ver a sugestão.' : 'Preencha o custo deste item na tabela acima.'; return; }
+      const dec = p.decrementoTipo === 'percentual' ? c * (Number(p.decremento) / 100) : Number(p.decremento);
+      const prox = Math.floor((c - (dec || 0.01)) * 100) / 100;
+      if (prox >= min) {
+        $('#sugestao').innerHTML = `<span class="chip chip-brand"><i class="bi bi-check-circle"></i> Pode cobrir</span> Próximo lance sugerido: <b style="color:var(--ink)">${fmtR(prox)}</b>. Ainda sobra ${fmtR(prox - min)} acima do seu mínimo.`;
+        $('#fLance').valor.value = prox.toFixed(2);
+      } else {
+        $('#sugestao').innerHTML = `<span class="chip chip-red"><i class="bi bi-x-circle"></i> Não cubra</span> Para cobrir você teria que ir a ${fmtR(prox)}, abaixo do seu mínimo de ${fmtR(min)}.`;
+        $('#fLance').valor.value = '';
+      }
+    });
+    $('#fLance').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target, v = Number(f.valor.value);
+      if (min && v < min && !confirm(`Este lance (${fmtR(v)}) está abaixo do seu mínimo (${fmtR(min)}). Registrar mesmo assim?`)) return;
+      try {
+        P = { ...P, ...(await api(`/api/lances/${P.id}/registros`, { method: 'POST', body: { item: itemSel, valor: v, posicao: f.posicao.value, observacao: f.observacao.value, melhorConcorrente: ultimoConcorrente } })) };
+        desenharSessao();
+      } catch (err) { toast(err.message); }
+    });
+    $('#sessao').querySelectorAll('[data-apagar-lance]').forEach((b) => b.addEventListener('click', async () => {
+      try { P = { ...P, ...(await api(`/api/lances/${P.id}/registros/${b.dataset.apagarLance}`, { method: 'DELETE' })) }; desenharSessao(); } catch (err) { toast(err.message); }
+    }));
+  };
+
+  // Eventos de edição
+  $('#tTitulo').addEventListener('input', (e) => { P.titulo = e.target.value; salvar(); });
+  $('#tSessao').addEventListener('change', (e) => { P.sessaoEm = e.target.value; salvar(); });
+  $('#tLembrete').addEventListener('change', (e) => { P.lembreteMin = Number(e.target.value); salvar(); });
+  $('#corpo').querySelectorAll('[data-param]').forEach((el) => el.addEventListener('input', () => {
+    P.parametros[el.dataset.param] = el.dataset.param === 'decrementoTipo' ? el.value : Number(el.value);
+    desenharItens(); desenharSessao(); salvar();
+  }));
+  $('#tabItens').addEventListener('change', (e) => {
+    const campo = e.target.dataset.campo, tr = e.target.closest('tr[data-i]');
+    if (!campo || !tr) return;
+    const it = P.itens[Number(tr.dataset.i)];
+    it[campo] = campo === 'descricao' ? e.target.value : e.target.value === '' ? (campo === 'referencia' ? null : 0) : Number(e.target.value);
+    desenharItens(); desenharSessao(); salvar();
+  });
+  $('#tabItens').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-remover]');
+    if (!b || !confirm('Remover este item?')) return;
+    P.itens.splice(Number(b.dataset.remover), 1);
+    itemSel = 0; desenharItens(); desenharSessao(); salvar();
+  });
+  $('#addItem').addEventListener('click', () => { P.itens.push({ numero: String(P.itens.length + 1), descricao: '', quantidade: 1, custo: 0, referencia: null }); desenharItens(); desenharSessao(); salvar(); });
+  $('#excluirPlan').addEventListener('click', async () => {
+    if (!confirm('Excluir esta planilha e todos os lances registrados?')) return;
+    await api(`/api/lances/${P.id}`, { method: 'DELETE' }); location.hash = 'lances';
+  });
+  $('#exportar').addEventListener('click', () => {
+    const p = P.parametros, sep = ';', n = (v) => (v == null || !Number.isFinite(v) ? '' : v.toFixed(2).replace('.', ','));
+    const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const linhas = [['Item', 'Descrição', 'Quantidade', 'Unidade', 'Custo unitário', 'Referência', 'Lance inicial', 'Mínimo', 'Mínimo total'].join(sep)]
+      .concat(P.itens.map((it, i) => { const min = precoVenda(it.custo, p, p.margemMin);
+        return [it.numero || i + 1, csvEsc(it.descricao), String(it.quantidade).replace('.', ','), csvEsc(it.unidade), n(it.custo), n(it.referencia), n(precoVenda(it.custo, p, p.margemAlvo)), n(min), n(min * (it.quantidade || 1))].join(sep); }));
+    const blob = new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${P.titulo.slice(0, 60).replace(/[^\w\- ]+/g, '_')}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  desenharItens();
+  desenharSessao();
+}
+
 /* ---------- Roteador ---------- */
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
-  conta: pgConta, planos: pgPlanos, admin: pgAdmin,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin, documentos: pgDocumentos, lances: pgLances, lance: pgLance,
 };
 function router() {
   clearTimeout(statsTimer);
   const [rota, qs] = (location.hash.slice(1) || 'painel').split('?');
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
-  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + rota));
+  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + (rota === 'lance' ? 'lances' : rota)));
   bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
   bootstrap.Modal.getInstance('#detalheModal')?.hide();
   window.scrollTo(0, 0);

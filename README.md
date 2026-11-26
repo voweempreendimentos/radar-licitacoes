@@ -15,6 +15,12 @@ Sistema de busca e alerta de licitações públicas, usando os **dados abertos d
 - **Favoritos** salvos na conta
 - **Alertas por e-mail e WhatsApp** com filtros de palavra-chave, estado, modalidade e valor
 - **Planos** Grátis (2 alertas, só e-mail) e Pro (50 alertas + WhatsApp)
+- **Documentos da empresa**: certidões e documentos de habilitação com validade, painel do que está em dia/vencendo/vencido
+  e aviso por e-mail/WhatsApp 15, 7 e 1 dia antes de vencer
+- **Assistente de lances**: planilha de preço mínimo (custo + despesas + impostos + margem), itens importados da licitação,
+  painel da sessão que sugere o próximo lance e avisa quando não cobrir, registro dos lances e lembrete antes da sessão.
+  Não dá lances automaticamente: o usuário dá os lances no portal
+- **Recuperação de senha** por link enviado por e-mail (ou gerado pelo administrador)
 - **Administração**: lista de usuários, troca de plano, status e atualização manual da base
 
 ## Como funciona
@@ -94,7 +100,7 @@ data/                Banco de dados (criado automaticamente — faça backup!)
 npm test
 ```
 
-Testa busca, filtros, "perto de você", contas, favoritos, alertas e segurança (33 verificações).
+Testa busca, filtros, "perto de você", contas, favoritos, alertas, documentos, assistente de lances e segurança (45 verificações).
 Para testar o site publicado, passe o endereço (crie sua conta de administrador no site antes):
 
 ```bash
