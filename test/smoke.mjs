@@ -137,11 +137,13 @@ await teste('cadastro valida dados', async () => {
   espera((await req('POST', '/api/cadastro', { nome: 'Teste', email, senha: '123' })).status === 400, 'aceitou senha curta');
 });
 await teste('cadastro', async () => {
-  const r = await req('POST', '/api/cadastro', { nome: 'Usuário Teste', email, senha });
+  espera((await req('POST', '/api/cadastro', { nome: 'Usuário Teste', email, senha }, { semCookie: true })).status === 400, 'aceitou cadastro sem aceitar os termos');
+  const r = await req('POST', '/api/cadastro', { nome: 'Usuário Teste', email, senha, aceite: true });
+  espera(r.data?.aceitouTermos === true, 'aceite não registrado');
   espera(r.status === 201 && r.data.email === email && cookie, `${r.status} ${JSON.stringify(r.data)}`);
 });
 await teste('e-mail duplicado é recusado', async () => {
-  const r = await req('POST', '/api/cadastro', { nome: 'Outro', email: email.toUpperCase(), senha }, { semCookie: true });
+  const r = await req('POST', '/api/cadastro', { nome: 'Outro', email: email.toUpperCase(), senha, aceite: true }, { semCookie: true });
   espera(r.status === 400, `HTTP ${r.status}`);
 });
 await teste('logout e login', async () => {
@@ -264,6 +266,31 @@ await teste('data de sessão inválida é recusada', async () => {
 await teste('excluir planilha', async () => {
   espera((await req('DELETE', `/api/lances/${planId}`)).status === 204, 'não excluiu');
   espera((await req('GET', `/api/lances/${planId}`)).status === 404, 'ainda existe');
+});
+
+console.log('\nBusca por item e análise de mercado');
+await teste('busca dentro dos itens', async () => {
+  const r = await req('GET', '/api/busca?emItens=1&q=papel&tam=5');
+  espera(r.status === 200 && r.data.itensProgresso, JSON.stringify(r.data).slice(0, 150));
+  if (r.data.items.length) espera(r.data.items.every((i) => i.itensEncontrados?.length), 'resultado sem o item encontrado');
+  console.log(`      ${r.data.total} licitações · itens indexados em ${r.data.itensProgresso.percentual}% das abertas`);
+});
+await teste('termos aceitos registrados na conta', async () => {
+  espera((await req('GET', '/api/me')).data?.aceitouTermos === true, 'sem aceite');
+});
+await teste('análise de mercado (papel A4, 10 licitações)', async () => {
+  let r = await req('POST', '/api/mercado', { termo: 'papel A4', amostra: 10 });
+  espera(r.status === 202 && r.data.id, `${r.status} ${JSON.stringify(r.data)}`);
+  const t0 = Date.now();
+  while (r.data.status === 'rodando' && Date.now() - t0 < 180000) { await new Promise((ok) => setTimeout(ok, 3000)); r = await req('GET', `/api/mercado/${r.data.id}`); }
+  espera(r.data.status === 'pronto', `status ${r.data.status} ${r.data.erro || ''}`);
+  const m = r.data.resultado;
+  espera(m.amostra.licitacoesAnalisadas > 0 && Array.isArray(m.unidades) && Array.isArray(m.compradores), 'resultado incompleto');
+  espera(!m.registros.some((x) => /^\d{11}$/.test(String(x.fornecedorDoc))), 'CPF de fornecedor exposto');
+  console.log(`      ${m.amostra.precosPagos} preços pagos; mediana ${m.unidades[0] ? m.unidades[0].mediana.toFixed(2) + ' por ' + m.unidades[0].unidade : '—'}`);
+});
+await teste('análise sem termo é recusada', async () => {
+  espera((await req('POST', '/api/mercado', { termo: '  ' })).status === 400, 'aceitou');
 });
 
 await teste('excluir conta (remove alertas e favoritos)', async () => {

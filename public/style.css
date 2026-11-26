@@ -183,3 +183,27 @@ mark { padding: 0 .15em; background: #fef3c7; border-radius: 3px; }
 /* Busca de destaque no painel */
 .search-hero .search-pill input { background: #fff; border: 1px solid var(--line); padding-top: .85rem; padding-bottom: .85rem; font-size: 1rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
 .search-hero .search-pill input:focus { border-color: var(--brand); }
+
+.itens-achados { background: var(--bg); border-radius: 10px; padding: .6rem .8rem; margin: -.2rem 0 .8rem; font-size: .85rem; display: grid; gap: .3rem; }
+
+/* Página de apresentação */
+.hero { text-align: center; max-width: 820px; margin: 1rem auto 3rem; }
+.hero h1 { font-size: clamp(1.8rem, 4vw, 2.8rem); font-weight: 700; line-height: 1.15; letter-spacing: -.03em; margin-bottom: 1rem; }
+.hero .lead { color: var(--muted); font-size: 1.1rem; margin-bottom: 1.75rem; }
+.hero-nums { display: flex; justify-content: center; gap: 2.5rem; flex-wrap: wrap; margin-top: 2.5rem; }
+.hero-nums .n { font-size: 1.6rem; font-weight: 700; color: var(--ink); }
+.hero-nums .l { font-size: .85rem; color: var(--muted); }
+.passo { width: 40px; height: 40px; border-radius: 50%; background: var(--brand); color: #fff; display: inline-grid; place-items: center; font-weight: 700; }
+.faq { max-width: 820px; margin: 0 auto; --bs-accordion-border-color: var(--line); --bs-accordion-active-bg: var(--brand-50); --bs-accordion-active-color: var(--brand); --bs-accordion-btn-focus-box-shadow: none; }
+.faq .accordion-button { font-weight: 500; }
+.cta-final { text-align: center; background: var(--brand-50); border: 1px solid var(--brand-100); border-radius: 18px; padding: 2.5rem 1rem; margin: 3rem 0 1rem; }
+.rodape { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; justify-content: center; color: var(--muted); font-size: .85rem; padding: 2rem 0 .5rem; border-top: 1px solid var(--line); margin-top: 3rem; }
+.rodape a { color: var(--muted); }
+.rodape a:hover { color: var(--brand); }
+
+/* Textos legais */
+.legal { max-width: 760px; }
+.legal h2 { font-size: 1.05rem; font-weight: 600; margin: 1.75rem 0 .5rem; }
+.legal p, .legal li { line-height: 1.65; }
+.aviso-termos { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 1060; width: min(680px, calc(100% - 2rem));
+  display: flex; gap: 1rem; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 1rem 1.25rem; box-shadow: 0 12px 32px rgba(15, 23, 42, .12); font-size: .9rem; }

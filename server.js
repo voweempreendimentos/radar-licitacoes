@@ -17,6 +17,8 @@ const alertas = await import('./lib/alertas.js');
 const { enviarWhatsApp, enviarEmail, emailConfigurado } = await import('./lib/notificar.js');
 const documentos = await import('./lib/documentos.js');
 const lances = await import('./lib/lances.js');
+const itensIdx = await import('./lib/itens.js');
+const mercado = await import('./lib/mercado.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -44,7 +46,12 @@ const erro400 = (fn) => (req, res) => { try { fn(req, res); } catch (e) { res.st
 
 /* ---------- Dados gerais ---------- */
 app.get('/api/health', (req, res) => res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync(), temUsuarios: !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get() }));
-app.get('/api/meta', (req, res) => res.json({ ufs: pncp.UFS, modalidades: pncp.MODALIDADES, planos: auth.PLANOS, contato: process.env.CONTATO_EMAIL || '' }));
+app.get('/api/meta', (req, res) => res.json({
+  ufs: pncp.UFS, modalidades: pncp.MODALIDADES, planos: auth.PLANOS, contato: process.env.CONTATO_EMAIL || '',
+  empresa: { nome: process.env.EMPRESA_NOME || 'Radar Licitações', cnpj: process.env.EMPRESA_CNPJ || '', cidade: process.env.EMPRESA_CIDADE || '' },
+  versaoTermos: auth.VERSAO_TERMOS,
+}));
+app.post('/api/me/aceite', auth.exigirLogin, (req, res) => { auth.registrarAceite(req.usuario.id, req.ip); res.json(auth.usuarioPublico(req.usuario)); });
 app.get('/api/estatisticas', (req, res) => res.json(lic.estatisticas()));
 app.get('/api/municipios', (req, res) => {
   const uf = String(req.query.uf || '');
@@ -54,6 +61,10 @@ app.get('/api/municipios', (req, res) => {
 /* ---------- Busca ---------- */
 app.get('/api/busca', wrap(async (req, res) => {
   const { q, uf, modalidade, municipio, status = 'recebendo_proposta', ordenacao, pagina, tam, valorMin, valorMax, encerraAte } = req.query;
+  if (req.query.emItens === '1') {
+    // Busca pelo item: só na base local (licitações abertas)
+    return res.json({ ...lic.buscarLocal({ q, uf, modalidade, ibge: municipio, ordenacao, pagina, tamPagina: tam, valorMin, valorMax, encerraAte, emItens: true }), itensProgresso: itensIdx.progresso() });
+  }
   // Abertas: usa a base local (rápida, com filtros de valor e prazo). Demais: consulta o PNCP ao vivo.
   if (status === 'recebendo_proposta' && lic.ultimaSync()) {
     return res.json(lic.buscarLocal({ q, uf, modalidade, ibge: municipio, ordenacao, pagina, tamPagina: tam, valorMin, valorMax, encerraAte }));
@@ -88,6 +99,7 @@ app.get('/api/compra/:cnpj/:ano/:seq/arquivos', wrap(async (req, res) => {
 app.get('/api/me', (req, res) => res.json(auth.usuarioPublico(req.usuario)));
 app.post('/api/cadastro', auth.limitarTentativas, erro400((req, res) => {
   const id = auth.cadastrar(req.body || {});
+  auth.registrarAceite(id, req.ip);
   auth.definirCookie(res, auth.criarSessao(id));
   res.status(201).json(auth.usuarioPublico(db.prepare('SELECT * FROM usuarios WHERE id = ?').get(id)));
 }));
@@ -198,6 +210,10 @@ app.delete('/api/lances/:id', auth.exigirLogin, erroStatus((req, res) => { lance
 app.post('/api/lances/:id/registros', auth.exigirLogin, erroStatus((req, res) => res.status(201).json(lances.registrarLance(req.usuario.id, req.params.id, req.body || {}))));
 app.delete('/api/lances/:id/registros/:rid', auth.exigirLogin, erroStatus((req, res) => res.json(lances.removerLance(req.usuario.id, req.params.id, req.params.rid))));
 
+/* ---------- Análise de mercado ---------- */
+app.post('/api/mercado', auth.exigirLogin, auth.limitarPedidos(30, 60), erroStatus((req, res) => res.status(202).json(mercado.iniciar(req.usuario.id, req.body || {}))));
+app.get('/api/mercado/:id', auth.exigirLogin, erroStatus((req, res) => res.json(mercado.consultar(req.usuario.id, req.params.id))));
+
 /* ---------- Administração ---------- */
 app.get('/api/admin/usuarios', auth.exigirAdmin, (req, res) => {
   res.json(db.prepare(`SELECT u.id, u.nome, u.email, u.plano, u.admin, u.criado_em,
@@ -214,11 +230,13 @@ app.post('/api/admin/usuarios/:id/link-senha', auth.exigirAdmin, (req, res) => {
   if (!u) return res.status(404).json({ erro: 'Usuário não encontrado' });
   res.json({ link: linkRedefinicao(req, auth.criarTokenRedefinicao(u.id)), validade: '1 hora' });
 });
-app.get('/api/admin/sync', auth.exigirAdmin, (req, res) => res.json({ ...lic.sync, ultimaSync: lic.ultimaSync(), abertas: lic.totalAbertas() }));
+app.get('/api/admin/sync', auth.exigirAdmin, (req, res) => res.json({ ...lic.sync, ultimaSync: lic.ultimaSync(), abertas: lic.totalAbertas(), itens: itensIdx.progresso() }));
 app.post('/api/admin/sync', auth.exigirAdmin, (req, res) => { lic.sincronizar(); res.json({ ok: true }); });
 
 /* ---------- Início ---------- */
 lic.aoSincronizar((info) => alertas.verificarTodos(info));
+// Depois de cada atualização, baixa os itens das licitações novas (sem bloquear)
+lic.aoSincronizar(async () => { itensIdx.indexar().catch((e) => console.error('[itens]', e.message)); });
 
 const PORT = Number(process.env.PORT || 3000);
 app.listen(PORT, () => {
@@ -232,5 +250,9 @@ app.listen(PORT, () => {
   const seguro = (fn) => () => fn().catch((e) => console.error(e));
   setInterval(seguro(lances.enviarLembretes), 5 * 60_000);
   setTimeout(seguro(documentos.avisarVencimentos), 60_000);
+  // Indexação de itens: começa 2 min após subir e é retomada a cada 30 min (não roda junto com a carga principal)
+  const indexarItens = () => { if (!lic.sync.rodando) itensIdx.indexar().catch((e) => console.error('[itens]', e.message)); };
+  setTimeout(indexarItens, 2 * 60_000);
+  setInterval(indexarItens, 30 * 60_000);
   setInterval(seguro(documentos.avisarVencimentos), 6 * 3600_000);
 });

@@ -117,6 +117,8 @@ function cardLicitacao(it, q) {
       <h3>${esc(it.titulo)}</h3>
       <div class="orgao">${esc(it.orgao)}${it.esfera ? ` · ${esc(it.esfera)}` : ''}</div>
       <p class="objeto">${highlight(it.objeto, q)}</p>
+      ${it.itensEncontrados?.length ? `<div class="itens-achados">${it.itensEncontrados.map((i) => `<div><span class="text-muted">Item ${i.numero}:</span> ${highlight(i.descricao.slice(0, 160), q)}
+        <span class="text-muted">· ${fmtNum(i.quantidade)} ${esc(i.unidade || '')}${i.valorUnitario ? ` · ref. ${fmtMoeda(i.valorUnitario)}/un.` : ''}</span></div>`).join('')}</div>` : ''}
       <div class="foot">
         <span>Propostas até <b>${fmtData(it.encerramentoPropostas)}</b></span>
         <span class="${it.valor ? 'valor' : ''}">${fmtMoeda(it.valor)}</span>
@@ -277,13 +279,15 @@ async function preencherMunicipios(select, uf, sel) {
 }
 
 async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine filtros para encontrar oportunidades para sua empresa.') {
-  const p = { q: '', uf: '', modalidade: '', municipio: '', status: 'recebendo_proposta', ordenacao: '-data', valorMin: '', valorMax: '', encerraAte: '', pagina: '1', ...params };
+  const p = { q: '', uf: '', modalidade: '', municipio: '', status: 'recebendo_proposta', ordenacao: '-data', valorMin: '', valorMax: '', encerraAte: '', emItens: '', pagina: '1', ...params };
+  if (p.emItens) p.status = 'recebendo_proposta';
   const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
   const abertas = p.status === 'recebendo_proposta';
   view.innerHTML = `${cabecalho(titulo, sub)}
     <form class="filters" id="fBusca">
       <div class="row g-2">
-        <div class="col-lg-4"><input class="form-control" name="q" value="${esc(p.q)}" placeholder="Palavra-chave (ex.: merenda, computador, obra)"></div>
+        <div class="col-lg-4"><div class="input-group"><input class="form-control" name="q" value="${esc(p.q)}" placeholder="${p.emItens ? 'Item (ex.: cartucho HP 664, papel A4)' : 'Palavra-chave (ex.: merenda, computador, obra)'}">
+          <select class="form-select" name="emItens" style="max-width:118px" title="Onde procurar"><option value="">no objeto</option><option value="1" ${p.emItens ? 'selected' : ''}>nos itens</option></select></div></div>
         <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(ufMap, p.uf, 'Todos os estados')}</select></div>
         <div class="col-6 col-lg-3"><select class="form-select" name="municipio" disabled><option value="">Todos os municípios</option></select></div>
         <div class="col-6 col-lg-3"><select class="form-select" name="modalidade">${opts(META.modalidades, p.modalidade, 'Todas as modalidades')}</select></div>
@@ -298,7 +302,8 @@ async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine fi
       <div class="mt-3 d-flex flex-wrap gap-2">
         <button class="btn btn-primary"><i class="bi bi-search"></i> Buscar</button>
         <a class="btn btn-ghost" href="#busca">Limpar</a>
-        <a class="btn btn-outline-primary ms-auto" id="criarAlerta"><i class="bi bi-bell"></i> Criar alerta com estes filtros</a>
+        <a class="btn btn-ghost ms-auto" id="verMercado"><i class="bi bi-graph-up"></i> Preços pagos</a>
+        <a class="btn btn-outline-primary" id="criarAlerta"><i class="bi bi-bell"></i> Criar alerta com estes filtros</a>
       </div>
     </form>
     <div id="res">${loading(400)}</div>`;
@@ -308,11 +313,14 @@ async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine fi
   preencherMunicipios(form.municipio, p.uf, p.municipio);
   form.uf.addEventListener('change', () => preencherMunicipios(form.municipio, form.uf.value, ''));
   form.status.addEventListener('change', () => form.requestSubmit());
+  form.emItens.addEventListener('change', () => { if (form.emItens.value) form.status.value = 'recebendo_proposta'; });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(form));
     location.hash = 'busca?' + new URLSearchParams(Object.entries(fd).filter(([, v]) => v));
   });
+  $('#verMercado').href = '#mercado?' + new URLSearchParams({ termo: p.q, uf: p.uf });
+  $('#verMercado').classList.toggle('d-none', !p.q);
   $('#criarAlerta').href = '#alertas?' + new URLSearchParams({ q: p.q, uf: p.uf, modalidade: p.modalidade, valorMin: p.valorMin, valorMax: p.valorMax });
 
   try {
@@ -320,7 +328,8 @@ async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine fi
     const pag = Number(p.pagina);
     $('#res').innerHTML = `<div class="result-count"><span><b>${fmtNum(r.total)}</b> licitação(ões)</span>
         ${r.fonte === 'pncp' && abertas ? '<span class="chip">consulta direta ao PNCP — filtros de valor disponíveis após a primeira carga</span>' : ''}
-        ${r.fonte === 'local-parcial' ? '<span class="chip chip-amber">resultado parcial — a base ainda está sendo carregada</span>' : ''}</div>
+        ${r.fonte === 'local-parcial' ? '<span class="chip chip-amber">resultado parcial — a base ainda está sendo carregada</span>' : ''}
+        ${r.itensProgresso && r.itensProgresso.percentual < 98 ? `<span class="chip chip-amber" title="Os itens são baixados do PNCP aos poucos">itens indexados em ${r.itensProgresso.percentual}% das licitações abertas</span>` : ''}</div>
       <div id="lista">${r.items.map((it) => cardLicitacao(it, p.q)).join('') || vazio('bi-search', 'Nenhuma licitação encontrada. Tente outras palavras ou menos filtros.')}</div>
       ${paginacao(r.total, pag, 20, (n) => '#busca?' + new URLSearchParams({ ...p, pagina: n }))}`;
     bindLista($('#lista'), r.items);
@@ -449,6 +458,8 @@ function pgEntrar(params) {
           <div class="mb-3"><label class="form-label small fw-medium">Nome</label><input class="form-control" name="nome" required autocomplete="name"></div>
           <div class="mb-3"><label class="form-label small fw-medium">E-mail</label><input class="form-control" type="email" name="email" required autocomplete="email"></div>
           <div class="mb-3"><label class="form-label small fw-medium">Senha <span class="text-muted fw-normal">(mín. 8 caracteres)</span></label><input class="form-control" type="password" name="senha" minlength="8" required autocomplete="new-password"></div>
+          <div class="form-check mb-3 small"><input class="form-check-input" type="checkbox" name="aceite" id="cAceite" required>
+            <label class="form-check-label text-muted" for="cAceite">Li e concordo com os <a href="#termos" target="_blank">Termos de Uso</a> e a <a href="#privacidade" target="_blank">Política de Privacidade</a></label></div>
           <button class="btn btn-primary w-100">Criar conta</button>
         </form>
       </div>
@@ -1022,21 +1033,281 @@ async function pgLance(params) {
   desenharSessao();
 }
 
+/* ---------- Análise de mercado ---------- */
+let mercadoTimer;
+async function pgMercado(params) {
+  clearTimeout(mercadoTimer);
+  view.innerHTML = `${cabecalho('Análise de mercado', 'Descubra quem compra, quem vende e quanto o governo paga por um produto ou serviço.')}<div id="corpo"></div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para fazer análises de mercado.'); return; }
+  const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
+  $('#corpo').innerHTML = `<form class="filters" id="fMerc">
+      <div class="row g-2">
+        <div class="col-lg-6"><input class="form-control" name="termo" required maxlength="120" value="${esc(params.termo || '')}" placeholder="Produto ou serviço (ex.: papel A4, cartucho HP 664, merenda)"></div>
+        <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(ufMap, params.uf, 'Todo o Brasil')}</select></div>
+        <div class="col-6 col-lg-2"><select class="form-select" name="amostra" title="Quantas licitações encerradas analisar">${opts({ 40: '40 licitações', 80: '80 licitações', 150: '150 licitações' }, params.amostra || '40', '').replace('<option value=""></option>', '')}</select></div>
+        <div class="col-lg-2 d-grid"><button class="btn btn-primary"><i class="bi bi-graph-up"></i> Analisar</button></div>
+      </div>
+      <div class="small text-muted mt-2">Para tirar produtos parecidos, use o sinal de menos: <code>papel A4 -verge -fotográfico</code>. Analisamos as licitações encerradas mais recentes com resultado no PNCP.</div>
+    </form>
+    <div id="resMerc">${params.termo ? '' : vazio('bi-graph-up', 'Digite um produto e clique em Analisar. A análise leva de 20 segundos a 2 minutos.')}</div>`;
+  $('#fMerc').addEventListener('submit', (e) => {
+    e.preventDefault();
+    location.hash = 'mercado?' + new URLSearchParams(Object.fromEntries(new FormData(e.target)));
+  });
+  if (!params.termo) return;
+
+  const rota = location.hash;
+  const mostrarProgresso = (j) => {
+    $('#resMerc').innerHTML = `<div class="panel p-4 text-center"><div class="spinner-border text-primary mb-3"></div>
+      <div class="fw-semibold" style="color:var(--ink)">${esc(j.etapa)}</div>
+      <div class="small text-muted mt-1">${j.licitacoes ? `${j.lidas} de ${j.licitacoes} licitações lidas` : ''}${j.itens ? ` · ${j.itens} itens encontrados · ${j.resultadosLidos} resultados lidos` : ''}</div></div>`;
+  };
+  try {
+    let j = await api('/api/mercado', { method: 'POST', body: { termo: params.termo, uf: params.uf || '', amostra: params.amostra || 40 } });
+    while (j.status === 'rodando') {
+      if (location.hash !== rota) return;
+      mostrarProgresso(j);
+      await new Promise((r) => { mercadoTimer = setTimeout(r, 2000); });
+      j = await api(`/api/mercado/${j.id}`);
+    }
+    if (location.hash !== rota) return;
+    if (j.status === 'erro') { $('#resMerc').innerHTML = erro(j.erro); return; }
+    desenharMercado(j.resultado, params);
+  } catch (e) { $('#resMerc').innerHTML = erro(e.message); }
+}
+
+function desenharMercado(r, params) {
+  const a = r.amostra;
+  if (!a.precosPagos) {
+    $('#resMerc').innerHTML = vazio('bi-search', `Não encontramos preços pagos para "${esc(r.termo)}" nas ${a.licitacoesAnalisadas} licitações encerradas analisadas. Tente um termo mais simples (ex.: "papel A4" em vez da descrição completa).`);
+    return;
+  }
+  const faixa = (u) => `${fmtR(u.q1)} a ${fmtR(u.q3)}`;
+  const cardsPreco = r.unidades.slice(0, 3).map((u) => `<div class="col-md-4"><div class="kpi">
+      <div class="d-flex justify-content-between"><span class="lbl">Preço pago por <b style="color:var(--ink)">${esc(u.unidade)}</b></span><span class="chip">${u.n} preço(s)</span></div>
+      <div class="num" style="margin-top:.4rem">${fmtR(u.mediana)}</div>
+      <div class="lbl">mediana · metade dos preços fica entre ${faixa(u)}</div>
+      <div class="small mt-2" style="display:grid;gap:.15rem">
+        <span class="text-muted">Média sem extremos: <b style="color:var(--ink)">${fmtR(u.mediaSemExtremos)}</b></span>
+        <span class="text-muted">Menor e maior: ${fmtR(u.minimo)} – ${fmtR(u.maximo)}</span>
+        ${u.descontoMedio != null ? `<span class="text-muted">Desconto médio sobre o estimado: <b style="color:var(--brand)">${u.descontoMedio.toFixed(1).replace('.', ',')}%</b></span>` : ''}
+      </div></div></div>`).join('');
+
+  const abertasUn = r.abertas.unidades?.[0];
+  const linkAbertas = '#busca?' + new URLSearchParams({ q: r.termo.split(/\s+/).filter((w) => !w.startsWith('-')).join(' '), emItens: '1', uf: r.uf || '' });
+  const tabela = (titulo, linhas, colNome) => `<div class="col-lg-6"><h2 class="section-title">${titulo}</h2><div class="panel table-responsive"><table class="table table-sm small align-middle mb-0">
+      <thead><tr class="text-muted"><th class="fw-medium ps-3">${colNome}</th><th class="fw-medium text-end">Itens</th><th class="fw-medium text-end">Preço médio</th><th class="fw-medium text-end pe-3">Total</th></tr></thead>
+      <tbody>${linhas.map((x) => `<tr><td class="ps-3"><div class="fw-medium" style="color:var(--ink)">${esc(x.nome)}</div><div class="text-muted" style="font-size:.75rem">${esc(fmtDoc(x.doc))}${x.ufs ? ` · ${esc(x.ufs)}` : ''}</div></td>
+        <td class="text-end">${x.compras}</td><td class="text-end">${fmtR(x.precoMedio)}</td><td class="text-end pe-3">${fmtR(x.valorTotal)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  const maxUf = Math.max(...r.porUf.map((x) => x.compras));
+
+  $('#resMerc').innerHTML = `
+    <div class="result-count"><span><b>${fmtNum(a.precosPagos)}</b> preços pagos em <b>${fmtNum(a.licitacoesAnalisadas)}</b> licitações encerradas${r.uf ? ` em ${esc(r.uf)}` : ''}</span>
+      <span class="chip">${fmtNum(a.encerradasNoPncp)} licitações com "${esc(r.termo)}" no PNCP</span>
+      <button class="btn btn-sm btn-ghost ms-auto" id="expMerc"><i class="bi bi-filetype-csv"></i> Exportar</button></div>
+    <div class="row g-3">${cardsPreco}</div>
+    ${r.unidades.length > 3 ? `<div class="small text-muted mt-2">Outras unidades: ${r.unidades.slice(3).map((u) => `${esc(u.unidade)} (${u.n}, mediana ${fmtR(u.mediana)})`).join(' · ')}</div>` : ''}
+
+    <div class="panel p-3 mt-3 d-flex flex-wrap align-items-center gap-3">
+      <span class="ico tone-blue rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi bi-folder2-open"></i></span>
+      <div class="flex-grow-1"><div class="fw-semibold" style="color:var(--ink)">${fmtNum(r.abertas.total)} item(ns) parecido(s) em licitações abertas agora</div>
+        <div class="small text-muted">${abertasUn ? `Preço de referência dos órgãos: mediana ${fmtR(abertasUn.mediana)} por ${esc(abertasUn.unidade)}` : 'Os itens das licitações abertas ainda estão sendo indexados.'}</div></div>
+      <a class="btn btn-sm btn-outline-primary" href="${linkAbertas}">Ver licitações abertas</a></div>
+
+    <div class="row g-3">${tabela('Quem compra', r.compradores, 'Órgão')}${tabela('Quem vende (vencedores)', r.fornecedores, 'Fornecedor')}</div>
+
+    <h2 class="section-title">Por estado</h2>
+    <div class="panel p-3"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.5rem 1.5rem">${r.porUf.map((x) => `
+      <div class="small"><div class="d-flex justify-content-between"><b style="color:var(--ink)">${esc(x.uf)}</b><span class="text-muted">${x.compras} · mediana ${fmtR(x.mediana)}</span></div>
+      <div class="uf-tile p-0 border-0 bg-transparent"><div class="bar mt-1"><span style="width:${(x.compras / maxUf) * 100}%"></span></div></div></div>`).join('')}</div></div>
+
+    <h2 class="section-title">Preços pagos <span class="small text-muted fw-normal">os ${Math.min(r.registros.length, 300)} mais recentes</span></h2>
+    <div class="panel table-responsive"><table class="table table-sm small align-middle mb-0">
+      <thead><tr class="text-muted"><th class="fw-medium ps-3">Data</th><th class="fw-medium">Comprador</th><th class="fw-medium">Item</th><th class="fw-medium text-end">Qtd</th>
+        <th class="fw-medium text-end">Estimado</th><th class="fw-medium text-end">Pago</th><th class="fw-medium pe-3">Vencedor</th></tr></thead>
+      <tbody>${r.registros.map((x) => `<tr><td class="ps-3 text-nowrap">${fmtDia(x.data)}</td><td>${esc(x.orgao)}<div class="text-muted" style="font-size:.75rem">${esc(x.municipio)}/${esc(x.uf)}</div></td>
+        <td style="min-width:220px">${esc(String(x.descricao).slice(0, 140))}</td><td class="text-end text-nowrap">${fmtNum(x.quantidade)} ${esc(x.unidade)}</td>
+        <td class="text-end">${fmtR(x.valorEstimado)}</td><td class="text-end fw-semibold" style="color:var(--ink)">${fmtR(x.valorHomologado)}</td>
+        <td class="pe-3">${esc(x.fornecedor)}${x.porte ? ` <span class="chip">${esc(x.porte)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
+    <p class="small text-muted mt-3">Fonte: resultados publicados no PNCP. Unidades de medida diferentes (caixa, pacote, resma) são separadas; a mediana é o valor mais confiável quando há preços fora do padrão.</p>`;
+
+  $('#expMerc').addEventListener('click', () => {
+    const n = (v) => (v == null ? '' : String(Number(v).toFixed(2)).replace('.', ','));
+    const c = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const linhas = [['Data', 'Órgão', 'CNPJ órgão', 'UF', 'Município', 'Item', 'Quantidade', 'Unidade', 'Valor estimado', 'Valor pago', 'Fornecedor', 'CNPJ fornecedor', 'Porte'].join(';')]
+      .concat(r.registros.map((x) => [x.data, c(x.orgao), x.orgaoCnpj, x.uf, c(x.municipio), c(x.descricao), String(x.quantidade).replace('.', ','), c(x.unidade), n(x.valorEstimado), n(x.valorHomologado), c(x.fornecedor), x.fornecedorDoc, x.porte].join(';')));
+    const blob = new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const el = document.createElement('a'); el.href = URL.createObjectURL(blob); el.download = `mercado-${r.termo.replace(/[^\w\- ]+/g, '_').slice(0, 40)}.csv`; el.click();
+    setTimeout(() => URL.revokeObjectURL(el.href), 1000);
+  });
+}
+
+const fmtDoc = (d) => {
+  const x = String(d || '').replace(/\D/g, '');
+  if (x.length === 14) return x.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+  if (String(d).startsWith('PF-')) return 'Pessoa física';
+  return d || '';
+};
+
+/* ---------- Página de apresentação ---------- */
+function pgInicio() {
+  const recursos = [
+    ['bi-search', 'brand', 'Todas as licitações do Brasil', 'Busca no PNCP, a fonte oficial: objeto, itens, órgão, cidade, valor e prazo, atualizado a cada 3 horas.'],
+    ['bi-bell', 'amber', 'Alertas por e-mail e WhatsApp', 'Cadastre o que sua empresa vende e receba só as licitações novas que combinam com você.'],
+    ['bi-graph-up', 'blue', 'Análise de mercado', 'Veja quem compra, quem vence e quanto o governo pagou: média, mediana e desconto sobre o estimado.'],
+    ['bi-calculator', 'brand', 'Assistente de lances', 'Calcule seu preço mínimo e saiba na hora da disputa se ainda dá para cobrir o lance.'],
+    ['bi-folder2', 'red', 'Documentos em dia', 'Guarde suas certidões e seja avisado antes de vencerem. Nunca mais perca uma licitação por CND vencida.'],
+    ['bi-geo-alt', 'blue', 'Perto de você', 'Encontre oportunidades nos municípios ao seu redor, onde a logística é mais barata.'],
+  ];
+  view.innerHTML = `
+    <section class="hero">
+      <span class="chip chip-brand mb-3"><i class="bi bi-broadcast"></i> Dados oficiais do PNCP</span>
+      <h1>Encontre licitações certas para sua empresa e <span style="color:var(--brand)">venda mais para o governo</span></h1>
+      <p class="lead">Busca, alertas, análise de preços e assistente de lances em um só lugar. Comece grátis, sem cartão.</p>
+      <div class="d-flex flex-wrap gap-2 justify-content-center">
+        <a class="btn btn-primary btn-lg px-4" href="#entrar?aba=cadastro">Criar conta grátis</a>
+        <a class="btn btn-ghost btn-lg px-4" href="#painel">Ver licitações abertas</a>
+      </div>
+      <div class="hero-nums" id="heroNums"></div>
+    </section>
+
+    <h2 class="section-title justify-content-center">Tudo o que você precisa para licitar</h2>
+    <div class="row g-3">${recursos.map(([i, tom, t, d]) => `<div class="col-md-6 col-xl-4"><div class="panel p-4 h-100">
+      <span class="ico tone-${tom} rounded-3 d-inline-grid mb-3" style="width:44px;height:44px;place-items:center;font-size:1.2rem"><i class="bi ${i}"></i></span>
+      <div class="fw-semibold mb-1" style="color:var(--ink)">${t}</div><div class="text-muted small">${d}</div></div></div>`).join('')}</div>
+
+    <h2 class="section-title justify-content-center mt-5">Como funciona</h2>
+    <div class="row g-3 text-center">${[
+      ['1', 'Crie sua conta', 'Leva menos de 1 minuto. O plano Grátis não tem prazo.'],
+      ['2', 'Diga o que você vende', 'Crie alertas com palavras-chave, estados e faixa de valor.'],
+      ['3', 'Receba e dispute', 'Abra o edital, calcule seu preço mínimo e participe no portal do órgão.'],
+    ].map(([n, t, d]) => `<div class="col-md-4"><div class="passo">${n}</div><div class="fw-semibold mt-2" style="color:var(--ink)">${t}</div><div class="text-muted small">${d}</div></div>`).join('')}</div>
+
+    <h2 class="section-title justify-content-center mt-5">Perguntas frequentes</h2>
+    <div class="accordion faq" id="faq">${[
+      ['De onde vêm as licitações?', 'Do Portal Nacional de Contratações Públicas (PNCP), onde todos os órgãos públicos são obrigados a publicar suas contratações pela Lei 14.133/2021.'],
+      ['O sistema dá lances por mim?', 'Não. Os lances são dados por você no portal da licitação (Compras.gov.br, BLL, Licitanet e outros). O assistente calcula seu preço mínimo e avisa se um lance ainda cobre seus custos.'],
+      ['Preciso pagar para usar?', 'Não. O plano Grátis inclui busca completa, favoritos, análise de mercado e até 2 alertas. O Pro libera mais alertas, WhatsApp e mais documentos.'],
+      ['Meus documentos ficam seguros?', 'Só você acessa os arquivos da sua conta. Você pode excluir documentos ou a conta inteira a qualquer momento. Veja a Política de Privacidade.'],
+    ].map(([q, a], i) => `<div class="accordion-item"><h3 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faq${i}">${q}</button></h3>
+      <div id="faq${i}" class="accordion-collapse collapse" data-bs-parent="#faq"><div class="accordion-body text-muted">${a}</div></div></div>`).join('')}</div>
+
+    <div class="cta-final"><div class="fw-semibold fs-5" style="color:var(--ink)">Pronto para encontrar sua próxima venda?</div>
+      <a class="btn btn-primary btn-lg px-4 mt-3" href="#entrar?aba=cadastro">Começar grátis</a></div>
+    ${rodapeLegal()}`;
+  api('/api/estatisticas').then((s) => {
+    $('#heroNums').innerHTML = [[fmtNum(s.abertas), 'licitações abertas agora'], [fmtNum(s.publicadasHoje), 'publicadas hoje'], ['27', 'estados monitorados']]
+      .map(([n, l]) => `<div><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+  }).catch(() => {});
+}
+
+const rodapeLegal = () => `<footer class="rodape"><span>© ${new Date().getFullYear()} ${esc(META.empresa?.nome || 'Radar Licitações')}</span>
+  <a href="#termos">Termos de Uso</a><a href="#privacidade">Privacidade</a>${META.contato ? `<a href="mailto:${esc(META.contato)}">Contato</a>` : ''}</footer>`;
+
+/* ---------- Termos de Uso e Política de Privacidade ---------- */
+function controlador() {
+  const e = META.empresa || {};
+  return `<b>${esc(e.nome || 'Radar Licitações')}</b>${e.cnpj ? `, inscrita no CNPJ ${esc(e.cnpj)}` : ''}${e.cidade ? `, com sede em ${esc(e.cidade)}` : ''}`;
+}
+const dataVersao = () => fmtDia(META.versaoTermos || '');
+
+function pgTermos() {
+  view.innerHTML = `<article class="legal">${cabecalho('Termos de Uso', `Versão de ${dataVersao()}`)}
+    <p>Estes Termos regulam o uso do Radar Licitações, serviço oferecido por ${controlador()} ("nós"). Ao criar uma conta, você declara que leu e concorda com estes Termos e com a <a href="#privacidade">Política de Privacidade</a>.</p>
+    <h2>1. O serviço</h2>
+    <p>O Radar Licitações reúne informações públicas sobre licitações e contratações publicadas no Portal Nacional de Contratações Públicas (PNCP) e oferece ferramentas de busca, alertas, análise de mercado, organização de documentos e cálculo de preços para participar de licitações.</p>
+    <h2>2. Origem e exatidão das informações</h2>
+    <p>Os dados de licitações vêm do PNCP e de outras fontes públicas, são atualizados periodicamente e podem conter atrasos, falhas ou divergências em relação à publicação oficial. <b>O edital e os documentos publicados pelo órgão sempre prevalecem.</b> Confira prazos, condições e exigências diretamente na fonte oficial antes de tomar qualquer decisão.</p>
+    <h2>3. Sua conta</h2>
+    <p>Você é responsável pelas informações que cadastra, pela guarda da sua senha e por tudo o que for feito com a sua conta. Avise-nos se suspeitar de uso indevido. A conta é pessoal; o uso por empresas deve ser feito por representante autorizado.</p>
+    <h2>4. Planos e pagamento</h2>
+    <p>O plano Grátis pode ser usado sem prazo, com os limites informados na página de <a href="#planos">Planos</a>. Planos pagos são cobrados conforme as condições apresentadas na contratação e podem ser cancelados a qualquer momento, valendo até o fim do período já pago. Podemos alterar preços e limites com aviso prévio de 30 dias.</p>
+    <h2>5. Assistente de lances</h2>
+    <p>O assistente apenas faz cálculos e registros a partir dos dados que você informa. <b>Ele não envia lances nem acessa os portais de compras em seu nome.</b> A decisão sobre cada lance, preço ou proposta é exclusivamente sua.</p>
+    <h2>6. Análise de mercado</h2>
+    <p>As análises são estatísticas feitas a partir de resultados publicados e servem como referência. Elas não garantem preço, vitória ou resultado em nenhuma licitação.</p>
+    <h2>7. Documentos enviados por você</h2>
+    <p>Você é responsável pela veracidade, validade e legalidade dos documentos que envia e declara ter o direito de armazená-los. Os avisos de vencimento são uma ajuda e não substituem o seu controle: confira sempre a validade no próprio documento. Mantenha cópias dos seus arquivos.</p>
+    <h2>8. Uso permitido</h2>
+    <p>É proibido usar o serviço para fins ilegais; tentar acessar dados de outros usuários; sobrecarregar, copiar em massa ou revender o conteúdo do serviço por meios automatizados; ou enviar arquivos com vírus ou conteúdo ilícito. Podemos suspender contas que violem estes Termos.</p>
+    <h2>9. Disponibilidade e responsabilidade</h2>
+    <p>Trabalhamos para manter o serviço disponível e correto, mas ele é oferecido "no estado em que se encontra", podendo ter interrupções para manutenção ou por falhas de terceiros (inclusive do PNCP). Na máxima extensão permitida pela lei, não respondemos por lucros cessantes, perda de oportunidade de negócio ou prejuízos decorrentes de informações incorretas na fonte oficial, de decisões tomadas com base no serviço ou de indisponibilidade temporária. Nada nestes Termos afasta direitos garantidos pelo Código de Defesa do Consumidor quando aplicável.</p>
+    <h2>10. Encerramento</h2>
+    <p>Você pode excluir sua conta a qualquer momento em <a href="#conta">Minha conta</a>. Os dados serão tratados conforme a Política de Privacidade.</p>
+    <h2>11. Alterações</h2>
+    <p>Podemos atualizar estes Termos. Quando a mudança for relevante, avisaremos e pediremos um novo aceite.</p>
+    <h2>12. Lei e foro</h2>
+    <p>Aplica-se a lei brasileira. Fica eleito o foro do domicílio do consumidor ou, nas demais relações, o da sede da empresa.</p>
+    ${META.contato ? `<p>Dúvidas: <a href="mailto:${esc(META.contato)}">${esc(META.contato)}</a></p>` : ''}
+  </article>${rodapeLegal()}`;
+}
+
+function pgPrivacidade() {
+  view.innerHTML = `<article class="legal">${cabecalho('Política de Privacidade', `Versão de ${dataVersao()}`)}
+    <p>Esta Política explica como ${controlador()}, controladora dos dados, trata dados pessoais no Radar Licitações, de acordo com a Lei Geral de Proteção de Dados (Lei 13.709/2018 — LGPD).</p>
+    <h2>1. Dados que coletamos</h2>
+    <ul>
+      <li><b>Cadastro:</b> nome, e-mail e senha (guardada apenas de forma criptografada, sem possibilidade de leitura).</li>
+      <li><b>Preferências e uso:</b> alertas, favoritos, planilhas de lances e análises que você cria.</li>
+      <li><b>WhatsApp (opcional):</b> número e chave de envio, se você ativar os avisos por WhatsApp.</li>
+      <li><b>Documentos (opcional):</b> arquivos que você envia e as datas informadas. Podem conter dados de sócios e da empresa.</li>
+      <li><b>Dados técnicos:</b> endereço IP, data e hora de acesso e de aceite destes termos, e um cookie de sessão para manter você conectado.</li>
+      <li><b>Localização:</b> usada só no momento da busca "Perto de você", com sua autorização no navegador. <b>Não é armazenada.</b></li>
+    </ul>
+    <h2>2. Para que usamos e com qual base legal</h2>
+    <ul>
+      <li>Prestar o serviço contratado — criar a conta, enviar alertas e avisos, guardar seus documentos e planilhas (<i>execução de contrato</i>, art. 7º, V).</li>
+      <li>Segurança, prevenção a fraudes e melhoria do serviço (<i>legítimo interesse</i>, art. 7º, IX).</li>
+      <li>Cumprir obrigações legais, como a guarda de registros de acesso exigida pelo Marco Civil da Internet (<i>obrigação legal</i>, art. 7º, II).</li>
+    </ul>
+    <p>Não vendemos seus dados e não os usamos para publicidade de terceiros.</p>
+    <h2>3. Dados públicos de licitações</h2>
+    <p>As informações sobre licitações, órgãos e fornecedores vêm de bases públicas oficiais (PNCP). Quando um fornecedor é pessoa física, não exibimos o CPF.</p>
+    <h2>4. Com quem compartilhamos</h2>
+    <p>Apenas com prestadores necessários para o funcionamento do serviço: hospedagem e armazenamento (Railway), envio de e-mails (provedor de e-mail configurado) e envio de WhatsApp (CallMeBot ou outro provedor, se você ativar). Alguns desses provedores ficam fora do Brasil; nesses casos a transferência ocorre para a execução do contrato com você (art. 33, IX da LGPD), com medidas de segurança adequadas. Também podemos compartilhar dados por ordem judicial ou exigência legal.</p>
+    <h2>5. Por quanto tempo guardamos</h2>
+    <p>Enquanto sua conta estiver ativa. Ao excluir a conta, apagamos seus dados e arquivos, exceto registros que a lei manda guardar (registros de acesso por 6 meses) e eventuais dados necessários para defesa em processos. Cópias de segurança são sobrescritas em até 30 dias.</p>
+    <h2>6. Seus direitos</h2>
+    <p>Você pode, a qualquer momento: confirmar se tratamos seus dados, acessá-los, corrigi-los, pedir a portabilidade, a anonimização ou a exclusão, saber com quem os compartilhamos e revogar consentimentos (art. 18 da LGPD). Muitas dessas ações você faz sozinho em <a href="#conta">Minha conta</a> — inclusive excluir a conta. Para as demais, escreva para ${META.contato ? `<a href="mailto:${esc(META.contato)}">${esc(META.contato)}</a>` : 'o contato informado no site'}. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</p>
+    <h2>7. Segurança</h2>
+    <p>Usamos conexão criptografada (HTTPS), senhas com hash, cookies de sessão protegidos e acesso aos documentos restrito ao dono da conta. Nenhum sistema é 100% seguro; em caso de incidente relevante, comunicaremos você e a ANPD conforme a lei.</p>
+    <h2>8. Cookies</h2>
+    <p>Usamos apenas um cookie essencial de sessão, necessário para o login. Não usamos cookies de publicidade. As fontes do site são carregadas do Google Fonts, que pode registrar o acesso conforme a política do Google.</p>
+    <h2>9. Encarregado (DPO) e contato</h2>
+    <p>Para assuntos de privacidade: ${META.contato ? `<a href="mailto:${esc(META.contato)}">${esc(META.contato)}</a>` : 'use o contato informado no site'}.</p>
+    <h2>10. Alterações</h2>
+    <p>Podemos atualizar esta Política. Mudanças relevantes serão avisadas no site ou por e-mail.</p>
+  </article>${rodapeLegal()}`;
+}
+
+/** Pede o aceite dos termos atuais a quem ainda não aceitou (ex.: contas antigas) */
+function verificarAceite() {
+  if (!USUARIO || USUARIO.aceitouTermos || $('#avisoTermos')) return;
+  document.body.insertAdjacentHTML('beforeend', `<div class="aviso-termos" id="avisoTermos">
+    <div>Atualizamos nossos <a href="#termos">Termos de Uso</a> e nossa <a href="#privacidade">Política de Privacidade</a>. Para continuar, confirme que leu e concorda.</div>
+    <button class="btn btn-primary btn-sm text-nowrap" id="btnAceite">Li e concordo</button></div>`);
+  $('#btnAceite').addEventListener('click', async () => {
+    try { USUARIO = await api('/api/me/aceite', { method: 'POST', body: {} }); $('#avisoTermos').remove(); } catch (e) { toast(e.message); }
+  });
+}
+
 /* ---------- Roteador ---------- */
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
-  conta: pgConta, planos: pgPlanos, admin: pgAdmin, documentos: pgDocumentos, lances: pgLances, lance: pgLance,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade,
 };
 function router() {
   clearTimeout(statsTimer);
-  const [rota, qs] = (location.hash.slice(1) || 'painel').split('?');
+  clearTimeout(mercadoTimer);
+  const [rota, qs] = (location.hash.slice(1) || (USUARIO ? 'painel' : 'inicio')).split('?');
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + (rota === 'lance' ? 'lances' : rota)));
   bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
   bootstrap.Modal.getInstance('#detalheModal')?.hide();
   window.scrollTo(0, 0);
   (rotas[rota] || pgPainel)(params);
+  verificarAceite();
 }
 
 $('#topSearch').addEventListener('submit', (e) => {
