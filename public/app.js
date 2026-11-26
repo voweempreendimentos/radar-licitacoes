@@ -43,8 +43,9 @@ function renderUserArea() {
   $('#menuAdmin').classList.toggle('d-none', !USUARIO?.admin);
   $('#userArea').innerHTML = USUARIO
     ? `<div class="dropdown">
-        <button class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-person-circle"></i> ${esc(USUARIO.nome.split(' ')[0])}
-          <span class="badge ${USUARIO.plano === 'pro' ? 'text-bg-warning' : 'text-bg-secondary'}">${esc(USUARIO.planoInfo.nome)}</span></button>
+        <button class="user-btn" data-bs-toggle="dropdown" aria-label="Menu da conta"><span class="avatar">${esc(USUARIO.nome.trim()[0]?.toUpperCase() || '?')}</span>
+          <span class="d-none d-sm-inline fw-medium">${esc(USUARIO.nome.split(' ')[0])}</span>
+          <span class="chip ${USUARIO.plano === 'pro' ? 'chip-amber' : ''}">${esc(USUARIO.planoInfo.nome)}</span><i class="bi bi-chevron-down small text-muted"></i></button>
         <ul class="dropdown-menu dropdown-menu-end">
           <li><a class="dropdown-item" href="#conta"><i class="bi bi-gear"></i> Minha conta</a></li>
           <li><a class="dropdown-item" href="#alertas"><i class="bi bi-bell"></i> Meus alertas</a></li>
@@ -52,7 +53,7 @@ function renderUserArea() {
           <li><hr class="dropdown-divider"></li>
           <li><button class="dropdown-item" id="btnSair"><i class="bi bi-box-arrow-right"></i> Sair</button></li>
         </ul></div>`
-    : '<a class="btn btn-sm btn-light" href="#entrar"><i class="bi bi-person"></i> Entrar</a>';
+    : '<a class="btn btn-sm btn-ghost me-1 d-none d-sm-inline-block" href="#entrar">Entrar</a><a class="btn btn-sm btn-primary" href="#entrar?aba=cadastro">Criar conta</a>';
   $('#btnSair')?.addEventListener('click', async () => {
     await api('/api/logout', { method: 'POST', body: {} });
     await carregarUsuario();
@@ -61,35 +62,33 @@ function renderUserArea() {
 }
 
 function pedirLogin(msg) {
-  return `<div class="card card-body shadow-sm text-center py-5">
-    <i class="bi bi-person-lock fs-1 text-primary"></i>
-    <p class="lead mt-2">${esc(msg)}</p>
-    <div><a class="btn btn-primary" href="#entrar?volta=${encodeURIComponent(location.hash.slice(1))}">Entrar ou criar conta grátis</a></div>
+  return `<div class="empty"><div class="ico tone-brand"><i class="bi bi-person-lock"></i></div>
+    <p class="mb-3">${esc(msg)}</p>
+    <a class="btn btn-primary" href="#entrar?volta=${encodeURIComponent(location.hash.slice(1))}">Entrar ou criar conta grátis</a>
   </div>`;
 }
+
+const cabecalho = (titulo, sub = '') => `<div class="page-head"><h1 class="page-title">${titulo}</h1>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div>`;
+const vazio = (icone, msg) => `<div class="empty"><div class="ico tone-brand"><i class="bi ${icone}"></i></div><p class="mb-0 text-muted">${msg}</p></div>`;
 
 /* ---------- Componentes ---------- */
 const loading = (h = 120) => `<div class="skeleton" style="height:${h}px"></div>`;
 const erro = (msg) => `<div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> ${esc(msg)}</div>`;
 
-function kpi(cor, icone, num, lbl, href) {
-  return `<div class="col-sm-6 col-xl-3"><div class="kpi shadow-sm" style="background:${cor}">
-    <div class="kpi-body"><i class="bi ${icone}"></i><div><div class="num">${num}</div><div class="lbl">${lbl}</div></div></div>
-    <a class="kpi-foot" href="${href}">Ver detalhes <i class="bi bi-arrow-right-circle"></i></a>
-  </div></div>`;
+function kpi(tom, icone, num, lbl, href) {
+  return `<div class="col-6 col-xl-3"><a class="kpi" href="${href}">
+    <div class="d-flex justify-content-between align-items-start"><span class="ico tone-${tom}"><i class="bi ${icone}"></i></span><i class="bi bi-arrow-up-right text-muted small"></i></div>
+    <div class="num">${num}</div><div class="lbl">${lbl}</div>
+  </a></div>`;
 }
 
 function gridUfs(stats) {
-  return `<div class="row g-3">${META.ufs.map((uf) => `
-    <div class="col-6 col-md-4 col-xl-3">
-      <a class="card uf-card shadow-sm" href="#busca?uf=${uf}">
-        <div class="card-body d-flex justify-content-between align-items-start">
-          <span class="sigla">${uf}</span>
-          <div class="text-end"><div class="qtd">${fmtNum(stats.porUf[uf])}</div><small class="text-muted">abertas</small></div>
-        </div>
-        <div class="card-footer bg-white small text-primary">Ver detalhes</div>
-      </a>
-    </div>`).join('')}</div>`;
+  const max = Math.max(1, ...Object.values(stats.porUf).map((n) => n || 0));
+  return `<div class="uf-grid">${META.ufs.map((uf) => `
+    <a class="uf-tile" href="#busca?uf=${uf}" title="Ver licitações abertas em ${uf}">
+      <div class="top"><span class="sigla">${uf}</span><span class="qtd">${fmtNum(stats.porUf[uf])}</span></div>
+      <div class="bar"><span style="width:${Math.max(2, ((stats.porUf[uf] || 0) / max) * 100)}%"></span></div>
+    </a>`).join('')}</div>`;
 }
 
 function highlight(text, q) {
@@ -101,34 +100,31 @@ function highlight(text, q) {
 function cardLicitacao(it, q) {
   const dias = it.encerramentoPropostas ? (new Date(it.encerramentoPropostas) - Date.now()) / 86_400_000 : null;
   const encHoje = it.encerramentoPropostas?.slice(0, 10) === hojeISO();
-  const prazo = dias == null ? '' : dias < 0 ? '<span class="badge bg-secondary">Prazo encerrado</span>'
-    : encHoje ? '<span class="badge bg-danger">Encerra hoje</span>'
-    : dias <= 2 ? `<span class="badge bg-danger">Encerra em ${Math.ceil(dias)} dia(s)</span>`
-    : `<span class="badge bg-success">${Math.ceil(dias)} dias para propor</span>`;
-  return `<div class="card lic-card shadow-sm mb-3 ${dias != null && dias >= 0 && dias <= 2 ? 'urgente' : ''}">
-    <div class="card-body">
-      <div class="d-flex justify-content-between gap-2">
-        <div>
-          <span class="badge text-bg-primary">${esc(it.modalidade)}</span>
-          <span class="badge text-bg-light border">${esc(it.municipio)}/${esc(it.uf)}</span>
-          ${it.esfera ? `<span class="badge text-bg-light border">${esc(it.esfera)}</span>` : ''}
-          ${it.distanciaKm != null ? `<span class="badge text-bg-info">${it.distanciaKm} km</span>` : ''}
-          ${prazo}
+  const prazo = dias == null ? '' : dias < 0 ? '<span class="chip">Prazo encerrado</span>'
+    : encHoje ? '<span class="chip chip-red"><i class="bi bi-alarm"></i> Encerra hoje</span>'
+    : dias <= 2 ? `<span class="chip chip-red"><i class="bi bi-alarm"></i> ${Math.ceil(dias)} dia(s)</span>`
+    : dias <= 7 ? `<span class="chip chip-amber">${Math.ceil(dias)} dias</span>`
+    : `<span class="chip">${Math.ceil(dias)} dias</span>`;
+  return `<article class="lic">
+      <div class="meta-top">
+        <span class="chip chip-brand">${esc(it.modalidade)}</span>
+        <span class="chip"><i class="bi bi-geo-alt"></i> ${esc(it.municipio)}/${esc(it.uf)}</span>
+        ${it.distanciaKm != null ? `<span class="chip chip-blue">${it.distanciaKm} km</span>` : ''}
+        ${prazo}
+        <button class="fav-btn" data-fav="${esc(it.id)}" title="Favoritar" aria-label="Favoritar"><i class="bi ${FAVS.has(it.id) ? 'bi-star-fill' : 'bi-star'}"></i></button>
+      </div>
+      <h3>${esc(it.titulo)}</h3>
+      <div class="orgao">${esc(it.orgao)}${it.esfera ? ` · ${esc(it.esfera)}` : ''}</div>
+      <p class="objeto">${highlight(it.objeto, q)}</p>
+      <div class="foot">
+        <span>Propostas até <b>${fmtData(it.encerramentoPropostas)}</b></span>
+        <span class="${it.valor ? 'valor' : ''}">${fmtMoeda(it.valor)}</span>
+        <div class="acoes">
+          ${it.linkPncp ? `<a class="btn btn-sm btn-ghost" href="${esc(it.linkPncp)}" target="_blank" rel="noopener">PNCP <i class="bi bi-box-arrow-up-right"></i></a>` : ''}
+          <button class="btn btn-sm btn-outline-primary" data-det="${esc(it.id)}">Ver detalhes</button>
         </div>
-        <button class="fav-btn" data-fav="${esc(it.id)}" title="Favoritar"><i class="bi ${FAVS.has(it.id) ? 'bi-star-fill' : 'bi-star'}"></i></button>
       </div>
-      <h6 class="mt-2 mb-1">${esc(it.titulo)} — <span class="text-muted fw-normal">${esc(it.orgao)}</span></h6>
-      <p class="objeto mb-2">${highlight(it.objeto, q)}</p>
-      <div class="d-flex flex-wrap gap-3 small text-muted">
-        <span><i class="bi bi-calendar-event"></i> Publicada: ${fmtData(it.publicacao)}</span>
-        <span><i class="bi bi-hourglass-split"></i> Propostas até: <b>${fmtData(it.encerramentoPropostas)}</b></span>
-        <span class="${it.valor ? 'text-success fw-semibold' : ''}"><i class="bi bi-cash-coin"></i> ${fmtMoeda(it.valor)}</span>
-      </div>
-      <div class="mt-2">
-        <button class="btn btn-sm btn-outline-primary" data-det="${esc(it.id)}"><i class="bi bi-eye"></i> Detalhes, itens e edital</button>
-        ${it.linkPncp ? `<a class="btn btn-sm btn-link" href="${esc(it.linkPncp)}" target="_blank" rel="noopener">Abrir no PNCP <i class="bi bi-box-arrow-up-right"></i></a>` : ''}
-      </div>
-    </div></div>`;
+    </article>`;
 }
 
 function bindLista(container, items) {
@@ -172,16 +168,16 @@ async function abrirDetalhe(it) {
     ['Nº controle PNCP', it.id],
   ];
   $('#detCorpo').innerHTML = `
-    <p class="lead fs-6">${esc(it.objeto)}</p>
-    <div class="row">${info.map(([k, v]) => `<div class="col-md-4 mb-2"><small class="text-muted d-block">${k}</small>${esc(v)}</div>`).join('')}</div>
-    ${it.linkSistemaOrigem ? `<a class="btn btn-sm btn-success" href="${esc(it.linkSistemaOrigem)}" target="_blank" rel="noopener"><i class="bi bi-send"></i> Participar no sistema de origem</a>` : ''}
-    <hr><h6><i class="bi bi-paperclip"></i> Documentos / Edital</h6><div id="detArq">${loading(40)}</div>
-    <hr><h6><i class="bi bi-list-ul"></i> Itens</h6><div id="detItens">${loading(80)}</div>`;
+    <p class="mb-4" style="color:var(--ink)">${esc(it.objeto)}</p>
+    <div class="row g-3 mb-3">${info.map(([k, v]) => `<div class="col-6 col-md-4"><div class="small text-muted">${k}</div><div class="fw-medium" style="color:var(--ink)">${esc(v)}</div></div>`).join('')}</div>
+    ${it.linkSistemaOrigem ? `<a class="btn btn-primary btn-sm" href="${esc(it.linkSistemaOrigem)}" target="_blank" rel="noopener"><i class="bi bi-send"></i> Participar no sistema de origem</a>` : ''}
+    <h6 class="section-title">Documentos e edital</h6><div id="detArq">${loading(40)}</div>
+    <h6 class="section-title">Itens</h6><div id="detItens">${loading(80)}</div>`;
   bootstrap.Modal.getOrCreateInstance('#detalheModal').show();
 
   const base = `/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}`;
   api(`${base}/arquivos`).then((arqs) => {
-    $('#detArq').innerHTML = arqs?.length ? `<div class="list-group">${arqs.map((a) => `
+    $('#detArq').innerHTML = arqs?.length ? `<div class="list-group" style="--bs-list-group-border-color:var(--line)">${arqs.map((a) => `
       <a class="list-group-item list-group-item-action" href="${esc(a.url)}" target="_blank" rel="noopener">
         <i class="bi bi-file-earmark-arrow-down"></i> ${esc(a.titulo)} <small class="text-muted">— ${esc(a.tipo)}</small></a>`).join('')}</div>`
       : '<p class="text-muted">Nenhum documento publicado.</p>';
@@ -190,7 +186,7 @@ async function abrirDetalhe(it) {
   api(`${base}/itens`).then((itens) => {
     if (!itens?.length) { $('#detItens').innerHTML = '<p class="text-muted">Nenhum item informado.</p>'; return; }
     const total = itens.reduce((s, i) => s + (Number(i.valorTotal) || 0), 0);
-    $('#detItens').innerHTML = `<div class="table-responsive"><table class="table table-sm table-striped align-middle">
+    $('#detItens').innerHTML = `<div class="table-responsive"><table class="table table-sm align-middle small">
       <thead><tr><th>#</th><th>Descrição</th><th class="text-end">Qtd</th><th>Unid.</th><th class="text-end">Valor unit.</th><th class="text-end">Total</th><th>Benefício</th></tr></thead>
       <tbody>${itens.map((i) => `<tr><td>${i.numeroItem}</td><td>${esc(i.descricao)}</td><td class="text-end">${fmtNum(i.quantidade)}</td>
         <td>${esc(i.unidadeMedida)}</td><td class="text-end">${i.orcamentoSigiloso ? 'Sigiloso' : fmtMoeda(i.valorUnitarioEstimado)}</td>
@@ -212,38 +208,43 @@ async function comStats(render, onErr) {
     if (s.sincronizando || s.encerradas == null) statsTimer = setTimeout(() => location.hash === rotaAtual && comStats(render, onErr), 5000);
   } catch (e) { onErr(e); }
 }
-const rodapeStats = (s) => `<p class="small text-muted mt-3">${s.sincronizando
+const rodapeStats = (s) => `<p class="small text-muted mt-3 mb-0">${s.sincronizando
   ? `<span class="spinner-border spinner-border-sm"></span> Baixando licitações do PNCP… ${s.progresso}%`
   : `Base atualizada em ${fmtData(s.atualizadoEm)}`}</p>`;
 
 /* ---------- Páginas ---------- */
 function pgPainel() {
-  view.innerHTML = `<h2 class="fw-light mb-3">Painel geral</h2><div id="aviso"></div><div class="row g-3 mb-4" id="kpis">${loading()}</div>
-    <h3 class="fw-light border-bottom pb-2 mb-3"><a href="#busca">Licitações</a> » Abertas por estado</h3><div id="ufs">${loading(300)}</div>`;
+  const nome = USUARIO ? `, ${esc(USUARIO.nome.split(' ')[0])}` : '';
+  view.innerHTML = `${cabecalho(`Olá${nome}`, 'Licitações públicas de todo o Brasil, atualizadas a cada 3 horas.')}
+    <form class="search-hero mb-4" id="heroSearch"><div class="search-pill w-100" style="width:100%!important"><i class="bi bi-search"></i>
+      <input class="form-control form-control-lg" name="q" placeholder="O que sua empresa vende? Ex.: material de limpeza, pavimentação, software"></div></form>
+    <div id="aviso"></div><div class="row g-3" id="kpis">${loading()}</div>
+    <h2 class="section-title">Abertas por estado <a href="#estados">Ver todos</a></h2><div id="ufs">${loading(300)}</div>`;
+  $('#heroSearch').addEventListener('submit', (e) => { e.preventDefault(); location.hash = 'busca?' + new URLSearchParams({ q: e.target.q.value }); });
   comStats((s) => {
     $('#aviso').innerHTML = s.sincronizando && !s.atualizadoEm
       ? `<div class="alert alert-info">Primeira carga: baixando todas as licitações abertas do PNCP (${s.progresso}%). Isso leva alguns minutos e acontece só uma vez.
          <div class="progress mt-2" style="height:6px"><div class="progress-bar" style="width:${s.progresso}%"></div></div></div>` : '';
     $('#kpis').innerHTML =
-      kpi('#337ab7', 'bi-archive', fmtNum(s.encerradas), 'Licitações encerradas', '#busca?status=encerradas') +
-      kpi('#5cb85c', 'bi-list-check', fmtNum(s.abertas), 'Licitações abertas', '#busca') +
-      kpi('#f0ad4e', 'bi-alarm', fmtNum(s.vencendoHoje), 'Vencendo hoje', '#vencendo') +
-      kpi('#d9534f', 'bi-lightning-charge', fmtNum(s.publicadasHoje), 'Publicadas hoje', `#busca?ordenacao=-data`);
+      kpi('brand', 'bi-folder2-open', fmtNum(s.abertas), 'Abertas agora', '#busca') +
+      kpi('red', 'bi-alarm', fmtNum(s.vencendoHoje), 'Vencendo hoje', '#vencendo') +
+      kpi('blue', 'bi-lightning-charge', fmtNum(s.publicadasHoje), 'Publicadas hoje', '#busca?ordenacao=-data') +
+      kpi('amber', 'bi-archive', fmtNum(s.encerradas), 'Encerradas (histórico)', '#busca?status=encerradas');
     $('#ufs').innerHTML = gridUfs(s) + rodapeStats(s);
   }, (e) => view.insertAdjacentHTML('afterbegin', erro(e.message)));
 }
 
 function pgEstados() {
-  view.innerHTML = `<h2 class="fw-light mb-3">Licitações abertas por estado</h2><div id="ufs">${loading(300)}</div>`;
+  view.innerHTML = `${cabecalho('Por estado', 'Licitações com propostas abertas em cada UF.')}<div id="ufs">${loading(300)}</div>`;
   comStats((s) => { $('#ufs').innerHTML = gridUfs(s) + rodapeStats(s); }, (e) => { $('#ufs').innerHTML = erro(e.message); });
 }
 
 function pgModalidades() {
-  view.innerHTML = `<h2 class="fw-light mb-3">Licitações abertas por modalidade</h2><div id="mods">${loading(300)}</div>`;
+  view.innerHTML = `${cabecalho('Por modalidade', 'Pregão, dispensa, concorrência e as demais modalidades da Lei 14.133.')}<div id="mods">${loading(300)}</div>`;
   comStats((s) => {
     $('#mods').innerHTML = `<div class="row g-3">${[...s.porModalidade].sort((a, b) => b.total - a.total).map((m) => `
-      <div class="col-sm-6 col-xl-4"><a class="card uf-card shadow-sm" href="#busca?modalidade=${m.id}">
-        <div class="card-body d-flex justify-content-between align-items-center"><span class="fs-5">${esc(m.nome)}</span><span class="qtd">${fmtNum(m.total)}</span></div>
+      <div class="col-sm-6 col-xl-4"><a class="tile" href="#busca?modalidade=${m.id}">
+        <span class="ico tone-brand"><i class="bi bi-diagram-3"></i></span><span class="t">${esc(m.nome)}</span><span class="n">${fmtNum(m.total)}</span>
       </a></div>`).join('')}</div>` + rodapeStats(s);
   }, (e) => { $('#mods').innerHTML = erro(e.message); });
 }
@@ -253,12 +254,10 @@ function pgPreco() {
     ['Até R$ 50 mil', '', 50000], ['R$ 50 mil a R$ 200 mil', 50000, 200000], ['R$ 200 mil a R$ 1 milhão', 200000, 1000000],
     ['R$ 1 a 5 milhões', 1000000, 5000000], ['R$ 5 a 20 milhões', 5000000, 20000000], ['Acima de R$ 20 milhões', 20000000, ''],
   ];
-  view.innerHTML = `<h2 class="fw-light mb-3">Licitações abertas por faixa de preço</h2>
-    <p class="text-muted">Pelo valor total estimado informado pelo órgão. Algumas licitações não informam valor (orçamento sigiloso).</p>
+  view.innerHTML = `${cabecalho('Por valor', 'Pelo valor total estimado pelo órgão. Licitações com orçamento sigiloso não aparecem aqui.')}
     <div class="row g-3">${faixas.map(([nome, min, max]) => `
-      <div class="col-sm-6 col-xl-4"><a class="card uf-card shadow-sm" href="#busca?${new URLSearchParams({ valorMin: min, valorMax: max, ordenacao: '-valor' })}">
-        <div class="card-body"><i class="bi bi-cash-stack text-success fs-3"></i><div class="fs-5 mt-1">${nome}</div></div>
-        <div class="card-footer bg-white small text-primary">Ver licitações</div></a></div>`).join('')}</div>`;
+      <div class="col-sm-6 col-xl-4"><a class="tile" href="#busca?${new URLSearchParams({ valorMin: min, valorMax: max, ordenacao: '-valor' })}">
+        <span class="ico tone-brand"><i class="bi bi-cash-stack"></i></span><div><div class="t">${nome}</div><div class="s">Ver licitações</div></div><i class="bi bi-chevron-right ms-auto text-muted"></i></a></div>`).join('')}</div>`;
 }
 
 function opts(map, sel, vazio) {
@@ -272,12 +271,12 @@ async function preencherMunicipios(select, uf, sel) {
   select.disabled = false;
 }
 
-async function pgBusca(params, titulo = 'Busca de licitações') {
+async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine filtros para encontrar oportunidades para sua empresa.') {
   const p = { q: '', uf: '', modalidade: '', municipio: '', status: 'recebendo_proposta', ordenacao: '-data', valorMin: '', valorMax: '', encerraAte: '', pagina: '1', ...params };
   const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
   const abertas = p.status === 'recebendo_proposta';
-  view.innerHTML = `<h2 class="fw-light mb-3">${titulo}</h2>
-    <form class="card card-body shadow-sm mb-3" id="fBusca">
+  view.innerHTML = `${cabecalho(titulo, sub)}
+    <form class="filters" id="fBusca">
       <div class="row g-2">
         <div class="col-lg-4"><input class="form-control" name="q" value="${esc(p.q)}" placeholder="Palavra-chave (ex.: merenda, computador, obra)"></div>
         <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(ufMap, p.uf, 'Todos os estados')}</select></div>
@@ -291,10 +290,10 @@ async function pgBusca(params, titulo = 'Busca de licitações') {
           ? { '-data': 'Mais recentes', data: 'Mais antigas', encerramento: 'Prazo mais próximo', '-valor': 'Maior valor', valor: 'Menor valor' }
           : { '-data': 'Mais recentes', data: 'Mais antigas', relevancia: 'Relevância' }, p.ordenacao, 'Ordenar').replace('<option value="">Ordenar</option>', '')}</select></div>
       </div>
-      <div class="mt-2 d-flex flex-wrap gap-2">
+      <div class="mt-3 d-flex flex-wrap gap-2">
         <button class="btn btn-primary"><i class="bi bi-search"></i> Buscar</button>
-        <a class="btn btn-outline-secondary" href="#busca"><i class="bi bi-x-circle"></i> Limpar</a>
-        <a class="btn btn-outline-success" id="criarAlerta"><i class="bi bi-bell"></i> Criar alerta com estes filtros</a>
+        <a class="btn btn-ghost" href="#busca">Limpar</a>
+        <a class="btn btn-outline-primary ms-auto" id="criarAlerta"><i class="bi bi-bell"></i> Criar alerta com estes filtros</a>
       </div>
     </form>
     <div id="res">${loading(400)}</div>`;
@@ -314,37 +313,36 @@ async function pgBusca(params, titulo = 'Busca de licitações') {
   try {
     const r = await api('/api/busca?' + new URLSearchParams({ ...p, tam: 20 }));
     const pag = Number(p.pagina);
-    $('#res').innerHTML = `<p class="text-muted"><b>${fmtNum(r.total)}</b> licitação(ões) encontrada(s)
-        ${r.fonte === 'pncp' && abertas ? '<span class="badge text-bg-light border">consulta direta ao PNCP — filtros de valor disponíveis após a primeira carga</span>' : ''}
-        ${r.fonte === 'local-parcial' ? '<span class="badge text-bg-warning">resultado parcial — a base ainda está sendo carregada</span>' : ''}</p>
-      <div id="lista">${r.items.map((it) => cardLicitacao(it, p.q)).join('') || '<p>Nenhum resultado.</p>'}</div>
+    $('#res').innerHTML = `<div class="result-count"><span><b>${fmtNum(r.total)}</b> licitação(ões)</span>
+        ${r.fonte === 'pncp' && abertas ? '<span class="chip">consulta direta ao PNCP — filtros de valor disponíveis após a primeira carga</span>' : ''}
+        ${r.fonte === 'local-parcial' ? '<span class="chip chip-amber">resultado parcial — a base ainda está sendo carregada</span>' : ''}</div>
+      <div id="lista">${r.items.map((it) => cardLicitacao(it, p.q)).join('') || vazio('bi-search', 'Nenhuma licitação encontrada. Tente outras palavras ou menos filtros.')}</div>
       ${paginacao(r.total, pag, 20, (n) => '#busca?' + new URLSearchParams({ ...p, pagina: n }))}`;
     bindLista($('#lista'), r.items);
   } catch (e) { $('#res').innerHTML = erro(e.message); }
 }
 
 function pgVencendo(params) {
-  return pgBusca({ encerraAte: hojeISO(), ordenacao: 'encerramento', ...params }, 'Vencendo hoje');
+  return pgBusca({ encerraAte: hojeISO(), ordenacao: 'encerramento', ...params }, 'Vencendo hoje', 'Propostas que fecham hoje, em ordem de horário.');
 }
 
 function pgPerto(params) {
   const p = { raio: '50', q: '', pagina: '1', ...params };
-  view.innerHTML = `<h2 class="fw-light mb-3">Licitações perto de você</h2>
-    <form class="card card-body shadow-sm mb-3" id="fPerto">
+  view.innerHTML = `${cabecalho('Perto de você', 'Licitações abertas nos municípios ao seu redor. Sua localização não é salva.')}
+    <form class="filters" id="fPerto">
       <div class="row g-2 align-items-center">
-        <div class="col-lg-4"><input class="form-control" name="q" value="${esc(p.q)}" placeholder="Palavra-chave (opcional)"></div>
+        <div class="col-lg-5"><input class="form-control" name="q" value="${esc(p.q)}" placeholder="Palavra-chave (opcional)"></div>
         <div class="col-6 col-lg-3"><select class="form-select" name="raio">${opts({ 20: 'Até 20 km', 50: 'Até 50 km', 100: 'Até 100 km', 200: 'Até 200 km', 400: 'Até 400 km' }, p.raio, 'Raio').replace('<option value="">Raio</option>', '')}</select></div>
-        <div class="col-6 col-lg-3 d-grid"><button class="btn btn-primary"><i class="bi bi-crosshair"></i> Usar minha localização</button></div>
+        <div class="col-6 col-lg-4 d-grid"><button class="btn btn-primary"><i class="bi bi-crosshair"></i> Usar minha localização</button></div>
       </div>
-      <small class="text-muted mt-2">Sua localização é usada só nesta busca e não é salva.</small>
     </form>
-    <div id="res">${p.lat ? loading(300) : '<p class="text-muted">Clique em "Usar minha localização" para ver as licitações abertas nos municípios ao seu redor.</p>'}</div>`;
+    <div id="res">${p.lat ? loading(300) : vazio('bi-geo-alt', 'Clique em "Usar minha localização" para ver as licitações por perto.')}</div>`;
 
   $('#fPerto').addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(e.target));
     if (!navigator.geolocation) { $('#res').innerHTML = erro('Seu navegador não permite localização.'); return; }
-    $('#res').innerHTML = '<p><span class="spinner-border spinner-border-sm"></span> Obtendo sua localização…</p>';
+    $('#res').innerHTML = '<p class="text-muted"><span class="spinner-border spinner-border-sm"></span> Obtendo sua localização…</p>';
     navigator.geolocation.getCurrentPosition(
       (pos) => { location.hash = 'perto?' + new URLSearchParams({ ...fd, lat: pos.coords.latitude.toFixed(3), lon: pos.coords.longitude.toFixed(3) }); },
       () => { $('#res').innerHTML = erro('Não foi possível obter sua localização. Autorize o acesso no navegador.'); },
@@ -353,29 +351,29 @@ function pgPerto(params) {
 
   if (!p.lat) return;
   api('/api/perto?' + new URLSearchParams({ ...p, tam: 20 })).then((r) => {
-    $('#res').innerHTML = `<p class="text-muted"><b>${fmtNum(r.total)}</b> licitação(ões) aberta(s) em ${fmtNum(r.municipios)} município(s) num raio de ${esc(p.raio)} km${r.cidadeMaisProxima ? ` de <b>${esc(r.cidadeMaisProxima)}</b>` : ''}</p>
-      <div id="lista">${r.items.map((it) => cardLicitacao(it, p.q)).join('') || '<p>Nenhuma licitação aberta por perto. Tente um raio maior.</p>'}</div>
+    $('#res').innerHTML = `<div class="result-count"><span><b>${fmtNum(r.total)}</b> licitação(ões) em ${fmtNum(r.municipios)} município(s) até ${esc(p.raio)} km${r.cidadeMaisProxima ? ` de <b>${esc(r.cidadeMaisProxima)}</b>` : ''}</span></div>
+      <div id="lista">${r.items.map((it) => cardLicitacao(it, p.q)).join('') || vazio('bi-geo', 'Nenhuma licitação aberta por perto. Tente um raio maior.')}</div>
       ${paginacao(r.total, Number(p.pagina), 20, (n) => '#perto?' + new URLSearchParams({ ...p, pagina: n }))}`;
     bindLista($('#lista'), r.items);
   }).catch((e) => { $('#res').innerHTML = erro(e.message); });
 }
 
 async function pgFavoritos() {
-  view.innerHTML = '<h2 class="fw-light mb-3">Favoritos</h2><div id="lista"></div>';
+  view.innerHTML = `${cabecalho('Favoritos', 'Licitações que você salvou para acompanhar.')}<div id="lista"></div>`;
   if (!USUARIO) { $('#lista').innerHTML = pedirLogin('Entre na sua conta para salvar e ver suas licitações favoritas.'); return; }
   const items = await api('/api/favoritos').catch(() => []);
-  $('#lista').innerHTML = items.map((it) => cardLicitacao(it)).join('') || '<p class="text-muted">Clique na estrela de uma licitação para salvá-la aqui.</p>';
+  $('#lista').innerHTML = items.map((it) => cardLicitacao(it)).join('') || vazio('bi-star', 'Clique na estrela de uma licitação para salvá-la aqui.');
   bindLista($('#lista'), items);
 }
 
 async function pgAlertas(params) {
-  view.innerHTML = `<h2 class="fw-light mb-3">Alertas por e-mail e WhatsApp</h2>
-    <p class="text-muted">Receba as novas licitações abertas que combinam com seus filtros. A base é atualizada a cada poucas horas.</p><div id="corpo"></div>`;
+  view.innerHTML = `${cabecalho('Alertas', 'Receba por e-mail ou WhatsApp as novas licitações que combinam com sua empresa.')}<div id="corpo"></div>`;
   if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Crie uma conta grátis para receber alertas de licitações.'); return; }
   const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
   const podeWpp = USUARIO.planoInfo.whatsapp;
   $('#corpo').innerHTML = `
-    <form class="card card-body shadow-sm mb-4" id="fAlerta">
+    <form class="filters" id="fAlerta">
+      <div class="fw-semibold mb-2" style="color:var(--ink)">Novo alerta</div>
       <div class="row g-2">
         <div class="col-lg-4"><input class="form-control" name="q" value="${esc(params.q || '')}" placeholder="Palavra-chave (ex.: material de limpeza)"></div>
         <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(ufMap, params.uf, 'Todos os estados')}</select></div>
@@ -384,26 +382,27 @@ async function pgAlertas(params) {
         <div class="col-6 col-lg-2"><input class="form-control" name="valorMax" type="number" min="0" value="${esc(params.valorMax || '')}" placeholder="Valor máx. R$"></div>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
-        <div class="form-check"><input class="form-check-input" type="checkbox" name="porEmail" id="cEmail" checked><label class="form-check-label" for="cEmail"><i class="bi bi-envelope"></i> E-mail (${esc(USUARIO.email)})</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="porEmail" id="cEmail" checked><label class="form-check-label" for="cEmail">E-mail <span class="text-muted">(${esc(USUARIO.email)})</span></label></div>
         <div class="form-check"><input class="form-check-input" type="checkbox" name="porWhatsapp" id="cWpp" ${podeWpp && USUARIO.whatsappConfigurado ? '' : 'disabled'}>
-          <label class="form-check-label" for="cWpp"><i class="bi bi-whatsapp text-success"></i> WhatsApp
-          ${!podeWpp ? '<a href="#planos" class="badge text-bg-warning text-decoration-none">Pro</a>' : !USUARIO.whatsappConfigurado ? '<a href="#conta" class="small">configurar</a>' : `(${esc(USUARIO.whatsapp)})`}</label></div>
+          <label class="form-check-label" for="cWpp">WhatsApp
+          ${!podeWpp ? '<a href="#planos" class="chip chip-amber">Pro</a>' : !USUARIO.whatsappConfigurado ? '<a href="#conta" class="small">configurar</a>' : `<span class="text-muted">(${esc(USUARIO.whatsapp)})</span>`}</label></div>
         <button class="btn btn-primary ms-auto"><i class="bi bi-bell"></i> Criar alerta</button>
       </div>
       <div id="msgAlerta" class="mt-2"></div>
     </form>
-    <h5>Meus alertas <small class="text-muted fs-6" id="qtdAlertas"></small></h5><div id="listaAlertas">${loading(80)}</div>`;
+    <h2 class="section-title">Meus alertas <span class="small text-muted fw-normal" id="qtdAlertas"></span></h2><div id="listaAlertas">${loading(80)}</div>`;
 
   const carregar = async () => {
     const list = await api('/api/alertas');
-    $('#qtdAlertas').textContent = `(${list.length} de ${USUARIO.planoInfo.maxAlertas} no plano ${USUARIO.planoInfo.nome})`;
-    $('#listaAlertas').innerHTML = list.length ? `<div class="list-group shadow-sm">${list.map((a) => `
-      <div class="list-group-item d-flex align-items-center gap-3">
-        <div class="flex-grow-1"><b>${esc(a.descricao)}</b><br>
-          <small class="text-muted">${a.por_email ? '<i class="bi bi-envelope"></i> e-mail ' : ''}${a.por_whatsapp ? '<i class="bi bi-whatsapp"></i> WhatsApp ' : ''}· última verificação ${fmtData(a.ultima_verificacao && a.ultima_verificacao + 'Z')}</small></div>
-        <a class="btn btn-sm btn-outline-primary" href="#busca?${new URLSearchParams({ q: a.q, uf: a.uf, modalidade: a.modalidade, valorMin: a.valor_min || '', valorMax: a.valor_max || '' })}">Ver</a>
-        <button class="btn btn-sm btn-outline-danger" data-del="${a.id}" aria-label="Excluir"><i class="bi bi-trash"></i></button>
-      </div>`).join('')}</div>` : '<p class="text-muted">Nenhum alerta cadastrado.</p>';
+    $('#qtdAlertas').textContent = `${list.length} de ${USUARIO.planoInfo.maxAlertas} no plano ${USUARIO.planoInfo.nome}`;
+    $('#listaAlertas').innerHTML = list.length ? `<div class="panel">${list.map((a, i) => `
+      <div class="d-flex align-items-center gap-3 p-3 ${i ? 'border-top' : ''}">
+        <span class="ico tone-brand rounded-3 d-grid" style="width:38px;height:38px;place-items:center"><i class="bi bi-bell"></i></span>
+        <div class="flex-grow-1"><div class="fw-semibold" style="color:var(--ink)">${esc(a.descricao)}</div>
+          <small class="text-muted">${[a.por_email && 'E-mail', a.por_whatsapp && 'WhatsApp'].filter(Boolean).join(' e ')} · verificado ${fmtData(a.ultima_verificacao && a.ultima_verificacao + 'Z')}</small></div>
+        <a class="btn btn-sm btn-ghost" href="#busca?${new URLSearchParams({ q: a.q, uf: a.uf, modalidade: a.modalidade, valorMin: a.valor_min || '', valorMax: a.valor_max || '' })}">Ver</a>
+        <button class="btn btn-sm btn-ghost text-danger" data-del="${a.id}" aria-label="Excluir"><i class="bi bi-trash"></i></button>
+      </div>`).join('')}</div>` : vazio('bi-bell', 'Nenhum alerta ainda. Crie o primeiro acima.');
   };
   $('#listaAlertas').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-del]');
@@ -415,36 +414,41 @@ async function pgAlertas(params) {
     try {
       const body = { q: f.q.value, uf: f.uf.value, modalidade: f.modalidade.value, valorMin: f.valorMin.value, valorMax: f.valorMax.value, porEmail: f.porEmail.checked, porWhatsapp: f.porWhatsapp.checked };
       const a = await api('/api/alertas', { method: 'POST', body });
-      $('#msgAlerta').innerHTML = `<div class="alert alert-success mb-0">Alerta criado! Hoje há ${fmtNum(a.abertasAgora)} licitações abertas com esses filtros; você receberá as <b>novas</b>.</div>`;
+      $('#msgAlerta').innerHTML = `<div class="alert alert-success mb-0">Alerta criado. Hoje há ${fmtNum(a.abertasAgora)} licitações abertas com esses filtros; você receberá as <b>novas</b>.</div>`;
       carregar();
     } catch (err) { $('#msgAlerta').innerHTML = erro(err.message); } finally { btn.disabled = false; }
   });
   carregar().catch((e) => { $('#listaAlertas').innerHTML = erro(e.message); });
 }
 
+const logoGrande = `<img src="logo.svg" width="44" height="44" alt="" class="mb-3">`;
+
 function pgEntrar(params) {
   if (USUARIO) { location.hash = params.volta || 'painel'; return; }
-  view.innerHTML = `<div class="row justify-content-center"><div class="col-md-8 col-lg-5">
-    <div class="card shadow-sm"><div class="card-body p-4">
-      <ul class="nav nav-pills nav-fill mb-4" role="tablist">
-        <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tLogin">Entrar</button></li>
-        <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tCad">Criar conta grátis</button></li>
+  const cad = params.aba === 'cadastro';
+  view.innerHTML = `<div class="auth-wrap"><div class="auth-card">
+      <div class="text-center">${logoGrande}<h1 class="page-title fs-4">${cad ? 'Crie sua conta grátis' : 'Bem-vindo de volta'}</h1>
+      <p class="page-sub mb-4">${cad ? 'Comece a receber alertas de licitações em minutos.' : 'Entre para ver seus alertas e favoritos.'}</p></div>
+      <ul class="nav nav-pills nav-fill mb-4 p-1 rounded-3" style="background:var(--bg)" role="tablist">
+        <li class="nav-item"><button class="nav-link ${cad ? '' : 'active'}" data-bs-toggle="pill" data-bs-target="#tLogin">Entrar</button></li>
+        <li class="nav-item"><button class="nav-link ${cad ? 'active' : ''}" data-bs-toggle="pill" data-bs-target="#tCad">Criar conta</button></li>
       </ul>
       <div class="tab-content">
-        <form class="tab-pane fade show active" id="tLogin">
-          <div class="mb-3"><label class="form-label">E-mail</label><input class="form-control" type="email" name="email" required autocomplete="email"></div>
-          <div class="mb-3"><label class="form-label">Senha</label><input class="form-control" type="password" name="senha" required autocomplete="current-password"></div>
+        <form class="tab-pane fade ${cad ? '' : 'show active'}" id="tLogin">
+          <div class="mb-3"><label class="form-label small fw-medium">E-mail</label><input class="form-control" type="email" name="email" required autocomplete="email"></div>
+          <div class="mb-2"><label class="form-label small fw-medium">Senha</label><input class="form-control" type="password" name="senha" required autocomplete="current-password"></div>
+          <div class="text-end mb-3"><a href="#esqueci" class="small">Esqueci minha senha</a></div>
           <button class="btn btn-primary w-100">Entrar</button>
         </form>
-        <form class="tab-pane fade" id="tCad">
-          <div class="mb-3"><label class="form-label">Nome</label><input class="form-control" name="nome" required autocomplete="name"></div>
-          <div class="mb-3"><label class="form-label">E-mail</label><input class="form-control" type="email" name="email" required autocomplete="email"></div>
-          <div class="mb-3"><label class="form-label">Senha (mín. 8 caracteres)</label><input class="form-control" type="password" name="senha" minlength="8" required autocomplete="new-password"></div>
-          <button class="btn btn-success w-100">Criar conta</button>
+        <form class="tab-pane fade ${cad ? 'show active' : ''}" id="tCad">
+          <div class="mb-3"><label class="form-label small fw-medium">Nome</label><input class="form-control" name="nome" required autocomplete="name"></div>
+          <div class="mb-3"><label class="form-label small fw-medium">E-mail</label><input class="form-control" type="email" name="email" required autocomplete="email"></div>
+          <div class="mb-3"><label class="form-label small fw-medium">Senha <span class="text-muted fw-normal">(mín. 8 caracteres)</span></label><input class="form-control" type="password" name="senha" minlength="8" required autocomplete="new-password"></div>
+          <button class="btn btn-primary w-100">Criar conta</button>
         </form>
       </div>
       <div id="msgAuth" class="mt-3"></div>
-    </div></div></div></div>`;
+    </div></div>`;
   const enviar = (url) => async (e) => {
     e.preventDefault();
     const btn = e.submitter; btn.disabled = true;
@@ -458,32 +462,82 @@ function pgEntrar(params) {
   $('#tCad').addEventListener('submit', enviar('/api/cadastro'));
 }
 
+function pgEsqueci() {
+  view.innerHTML = `<div class="auth-wrap"><div class="auth-card">
+      <div class="text-center">${logoGrande}<h1 class="page-title fs-4">Esqueceu a senha?</h1>
+      <p class="page-sub mb-4">Informe seu e-mail e enviaremos um link para criar uma nova senha.</p></div>
+      <form id="fEsqueci">
+        <div class="mb-3"><label class="form-label small fw-medium">E-mail</label><input class="form-control" type="email" name="email" required autocomplete="email"></div>
+        <button class="btn btn-primary w-100">Enviar link</button>
+      </form>
+      <div id="msgEsq" class="mt-3"></div>
+      <div class="text-center mt-3"><a href="#entrar" class="small"><i class="bi bi-arrow-left"></i> Voltar para o login</a></div>
+    </div></div>`;
+  $('#fEsqueci').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.submitter; btn.disabled = true;
+    try {
+      const r = await api('/api/senha/esqueci', { method: 'POST', body: { email: e.target.email.value } });
+      $('#msgEsq').innerHTML = `<div class="alert alert-success mb-0">${esc(r.mensagem)}</div>`;
+      e.target.reset();
+    } catch (err) { $('#msgEsq').innerHTML = erro(err.message); } finally { btn.disabled = false; }
+  });
+}
+
+function pgRedefinir(params) {
+  if (!params.token) { location.hash = 'esqueci'; return; }
+  view.innerHTML = `<div class="auth-wrap"><div class="auth-card">
+      <div class="text-center">${logoGrande}<h1 class="page-title fs-4">Criar nova senha</h1>
+      <p class="page-sub mb-4">Escolha uma senha com pelo menos 8 caracteres.</p></div>
+      <form id="fRedef">
+        <div class="mb-3"><label class="form-label small fw-medium">Nova senha</label><input class="form-control" type="password" name="senha" minlength="8" required autocomplete="new-password"></div>
+        <div class="mb-3"><label class="form-label small fw-medium">Repita a nova senha</label><input class="form-control" type="password" name="senha2" minlength="8" required autocomplete="new-password"></div>
+        <button class="btn btn-primary w-100">Salvar nova senha</button>
+      </form>
+      <div id="msgRedef" class="mt-3"></div>
+    </div></div>`;
+  $('#fRedef').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    if (f.senha.value !== f.senha2.value) { $('#msgRedef').innerHTML = erro('As senhas não são iguais.'); return; }
+    const btn = e.submitter; btn.disabled = true;
+    try {
+      await api('/api/senha/redefinir', { method: 'POST', body: { token: params.token, senha: f.senha.value } });
+      history.replaceState(null, '', '#painel'); // tira o token da barra de endereço
+      await carregarUsuario();
+      toast('Senha alterada. Você já está conectado.');
+      router();
+    } catch (err) { $('#msgRedef').innerHTML = erro(err.message); } finally { btn.disabled = false; }
+  });
+}
+
 function pgConta() {
-  view.innerHTML = '<h2 class="fw-light mb-3">Minha conta</h2><div id="corpo"></div>';
+  view.innerHTML = `${cabecalho('Minha conta')}<div id="corpo"></div>`;
   if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para ver sua conta.'); return; }
   $('#corpo').innerHTML = `<div class="row g-4">
-    <div class="col-lg-6"><form class="card card-body shadow-sm" id="fPerfil">
-      <h5>Dados</h5>
-      <div class="mb-2"><label class="form-label">Nome</label><input class="form-control" name="nome" value="${esc(USUARIO.nome)}"></div>
-      <div class="mb-2"><label class="form-label">E-mail</label><input class="form-control" value="${esc(USUARIO.email)}" disabled></div>
-      <p class="mb-2">Plano: <span class="badge ${USUARIO.plano === 'pro' ? 'text-bg-warning' : 'text-bg-secondary'}">${esc(USUARIO.planoInfo.nome)}</span> <a href="#planos" class="small">ver planos</a></p>
-      <h6 class="mt-3">Alterar senha</h6>
+    <div class="col-lg-6"><form class="panel p-4 h-100" id="fPerfil">
+      <div class="d-flex align-items-center gap-3 mb-4"><span class="avatar" style="width:48px;height:48px;font-size:1.1rem">${esc(USUARIO.nome.trim()[0]?.toUpperCase() || '?')}</span>
+        <div><div class="fw-semibold" style="color:var(--ink)">${esc(USUARIO.nome)}</div><div class="small text-muted">${esc(USUARIO.email)} · <span class="chip ${USUARIO.plano === 'pro' ? 'chip-amber' : ''}">${esc(USUARIO.planoInfo.nome)}</span></div></div></div>
+      <div class="mb-3"><label class="form-label small fw-medium">Nome</label><input class="form-control" name="nome" value="${esc(USUARIO.nome)}"></div>
+      <div class="small fw-medium mb-2">Alterar senha</div>
       <div class="row g-2"><div class="col"><input class="form-control" type="password" name="senhaAtual" placeholder="Senha atual" autocomplete="current-password"></div>
         <div class="col"><input class="form-control" type="password" name="novaSenha" placeholder="Nova senha" autocomplete="new-password"></div></div>
-      <button class="btn btn-primary mt-3">Salvar</button><div class="msg mt-2"></div>
-      <hr><button type="button" class="btn btn-sm btn-outline-danger align-self-start" id="excluirConta"><i class="bi bi-trash"></i> Excluir minha conta</button>
+      <div class="d-flex align-items-center gap-2 mt-3"><button class="btn btn-primary">Salvar</button>
+        <button type="button" class="btn btn-sm btn-link text-danger ms-auto" id="excluirConta">Excluir minha conta</button></div>
+      <div class="msg mt-2"></div>
     </form></div>
-    <div class="col-lg-6"><form class="card card-body shadow-sm" id="fWpp">
-      <h5><i class="bi bi-whatsapp text-success"></i> Alertas por WhatsApp ${USUARIO.planoInfo.whatsapp ? '' : '<span class="badge text-bg-warning">Pro</span>'}</h5>
-      <ol class="small text-muted ps-3">
+    <div class="col-lg-6"><form class="panel p-4 h-100" id="fWpp">
+      <div class="d-flex align-items-center gap-2 mb-3"><i class="bi bi-whatsapp fs-5" style="color:#16a34a"></i><span class="fw-semibold" style="color:var(--ink)">Alertas por WhatsApp</span>
+        ${USUARIO.planoInfo.whatsapp ? '' : '<a href="#planos" class="chip chip-amber">Pro</a>'}</div>
+      <ol class="small text-muted ps-3 mb-3">
         <li>Salve o número <b>+34 644 51 95 23</b> (CallMeBot) nos seus contatos.</li>
-        <li>Envie para ele pelo WhatsApp: <code>I allow callmebot to send me messages</code></li>
-        <li>Você receberá uma <b>apikey</b>. Cole abaixo com seu número.</li>
+        <li>Envie pelo WhatsApp: <code>I allow callmebot to send me messages</code></li>
+        <li>Você receberá uma <b>apikey</b>. Cole abaixo junto com seu número.</li>
       </ol>
-      <div class="mb-2"><label class="form-label">Seu WhatsApp</label><input class="form-control" name="whatsapp" value="${esc(USUARIO.whatsapp)}" placeholder="+5511999998888"></div>
-      <div class="mb-2"><label class="form-label">Apikey do CallMeBot</label><input class="form-control" name="callmebotKey" placeholder="${USUARIO.whatsappConfigurado ? '•••••• (já salva — preencha só para trocar)' : 'ex.: 123456'}"></div>
-      <div class="d-flex gap-2"><button class="btn btn-success">Salvar</button>
-        <button type="button" class="btn btn-outline-success" id="testarWpp" ${USUARIO.whatsappConfigurado ? '' : 'disabled'}>Enviar teste</button></div>
+      <div class="mb-3"><label class="form-label small fw-medium">Seu WhatsApp</label><input class="form-control" name="whatsapp" value="${esc(USUARIO.whatsapp)}" placeholder="+5511999998888"></div>
+      <div class="mb-3"><label class="form-label small fw-medium">Apikey do CallMeBot</label><input class="form-control" name="callmebotKey" placeholder="${USUARIO.whatsappConfigurado ? '•••••• (já salva; preencha só para trocar)' : 'ex.: 123456'}"></div>
+      <div class="d-flex gap-2"><button class="btn btn-primary">Salvar</button>
+        <button type="button" class="btn btn-ghost" id="testarWpp" ${USUARIO.whatsappConfigurado ? '' : 'disabled'}>Enviar teste</button></div>
       <div class="msg mt-2"></div>
     </form></div></div>`;
 
@@ -514,47 +568,64 @@ function pgConta() {
 
 function pgPlanos() {
   const atual = USUARIO?.plano;
-  const card = (id, preco, itens, destaque) => `<div class="col-md-6 col-xl-4"><div class="card shadow-sm h-100 ${destaque ? 'border-warning border-2' : ''}">
-    <div class="card-body"><h4>${esc(META.planos[id].nome)} ${atual === id ? '<span class="badge text-bg-success fs-6">seu plano</span>' : ''}</h4>
-    <div class="fs-2 fw-light my-2">${preco}</div>
-    <ul class="list-unstyled">${itens.map((i) => `<li class="mb-1"><i class="bi bi-check-circle text-success"></i> ${i}</li>`).join('')}</ul></div>
-    <div class="card-footer bg-white border-0 pb-3">${id === 'pro' && atual !== 'pro'
-      ? `<a class="btn btn-warning w-100" href="mailto:${esc(META.contato || '')}?subject=Quero%20o%20plano%20Pro">Quero o Pro</a>` : ''}</div></div></div>`;
-  view.innerHTML = `<h2 class="fw-light mb-3">Planos</h2><div class="row g-3">
-    ${card('gratis', 'R$ 0', ['Busca completa e painel', 'Filtros por preço, município e prazo', 'Licitações perto de você', 'Favoritos', `Até ${META.planos.gratis.maxAlertas} alertas por e-mail`])}
-    ${card('pro', 'R$ 49<small class="fs-6">/mês</small>', ['Tudo do Grátis', `Até ${META.planos.pro.maxAlertas} alertas`, 'Alertas por WhatsApp', 'Suporte prioritário'], true)}
-  </div><p class="text-muted small mt-3">O administrador ativa o plano Pro em "Administração". A cobrança automática (Mercado Pago, Asaas ou Stripe) pode ser integrada depois.</p>`;
+  const card = (id, preco, desc, itens, destaque) => `<div class="col-md-6 col-xl-5"><div class="plan ${destaque ? 'destaque' : ''}">
+    <div class="d-flex align-items-center gap-2"><span class="fw-semibold fs-5" style="color:var(--ink)">${esc(META.planos[id].nome)}</span>
+      ${destaque ? '<span class="chip chip-brand">Recomendado</span>' : ''}${atual === id ? '<span class="chip">Seu plano</span>' : ''}</div>
+    <div class="text-muted small mt-1">${desc}</div>
+    <div class="preco">${preco}</div>
+    <ul>${itens.map((i) => `<li><i class="bi bi-check2"></i> ${i}</li>`).join('')}</ul>
+    <div class="mt-auto">${id === 'pro' && atual !== 'pro'
+      ? `<a class="btn btn-primary w-100" href="mailto:${esc(META.contato || '')}?subject=Quero%20o%20plano%20Pro">Quero o Pro</a>`
+      : id === 'gratis' && !USUARIO ? '<a class="btn btn-ghost w-100" href="#entrar?aba=cadastro">Começar grátis</a>' : ''}</div></div></div>`;
+  view.innerHTML = `${cabecalho('Planos', 'Comece grátis. Mude para o Pro quando precisar de mais alertas e WhatsApp.')}<div class="row g-3">
+    ${card('gratis', 'R$ 0', 'Para conhecer o sistema', ['Busca completa e painel', 'Filtros por valor, município e prazo', 'Licitações perto de você', 'Favoritos', `Até ${META.planos.gratis.maxAlertas} alertas por e-mail`])}
+    ${card('pro', 'R$ 49<span class="fs-6 fw-normal text-muted">/mês</span>', 'Para quem participa de licitações', ['Tudo do Grátis', `Até ${META.planos.pro.maxAlertas} alertas`, 'Alertas por WhatsApp', 'Suporte prioritário'], true)}
+  </div>`;
 }
 
 async function pgAdmin() {
-  view.innerHTML = '<h2 class="fw-light mb-3">Administração</h2><div id="corpo"></div>';
+  view.innerHTML = `${cabecalho('Administração')}<div id="corpo"></div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Acesso restrito ao administrador.'); return; }
-  $('#corpo').innerHTML = `<div class="card card-body shadow-sm mb-4" id="syncBox">${loading(40)}</div>
-    <h5>Usuários</h5><div id="usuarios">${loading(100)}</div>`;
+  $('#corpo').innerHTML = `<div class="panel p-3 p-md-4 mb-4" id="syncBox">${loading(40)}</div>
+    <h2 class="section-title">Usuários</h2><div id="usuarios">${loading(100)}</div>`;
   const carregarSync = async () => {
     const s = await api('/api/admin/sync');
     $('#syncBox').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-3">
-      <div><b>Base local:</b> ${fmtNum(s.abertas)} licitações abertas · última atualização ${fmtData(s.ultimaSync)}
-      ${s.rodando ? `<br><span class="spinner-border spinner-border-sm"></span> Sincronizando… ${s.ufsConcluidas}/27 estados` : ''}
-      ${s.erros?.length ? `<br><small class="text-danger">Falhas: ${esc(s.erros.join('; '))}</small>` : ''}</div>
-      <button class="btn btn-outline-primary ms-auto" id="btnSync" ${s.rodando ? 'disabled' : ''}><i class="bi bi-arrow-repeat"></i> Atualizar agora</button></div>`;
+      <span class="ico tone-brand rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi bi-database"></i></span>
+      <div><div class="fw-semibold" style="color:var(--ink)">${fmtNum(s.abertas)} licitações abertas na base</div>
+      <div class="small text-muted">${s.rodando ? `<span class="spinner-border spinner-border-sm"></span> Atualizando… ${s.ufsConcluidas}/27 estados` : `Última atualização ${fmtData(s.ultimaSync)}`}</div>
+      ${s.erros?.length ? `<div class="small text-danger">Falhas: ${esc(s.erros.join('; '))}</div>` : ''}</div>
+      <button class="btn btn-ghost ms-auto" id="btnSync" ${s.rodando ? 'disabled' : ''}><i class="bi bi-arrow-repeat"></i> Atualizar agora</button></div>`;
     $('#btnSync')?.addEventListener('click', async () => { await api('/api/admin/sync', { method: 'POST', body: {} }); carregarSync(); });
     if (s.rodando) setTimeout(() => location.hash === '#admin' && carregarSync(), 5000);
   };
   const carregarUsuarios = async () => {
     const us = await api('/api/admin/usuarios');
-    $('#usuarios').innerHTML = `<div class="table-responsive"><table class="table bg-white shadow-sm align-middle">
-      <thead><tr><th>Nome</th><th>E-mail</th><th>Cadastro</th><th>Alertas</th><th>Plano</th></tr></thead>
-      <tbody>${us.map((u) => `<tr><td>${esc(u.nome)} ${u.admin ? '<span class="badge text-bg-dark">admin</span>' : ''}</td><td>${esc(u.email)}</td>
-        <td>${fmtData(u.criado_em + 'Z')}</td><td>${u.alertas}</td>
-        <td><select class="form-select form-select-sm" data-plano="${u.id}">${opts(Object.fromEntries(Object.entries(META.planos).map(([k, v]) => [k, v.nome])), u.plano, '').replace('<option value=""></option>', '')}</select></td></tr>`).join('')}</tbody>
-    </table></div>`;
+    $('#usuarios').innerHTML = `<div class="panel table-responsive"><table class="table align-middle mb-0">
+      <thead><tr class="small text-muted"><th class="fw-medium ps-3">Nome</th><th class="fw-medium">E-mail</th><th class="fw-medium">Cadastro</th><th class="fw-medium">Alertas</th><th class="fw-medium">Plano</th><th></th></tr></thead>
+      <tbody>${us.map((u) => `<tr><td class="ps-3">${esc(u.nome)} ${u.admin ? '<span class="chip chip-brand">admin</span>' : ''}</td><td>${esc(u.email)}</td>
+        <td class="text-muted">${fmtData(u.criado_em + 'Z')}</td><td>${u.alertas}</td>
+        <td style="min-width:110px"><select class="form-select form-select-sm" data-plano="${u.id}">${opts(Object.fromEntries(Object.entries(META.planos).map(([k, v]) => [k, v.nome])), u.plano, '').replace('<option value=""></option>', '')}</select></td>
+        <td class="text-end pe-3"><button class="btn btn-sm btn-ghost text-nowrap" data-link="${u.id}" title="Gera um link para o usuário criar nova senha"><i class="bi bi-key"></i> Link de senha</button></td></tr>`).join('')}</tbody>
+    </table></div><div id="linkBox" class="mt-3"></div>`;
   };
   $('#usuarios').addEventListener('change', async (e) => {
     const s = e.target.closest('[data-plano]');
     if (!s) return;
     try { await api(`/api/admin/usuarios/${s.dataset.plano}`, { method: 'PUT', body: { plano: s.value } }); toast('Plano atualizado'); await carregarUsuario(); }
     catch (err) { toast(err.message); }
+  });
+  $('#usuarios').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-link]');
+    if (!b) return;
+    try {
+      const r = await api(`/api/admin/usuarios/${b.dataset.link}/link-senha`, { method: 'POST', body: {} });
+      $('#linkBox').innerHTML = `<div class="panel p-3"><div class="small fw-medium mb-2">Envie este link ao usuário (vale por ${esc(r.validade)} e só pode ser usado uma vez):</div>
+        <div class="input-group"><input class="form-control" readonly value="${esc(r.link)}" id="linkSenha"><button class="btn btn-primary" id="copiarLink">Copiar</button></div></div>`;
+      $('#copiarLink').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(r.link); toast('Link copiado'); } catch { $('#linkSenha').select(); }
+      });
+    } catch (err) { toast(err.message); }
   });
   carregarSync().catch((e) => { $('#syncBox').innerHTML = erro(e.message); });
   carregarUsuarios().catch((e) => { $('#usuarios').innerHTML = erro(e.message); });
@@ -563,7 +634,8 @@ async function pgAdmin() {
 /* ---------- Roteador ---------- */
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
-  perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, conta: pgConta, planos: pgPlanos, admin: pgAdmin,
+  perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin,
 };
 function router() {
   clearTimeout(statsTimer);

@@ -14,7 +14,7 @@ const pncp = await import('./lib/pncp.js');
 const lic = await import('./lib/licitacoes.js');
 const auth = await import('./lib/auth.js');
 const alertas = await import('./lib/alertas.js');
-const { enviarWhatsApp } = await import('./lib/notificar.js');
+const { enviarWhatsApp, enviarEmail, emailConfigurado } = await import('./lib/notificar.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -92,6 +92,32 @@ app.post('/api/login', auth.limitarTentativas, erro400((req, res) => {
   auth.definirCookie(res, auth.criarSessao(id));
   res.json(auth.usuarioPublico(db.prepare('SELECT * FROM usuarios WHERE id = ?').get(id)));
 }));
+const baseUrl = (req) => (process.env.BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+const linkRedefinicao = (req, token) => `${baseUrl(req)}/#redefinir?token=${token}`;
+
+app.post('/api/senha/esqueci', auth.limitarPedidos(5, 15), wrap(async (req, res) => {
+  if (!emailConfigurado()) {
+    return res.status(503).json({ erro: 'O envio de e-mails ainda não foi configurado. Peça ao administrador um link para redefinir sua senha.' });
+  }
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const u = db.prepare('SELECT * FROM usuarios WHERE email = ?').get(email);
+  if (u) {
+    const link = linkRedefinicao(req, auth.criarTokenRedefinicao(u.id));
+    await enviarEmail(u.email, 'Redefinir sua senha — Radar Licitações', `<div style="font-family:Arial,sans-serif;max-width:520px">
+      <h2 style="color:#0f766e">Redefinir senha</h2><p>Olá, ${u.nome.replace(/[<>&]/g, '')}.</p>
+      <p>Recebemos um pedido para redefinir a senha da sua conta no Radar Licitações.</p>
+      <p><a href="${link}" style="background:#0f766e;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;display:inline-block">Criar nova senha</a></p>
+      <p style="color:#666;font-size:13px">O link vale por 1 hora e só pode ser usado uma vez. Se você não pediu, ignore este e-mail.</p></div>`);
+  }
+  // Mesma resposta exista ou não a conta, para não revelar quem é cadastrado
+  res.json({ ok: true, mensagem: 'Se este e-mail estiver cadastrado, enviamos um link para criar uma nova senha. Confira também o spam.' });
+}));
+app.post('/api/senha/redefinir', auth.limitarTentativas, erro400((req, res) => {
+  const id = auth.redefinirSenha(req.body?.token, req.body?.senha);
+  auth.definirCookie(res, auth.criarSessao(id));
+  res.json(auth.usuarioPublico(db.prepare('SELECT * FROM usuarios WHERE id = ?').get(id)));
+}));
+
 app.post('/api/logout', (req, res) => {
   auth.encerrarSessao(req.sessaoToken);
   auth.definirCookie(res, null);
@@ -147,6 +173,11 @@ app.put('/api/admin/usuarios/:id', auth.exigirAdmin, erro400((req, res) => {
   db.prepare('UPDATE usuarios SET plano = ? WHERE id = ?').run(plano, Number(req.params.id));
   res.json({ ok: true });
 }));
+app.post('/api/admin/usuarios/:id/link-senha', auth.exigirAdmin, (req, res) => {
+  const u = db.prepare('SELECT id FROM usuarios WHERE id = ?').get(Number(req.params.id));
+  if (!u) return res.status(404).json({ erro: 'Usuário não encontrado' });
+  res.json({ link: linkRedefinicao(req, auth.criarTokenRedefinicao(u.id)), validade: '1 hora' });
+});
 app.get('/api/admin/sync', auth.exigirAdmin, (req, res) => res.json({ ...lic.sync, ultimaSync: lic.ultimaSync(), abertas: lic.totalAbertas() }));
 app.post('/api/admin/sync', auth.exigirAdmin, (req, res) => { lic.sincronizar(); res.json({ ok: true }); });
 
