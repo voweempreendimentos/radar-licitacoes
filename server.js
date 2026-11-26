@@ -40,7 +40,10 @@ app.use((req, res, next) => {
 
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((err) => {
   console.error(err);
-  res.status(err.status || 502).json({ erro: err.message || 'Falha ao consultar o PNCP' });
+  const instavel = /fetch failed|aborted|timeout|HTTP 5\d\d/i.test(err.message || '');
+  res.status(err.status || 502).json({ erro: instavel
+    ? 'O PNCP (portal do governo) não respondeu agora. Tente de novo em alguns instantes.'
+    : err.message || 'Falha ao consultar o PNCP' });
 });
 const erro400 = (fn) => (req, res) => { try { fn(req, res); } catch (e) { res.status(400).json({ erro: e.message }); } };
 
