@@ -9,7 +9,7 @@ if (fs.existsSync('.env')) {
   }
 }
 
-const { db } = await import('./lib/db.js');
+const { db, DATA_DIR } = await import('./lib/db.js');
 const pncp = await import('./lib/pncp.js');
 const lic = await import('./lib/licitacoes.js');
 const auth = await import('./lib/auth.js');
@@ -48,7 +48,17 @@ const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((err) => 
 const erro400 = (fn) => (req, res) => { try { fn(req, res); } catch (e) { res.status(400).json({ erro: e.message }); } };
 
 /* ---------- Dados gerais ---------- */
-app.get('/api/health', (req, res) => res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync(), temUsuarios: !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get() }));
+app.get('/api/health', (req, res) => {
+  // Espaço em disco do banco (para acompanhar o volume do Railway)
+  let disco = {};
+  try {
+    const tam = (f) => { try { return fs.statSync(f).size; } catch { return 0; } };
+    const base = `${DATA_DIR}/radar.db`;
+    const sf = fs.statfsSync(DATA_DIR);
+    disco = { bancoMB: Math.round((tam(base) + tam(`${base}-wal`)) / 1048576), livreMB: Math.round((sf.bavail * sf.bsize) / 1048576) };
+  } catch { /* sem informação de disco */ }
+  res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync(), temUsuarios: !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get(), itens: itensIdx.progresso().percentual, ...disco });
+});
 app.get('/api/meta', (req, res) => res.json({
   ufs: pncp.UFS, modalidades: pncp.MODALIDADES, planos: auth.PLANOS, contato: process.env.CONTATO_EMAIL || '',
   empresa: { nome: process.env.EMPRESA_NOME || 'Radar Licitações', cnpj: process.env.EMPRESA_CNPJ || '', cidade: process.env.EMPRESA_CIDADE || '' },
@@ -257,5 +267,7 @@ app.listen(PORT, () => {
   const indexarItens = () => { if (!lic.sync.rodando) itensIdx.indexar().catch((e) => console.error('[itens]', e.message)); };
   setTimeout(indexarItens, 2 * 60_000);
   setInterval(indexarItens, 30 * 60_000);
+  // Compacta o arquivo de transações do banco para não crescer sem limite
+  setInterval(() => { try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch (e) { console.error('[db]', e.message); } }, 10 * 60_000);
   setInterval(seguro(documentos.avisarVencimentos), 6 * 3600_000);
 });
