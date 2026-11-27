@@ -610,7 +610,9 @@ async function pgAdmin() {
       <span class="ico tone-brand rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi bi-database"></i></span>
       <div><div class="fw-semibold" style="color:var(--ink)">${fmtNum(s.abertas)} licitações abertas na base</div>
       <div class="small text-muted">${s.rodando ? `<span class="spinner-border spinner-border-sm"></span> Atualizando… ${s.ufsConcluidas}/27 estados` : `Última atualização ${fmtData(s.ultimaSync)}`}</div>
-      ${s.erros?.length ? `<div class="small text-danger">Falhas: ${esc(s.erros.join('; '))}</div>` : ''}</div>
+      ${s.erros?.length ? `<div class="small text-danger">Falhas: ${esc(s.erros.join('; '))}</div>` : ''}
+      ${s.itens ? `<div class="small text-muted">Itens indexados: ${s.itens.percentual}% das licitações (${fmtNum(s.itens.itens)} itens) · disco livre: ${fmtNum(s.itens.discoLivreMB)} MB</div>` : ''}
+      ${s.itens?.pausadoPorDisco ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> Indexação de itens pausada por falta de espaço em disco. Aumente o volume no Railway.</div>' : ''}</div>
       <button class="btn btn-ghost ms-auto" id="btnSync" ${s.rodando ? 'disabled' : ''}><i class="bi bi-arrow-repeat"></i> Atualizar agora</button></div>`;
     $('#btnSync')?.addEventListener('click', async () => { await api('/api/admin/sync', { method: 'POST', body: {} }); carregarSync(); });
     if (s.rodando) setTimeout(() => location.hash === '#admin' && carregarSync(), 5000);
