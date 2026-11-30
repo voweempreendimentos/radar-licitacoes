@@ -567,7 +567,10 @@ function pgConta() {
       <div class="d-flex gap-2"><button class="btn btn-primary">Salvar</button>
         <button type="button" class="btn btn-ghost" id="testarWpp" ${USUARIO.whatsappConfigurado ? '' : 'disabled'}>Enviar teste</button></div>
       <div class="msg mt-2"></div>
-    </form></div></div>`;
+    </form></div></div>
+    <h2 class="section-title">Dados da empresa <span class="small text-muted fw-normal">saem no cabeçalho e na assinatura das propostas em PDF</span></h2>
+    <div id="boxEmpConta">${formEmpresa(USUARIO.empresa || {})}</div>`;
+  ligarFormEmpresa($('#boxEmpConta'));
 
   const salvar = (form, campos) => async (e) => {
     e.preventDefault();
@@ -1358,6 +1361,27 @@ function verificarAceite() {
   });
 }
 
+/* ---------- Dados da empresa (proponente nas propostas) ---------- */
+const CAMPOS_EMP = [
+  ['razao', 'Razão social', 'col-md-6'], ['cnpj', 'CNPJ', 'col-md-3'], ['telefone', 'Telefone', 'col-md-3'],
+  ['endereco', 'Endereço', 'col-md-6'], ['cidade', 'Cidade/UF', 'col-md-3'], ['email', 'E-mail', 'col-md-3'],
+  ['representante', 'Representante legal (nome — cargo)', 'col-md-6'], ['banco', 'Dados bancários (banco, agência, conta)', 'col-md-4'], ['validade', 'Validade (dias)', 'col-md-2'],
+];
+function formEmpresa(emp = {}) {
+  return `<form class="panel p-3" data-form-empresa><div class="row g-2">${CAMPOS_EMP.map(([k, l, col]) => `<div class="${col}"><label class="form-label small fw-medium mb-1">${l}</label>
+    <input class="form-control form-control-sm" name="${k}" value="${esc(emp[k] ?? (k === 'validade' ? '60' : ''))}" ${k === 'validade' ? 'type="number" min="1"' : ''}></div>`).join('')}</div>
+    <div class="d-flex align-items-center gap-2 mt-2"><button class="btn btn-sm btn-primary">Salvar dados da empresa</button><span class="small text-muted">Aparecem no cabeçalho e na assinatura das propostas em PDF.</span></div><div class="msg mt-2"></div></form>`;
+}
+function ligarFormEmpresa(raiz, depois) {
+  const f = raiz.querySelector('[data-form-empresa]');
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const empresa = Object.fromEntries(CAMPOS_EMP.map(([k]) => [k, f[k].value]));
+    try { USUARIO = await api('/api/me', { method: 'PUT', body: { empresa } }); toast('Dados da empresa salvos'); depois?.(); }
+    catch (err) { f.querySelector('.msg').innerHTML = erro(err.message); }
+  });
+}
+
 /* ---------- Orçamento (BDI, planilha, proposta readequada) ---------- */
 const fmtP = (n, c = 2) => (n == null || !Number.isFinite(Number(n)) ? '—' : `${Number(n).toFixed(c).replace('.', ',')}%`);
 const BDI_CAMPOS = [
@@ -1384,21 +1408,40 @@ async function criarOrcamentoDeLicitacao(it) {
 async function pgOrcamentos() {
   view.innerHTML = `${cabecalho('Orçamento', 'Monte o orçamento com BDI, confira o teto do edital e gere a proposta readequada depois do resultado.')}<div id="corpo"></div>`;
   if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para montar orçamentos.'); return; }
-  $('#corpo').innerHTML = `<form class="filters" id="fNovoOrc">
-      <div class="fw-semibold mb-2" style="color:var(--ink)">Novo orçamento</div>
-      <div class="row g-2"><div class="col-lg-9"><input class="form-control" name="titulo" required maxlength="200" placeholder="Nome (ex.: Reforma da escola — Concorrência 3/2026)"></div>
-        <div class="col-lg-3 d-grid"><button class="btn btn-primary"><i class="bi bi-plus-lg"></i> Criar orçamento</button></div></div>
-      <div class="d-flex flex-wrap gap-3 align-items-center mt-2"><div class="form-check"><input class="form-check-input" type="radio" name="comeco" id="cEd" value="edital" checked><label class="form-check-label small" for="cEd">Começar pelo edital em PDF</label></div>
-        <div class="form-check"><input class="form-check-input" type="radio" name="comeco" id="cPl" value="planilha"><label class="form-check-label small" for="cPl">Começar pela planilha (Excel/CSV)</label></div></div>
-      <div class="small text-muted mt-1">Dica: nos detalhes de uma licitação, o botão <b>Montar orçamento</b> já traz os itens do PNCP.</div>
-      <div id="msgNovoOrc" class="mt-2"></div></form>
+  $('#corpo').innerHTML = `
+    <label class="soltar mb-2" id="zonaNovo">
+      <input type="file" id="arqNovo" accept=".pdf,.zip,.xlsx,.csv,application/pdf,application/zip" multiple hidden>
+      <i class="bi bi-cloud-arrow-up"></i>
+      <div class="fw-semibold" style="color:var(--ink)">Arraste aqui o edital (PDF ou ZIP com os anexos) para criar um orçamento</div>
+      <div class="small text-muted">Lemos o edital e as planilhas, montamos tudo e deixamos a proposta esperando só o seu desconto vencedor.</div>
+    </label>
+    <div id="msgNovoOrc" class="mb-3"></div>
+    <div class="small text-muted mb-4">Prefere começar do zero? <a href="#" id="novoBranco">Criar orçamento em branco</a> · Dica: nos detalhes de uma licitação, o botão <b>Montar orçamento</b> já traz os itens do PNCP.</div>
     <div id="listaOrc">${loading(150)}</div>`;
-  $('#fNovoOrc').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  const criarEEnviar = async (files) => {
+    if (!files.length) return;
+    $('#msgNovoOrc').innerHTML = '<div class="panel p-3 small"><span class="spinner-border spinner-border-sm"></span> Criando o orçamento e lendo os arquivos…</div>';
     try {
-      const o = await api('/api/orcamentos', { method: 'POST', body: { titulo: e.target.titulo.value } });
-      location.hash = e.target.comeco.value === 'edital' ? `orcamento?id=${o.id}&aba=edital` : `orcamento?id=${o.id}&aba=planilha&importar=1`;
-    }
+      const o = await api('/api/orcamentos', { method: 'POST', body: { titulo: 'Novo orçamento' } });
+      let lidos = 0, ultimoErro = null;
+      for (const f of files) {
+        $('#msgNovoOrc').innerHTML = `<div class="panel p-3 small"><span class="spinner-border spinner-border-sm"></span> Lendo <b>${esc(f.name)}</b>… (${lidos + 1} de ${files.length})</div>`;
+        const r = await fetch(`/api/orcamentos/${o.id}/pacote?` + new URLSearchParams({ nome: f.name }), { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream', 'X-Radar-Upload': '1' } });
+        if (!r.ok) ultimoErro = (await r.json().catch(() => ({}))).erro || `Erro ${r.status}`;
+        lidos++;
+      }
+      if (ultimoErro && lidos === 1) { $('#msgNovoOrc').innerHTML = erro(ultimoErro); return; }
+      location.hash = `orcamento?id=${o.id}&aba=edital`;
+    } catch (err) { $('#msgNovoOrc').innerHTML = erro(err.message); }
+  };
+  const zona = $('#zonaNovo');
+  $('#arqNovo').addEventListener('change', (e) => criarEEnviar([...e.target.files]));
+  zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('arrastando'); });
+  zona.addEventListener('dragleave', () => zona.classList.remove('arrastando'));
+  zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('arrastando'); criarEEnviar([...e.dataTransfer.files]); });
+  $('#novoBranco').addEventListener('click', async (e) => {
+    e.preventDefault();
+    try { const o = await api('/api/orcamentos', { method: 'POST', body: { titulo: 'Novo orçamento' } }); location.hash = `orcamento?id=${o.id}&aba=planilha&importar=1`; }
     catch (err) { $('#msgNovoOrc').innerHTML = erro(err.message); }
   });
   const viva = paginaViva();
@@ -1425,7 +1468,7 @@ async function pgOrcamento(params) {
   catch (e) { if (viva()) $('#corpo').innerHTML = erro(e.message); return; }
   if (!viva()) return;
   const rota = location.hash;
-  let aba = params.aba || (O.itens.length ? 'painel' : 'planilha');
+  let aba = params.aba || (O.itens.length ? 'edital' : 'edital');
   let timer;
 
   const salvar = (imediato = false) => {
@@ -1455,10 +1498,10 @@ async function pgOrcamento(params) {
       <div class="dropdown"><button class="btn btn-sm btn-ghost dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-download"></i> Exportar</button>
         <ul class="dropdown-menu dropdown-menu-end">
           <li><a class="dropdown-item" href="/api/orcamentos/${O.id}/excel"><i class="bi bi-file-earmark-excel"></i> Orçamento (Excel)</a></li>
-          <li><a class="dropdown-item" href="#" id="pdfOrc"><i class="bi bi-file-earmark-pdf"></i> Orçamento (PDF)</a></li>
+          <li><a class="dropdown-item" href="/api/orcamentos/${O.id}/pdf" id="pdfOrc"><i class="bi bi-file-earmark-pdf"></i> Orçamento (PDF)</a></li>
           <li><hr class="dropdown-divider"></li>
           <li><a class="dropdown-item" href="/api/orcamentos/${O.id}/excel?tipo=proposta" id="xlsProp"><i class="bi bi-file-earmark-excel"></i> Proposta readequada (Excel)</a></li>
-          <li><a class="dropdown-item" href="#" id="pdfProp"><i class="bi bi-file-earmark-pdf"></i> Proposta readequada (PDF)</a></li>
+          <li><a class="dropdown-item" href="/api/orcamentos/${O.id}/pdf?tipo=proposta" id="pdfProp"><i class="bi bi-file-earmark-pdf"></i> Proposta readequada (PDF)</a></li>
         </ul></div>
       <button class="btn btn-sm btn-ghost text-danger" id="excluirOrc" title="Excluir orçamento"><i class="bi bi-trash"></i></button>
     </div>
@@ -1474,9 +1517,9 @@ async function pgOrcamento(params) {
     if (!confirm('Excluir este orçamento?')) return;
     await api(`/api/orcamentos/${O.id}`, { method: 'DELETE' }); location.hash = 'orcamentos';
   });
-  $('#pdfOrc').addEventListener('click', (e) => { e.preventDefault(); imprimirOrcamento(O, 'orcamento'); });
-  $('#pdfProp').addEventListener('click', (e) => { e.preventDefault(); if (!O.readequada || O.readequada.erro) { toast('Informe o valor final na aba Proposta readequada'); return; } imprimirOrcamento(O, 'proposta'); });
-  $('#xlsProp').addEventListener('click', (e) => { if (!O.proposta?.valorFinal) { e.preventDefault(); toast('Informe o valor final na aba Proposta readequada'); } });
+  const semProposta = (e) => { if (!O.readequada || O.readequada.erro) { e.preventDefault(); toast('Informe o desconto ou o valor final (aba Edital ou Proposta readequada)'); } };
+  $('#pdfProp').addEventListener('click', semProposta);
+  $('#xlsProp').addEventListener('click', semProposta);
 
   function desenharAba(soAtualizar = false) {
     $('#abasOrc').querySelectorAll('[data-aba]').forEach((b) => b.classList.toggle('active', b.dataset.aba === aba));
@@ -1659,19 +1702,22 @@ async function pgOrcamento(params) {
   function abaProposta(c) {
     $('#abaOrc').innerHTML = `<form class="filters" id="fProp">
       <div class="fw-semibold mb-1" style="color:var(--ink)">Readequar a proposta ao resultado</div>
-      <div class="small text-muted mb-3">Depois da disputa, informe o valor final (seu último lance). O sistema recalcula os preços unitários para fechar nesse valor, sem passar do teto de nenhum item, e ajusta os centavos.</div>
+      <div class="small text-muted mb-3">Depois da disputa, informe o desconto vencedor (sobre o valor do edital) ou o valor final. O sistema recalcula os preços unitários para fechar nesse valor, sem passar do teto de nenhum item, e ajusta os centavos.</div>
       <div class="row g-2 align-items-end">
-        <div class="col-md-4"><label class="form-label small fw-medium mb-1">Valor final (global)</label><div class="input-group"><span class="input-group-text">R$</span>
-          <input class="form-control" type="number" step="0.01" min="0" name="valorFinal" value="${O.proposta?.valorFinal ?? ''}" placeholder="${c.totais.preco.toFixed(2)}"></div></div>
-        <div class="col-md-5"><label class="form-label small fw-medium mb-1">Como aplicar o desconto</label><select class="form-select" name="metodo">
+        <div class="col-md-2"><label class="form-label small fw-medium mb-1">Informar</label><select class="form-select" name="modo">
+          <option value="desconto" ${O.proposta?.modo !== 'valor' ? 'selected' : ''}>Desconto (%)</option><option value="valor" ${O.proposta?.modo === 'valor' ? 'selected' : ''}>Valor final (R$)</option></select></div>
+        <div class="col-md-3"><label class="form-label small fw-medium mb-1">&nbsp;</label>
+          <input class="form-control" type="number" step="0.01" min="0" name="numero" value="${O.proposta?.modo === 'valor' ? (O.proposta?.valorFinal ?? '') : (O.proposta?.desconto ?? '')}" placeholder="${c.totais.preco.toFixed(2)}"></div>
+        <div class="col-md-4"><label class="form-label small fw-medium mb-1">Como aplicar o desconto</label><select class="form-select" name="metodo">
           <option value="linear" ${O.proposta?.metodo !== 'bdi' ? 'selected' : ''}>Desconto linear em todos os preços unitários</option>
           <option value="bdi" ${O.proposta?.metodo === 'bdi' ? 'selected' : ''}>Desconto sobre o BDI (mantém os custos)</option></select></div>
         <div class="col-md-3 d-grid"><button class="btn btn-primary">Readequar</button></div>
       </div></form><div id="resProp"></div>`;
     $('#fProp').addEventListener('submit', (e) => {
       e.preventDefault();
-      const v = Number(e.target.valorFinal.value);
-      O.proposta = v > 0 ? { valorFinal: v, metodo: e.target.metodo.value } : null;
+      const f = e.target, v = Number(String(f.numero.value).replace(',', '.'));
+      O.proposta = !(v >= 0) || f.numero.value === '' ? null
+        : f.modo.value === 'valor' ? { modo: 'valor', valorFinal: v, metodo: f.metodo.value } : { modo: 'desconto', desconto: v, metodo: f.metodo.value };
       salvar(true);
     });
     desenharReadequada();
@@ -1685,6 +1731,8 @@ async function pgOrcamento(params) {
         <div class="col-6 col-xl-3"><div class="kpi"><div class="lbl">Total readequado</div><div class="num" style="margin-top:.3rem">${fmtR(r.total)}</div><div class="lbl">${Math.abs(r.diferenca) < 0.005 ? 'fecha exatamente no valor final' : `diferença de ${fmtR(r.diferenca)}`}</div></div></div>
         <div class="col-6 col-xl-3"><div class="kpi"><div class="lbl">Desconto sobre o orçado</div><div class="num" style="margin-top:.3rem">${fmtP(r.descontoGlobal)}</div><div class="lbl">${r.metodo === 'bdi' ? `BDI resultante: ${fmtP(r.bdiResultante)}` : 'aplicado em todos os itens'}</div></div></div>
       </div>
+      <div class="d-flex gap-2 mb-3"><a class="btn btn-sm btn-primary" href="/api/orcamentos/${O.id}/pdf?tipo=proposta"><i class="bi bi-download"></i> Baixar proposta (PDF)</a>
+        <a class="btn btn-sm btn-ghost" href="/api/orcamentos/${O.id}/excel?tipo=proposta"><i class="bi bi-file-earmark-excel"></i> Excel</a></div>
       ${r.avisos.map((a) => `<div class="alert ${/prejuízo|abaixo do custo/.test(a) ? 'alert-danger' : 'alert-warning'} py-2">${esc(a)}</div>`).join('')}
       <div class="panel table-responsive"><table class="table table-sm small align-middle mb-0">
         <thead><tr class="text-muted"><th class="fw-medium ps-3">Item</th><th class="fw-medium text-end">Qtd</th><th class="fw-medium text-end">Preço orçado</th>
@@ -1731,35 +1779,56 @@ async function pgOrcamento(params) {
 
   /* --- Edital (PDF) --- */
   function abaEdital() {
-    const e = O.edital;
-    $('#abaOrc').innerHTML = `<div class="panel p-3 mb-3"><div class="fw-semibold mb-1" style="color:var(--ink)">Ler o edital (PDF)</div>
-        <div class="small text-muted mb-2">Extraímos objeto, órgão, data da sessão, critério, valor estimado, documentos de habilitação exigidos e, se houver, a planilha orçamentária. Confira sempre no edital: a leitura automática pode errar. PDFs digitalizados (imagem) não têm texto para ler.</div>
-        <input class="form-control" type="file" id="arqEdital" accept="application/pdf,.pdf"><div id="lendoEdital" class="mt-2"></div></div>
-      <div id="resEdital">${e ? '' : vazio('bi-file-earmark-pdf', 'Envie o PDF do edital para ver o resumo.')}</div>`;
-    if (e) desenharEdital(e, null);
-    $('#arqEdital').addEventListener('change', async (ev) => {
-      const f = ev.target.files[0]; if (!f) return;
-      if (f.size > 40 * 1024 * 1024) { toast('PDF maior que 40 MB'); return; }
-      $('#lendoEdital').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo o edital… (PDFs grandes levam alguns segundos)';
-      try {
-        const r = await fetch('/api/orcamentos/ler-edital', { method: 'POST', body: f, headers: { 'Content-Type': 'application/pdf', 'X-Radar-Upload': '1' } });
-        const d = await r.json(); if (!r.ok) throw new Error(d.erro);
+    $('#abaOrc').innerHTML = `
+      <label class="soltar" id="zonaEdital">
+        <input type="file" id="arqEdital" accept=".pdf,.zip,.xlsx,.csv,application/pdf,application/zip" multiple hidden>
+        <i class="bi bi-cloud-arrow-up"></i>
+        <div class="fw-semibold" style="color:var(--ink)">Arraste aqui o edital (PDF ou ZIP com os anexos)</div>
+        <div class="small text-muted">ou clique para escolher. Pode mandar vários arquivos: edital, planilha em Excel, anexos. Lemos tudo e montamos a planilha sozinhos.</div>
+      </label>
+      <div id="lendoEdital" class="mt-2"></div>
+      <div id="resEdital" class="mt-3"></div>`;
+    const zona = $('#zonaEdital');
+    const enviar = async (files) => {
+      if (!files.length) return;
+      const linhas = [];
+      const status = () => { $('#lendoEdital').innerHTML = `<div class="panel p-3 small">${linhas.join('<br>')}</div>`; };
+      let ultimo = null;
+      for (const f of files) {
+        if (f.size > 60 * 1024 * 1024) { linhas.push(`<span class="text-danger">${esc(f.name)}: maior que 60 MB</span>`); status(); continue; }
+        linhas.push(`<span class="spinner-border spinner-border-sm"></span> Lendo <b>${esc(f.name)}</b>…`); status();
+        try {
+          const r = await fetch(`/api/orcamentos/${O.id}/pacote?` + new URLSearchParams({ nome: f.name }), { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream', 'X-Radar-Upload': '1' } });
+          const d = await r.json(); if (!r.ok) throw new Error(d.erro);
+          linhas[linhas.length - 1] = `<i class="bi bi-check-circle text-success"></i> <b>${esc(f.name)}</b>: ${d.arquivos.map((a) => `${esc(a.arquivo.split('/').pop())} (${esc(a.resultado)})`).join(' · ')}`;
+          ultimo = d;
+        } catch (err) { linhas[linhas.length - 1] = `<i class="bi bi-x-circle text-danger"></i> <b>${esc(f.name)}</b>: ${esc(err.message)}`; }
+        status();
         if (!viva()) return;
-        $('#lendoEdital').innerHTML = d.aviso ? `<div class="alert alert-warning py-2 mb-0">${esc(d.aviso)}</div>` : `<span class="small text-muted">${d.paginas} página(s) lidas.</span>`;
-        const salvo = { info: d.info, exigencias: d.exigencias, arquivo: f.name, paginas: d.paginas };
-        const r2 = await api(`/api/orcamentos/${O.id}`, { method: 'PUT', body: { edital: salvo } });
-        O.edital = r2.edital;
-        desenharEdital(O.edital, d.itens);
-      } catch (err) { $('#lendoEdital').innerHTML = erro(err.message); }
-    });
+      }
+      if (ultimo) {
+        Object.assign(O, { titulo: ultimo.orcamento.titulo, itens: ultimo.orcamento.itens, edital: ultimo.orcamento.edital, calculo: ultimo.orcamento.calculo, readequada: ultimo.orcamento.readequada });
+        $('#oTitulo').value = O.titulo;
+        O.ultimaLeitura = ultimo;
+        desenharEdital();
+      }
+    };
+    $('#arqEdital').addEventListener('change', (e) => enviar([...e.target.files]));
+    zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('arrastando'); });
+    zona.addEventListener('dragleave', () => zona.classList.remove('arrastando'));
+    zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('arrastando'); enviar([...e.dataTransfer.files]); });
+    if (O.edital || O.itens.length) desenharEdital();
+    if (params.arquivos) { delete params.arquivos; }
   }
 
-  async function desenharEdital(e, itensLidos) {
+  async function desenharEdital() {
+    const e = O.edital || { info: {}, exigencias: [] };
     const i = e.info || {};
+    const c = O.calculo;
     const campo = (rot, v) => (v ? `<div class="col-6 col-lg-4"><div class="small text-muted">${rot}</div><div class="fw-medium" style="color:var(--ink)">${esc(v)}</div></div>` : '');
-    const docs = USUARIO ? await api('/api/documentos').catch(() => []) : [];
-    if (!viva()) return;
+    const docs = await api('/api/documentos').catch(() => []);
     TIPOS_DOC ??= await api('/api/documentos/tipos').catch(() => ({}));
+    if (!viva()) return;
     const situacaoDoc = (tipo) => {
       const meus = docs.filter((d) => d.tipo === tipo);
       if (!meus.length) return '<span class="chip chip-red"><i class="bi bi-x-circle"></i> Não está na sua pasta</span>';
@@ -1767,34 +1836,75 @@ async function pgOrcamento(params) {
       if (meus.some((d) => d.status === 'vencendo')) return '<span class="chip chip-amber"><i class="bi bi-exclamation-circle"></i> Vencendo</span>';
       return '<span class="chip chip-red"><i class="bi bi-x-circle"></i> Vencido</span>';
     };
+    const valorEdital = c.totais.referencia ?? c.totais.preco;
+    const confere = i.valorEstimado && valorEdital ? Math.abs(valorEdital - i.valorEstimado) / i.valorEstimado < 0.01 : null;
+    const p = O.proposta || {};
+    const emp = USUARIO.empresa || {};
     $('#resEdital').innerHTML = `
-      <div class="panel p-3 mb-3"><div class="d-flex align-items-center gap-2 mb-2"><span class="fw-semibold" style="color:var(--ink)">Resumo do edital</span>
-        ${e.arquivo ? `<span class="small text-muted">${esc(e.arquivo)}${e.paginas ? ` · ${e.paginas} pág.` : ''}</span>` : ''}</div>
-        ${i.objeto ? `<p class="mb-3">${esc(i.objeto)}</p>` : '<p class="text-muted small">Não encontramos o objeto no texto.</p>'}
+      ${O.itens.length ? `<div class="panel p-3 mb-3 pronto">
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <span class="ico tone-brand rounded-3 d-grid" style="width:44px;height:44px;place-items:center;font-size:1.3rem"><i class="bi bi-check2-circle"></i></span>
+          <div class="flex-grow-1"><div class="fw-semibold" style="color:var(--ink)">Planilha pronta: ${O.itens.length} item(ns) · valor do edital ${fmtR(valorEdital)}</div>
+            <div class="small text-muted">${e.origemItens ? `Itens lidos de "${esc(e.origemItens.split('/').pop())}". ` : ''}${confere === true ? '<span class="text-success"><i class="bi bi-check-circle"></i> A soma confere com o valor estimado do edital.</span>' : confere === false ? `<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> A soma não confere com o valor estimado do edital (${fmtR(i.valorEstimado)}). Confira os itens na aba Planilha.</span>` : 'Confira os itens na aba Planilha.'}</div></div>
+          <button class="btn btn-sm btn-ghost" data-ir="planilha">Ver planilha</button>
+        </div>
+        <hr>
+        <div class="fw-semibold mb-2" style="color:var(--ink)">Ganhou? Informe o resultado e baixe a proposta readequada</div>
+        <form class="row g-2 align-items-end" id="fRapida">
+          <div class="col-md-4"><div class="btn-group w-100" role="group">
+            <input type="radio" class="btn-check" name="modo" id="mDesc" value="desconto" ${p.modo !== 'valor' ? 'checked' : ''}><label class="btn btn-outline-primary btn-sm" for="mDesc">Desconto (%)</label>
+            <input type="radio" class="btn-check" name="modo" id="mValor" value="valor" ${p.modo === 'valor' ? 'checked' : ''}><label class="btn btn-outline-primary btn-sm" for="mValor">Valor final (R$)</label></div></div>
+          <div class="col-md-3"><input class="form-control" type="number" step="0.01" min="0" name="numero" required placeholder="ex.: 12,5" value="${p.modo === 'valor' ? (p.valorFinal ?? '') : (p.desconto ?? '')}"></div>
+          <div class="col-md-5 d-grid"><button class="btn btn-primary"><i class="bi bi-file-earmark-pdf"></i> Gerar proposta em PDF</button></div>
+        </form>
+        <div id="resRapida" class="mt-2"></div>
+        ${emp.razao ? `<div class="small text-muted mt-2">Proponente no PDF: <b>${esc(emp.razao)}</b> · <a href="#" id="editEmp">alterar dados da empresa</a></div>`
+          : '<div class="small mt-2"><i class="bi bi-info-circle"></i> <a href="#" id="editEmp">Preencha os dados da sua empresa</a> para saírem no cabeçalho e na assinatura do PDF.</div>'}
+        <div id="boxEmp" class="d-none mt-2"></div>
+      </div>` : ''}
+      ${Object.keys(i).length ? `<div class="panel p-3 mb-3"><div class="fw-semibold mb-2" style="color:var(--ink)">Resumo do edital ${e.arquivo ? `<span class="small text-muted fw-normal">${esc(e.arquivo.split('/').pop())}</span>` : ''}</div>
+        ${i.objeto ? `<p class="mb-3">${esc(i.objeto)}</p>` : ''}
         <div class="row g-3">${campo('Órgão', i.orgao)}${campo('Modalidade', [i.modalidade, i.numero && `nº ${i.numero}`].filter(Boolean).join(' '))}${campo('Sessão pública', i.sessao)}
           ${campo('Critério de julgamento', i.criterio)}${campo('Modo de disputa', i.modoDisputa)}${campo('Valor estimado', i.valorEstimado != null ? fmtR(i.valorEstimado) : '')}
-          ${campo('BDI de referência do edital', i.bdiEdital != null ? fmtP(i.bdiEdital) : '')}${campo('Garantia', i.garantia)}${campo('Capital/patrimônio mínimo', i.capitalMinimo)}
-          ${campo('Participação', i.exclusivoMeEpp ? 'Exclusiva para ME/EPP' : '')}</div>
-        ${i.bdiEdital != null && O.calculo ? `<div class="small mt-3 ${Math.abs(i.bdiEdital - O.calculo.bdi) > 0.01 ? 'text-danger' : 'text-muted'}">Seu BDI: ${fmtP(O.calculo.bdi)} ${Math.abs(i.bdiEdital - O.calculo.bdi) > 0.01 ? '— diferente do BDI do edital. Confira na aba BDI.' : '— igual ao do edital.'}</div>` : ''}
-      </div>
-      <h2 class="section-title">Documentos de habilitação citados no edital</h2>
-      ${e.exigencias?.length ? `<div class="panel">${e.exigencias.map((x, k) => `<div class="d-flex flex-wrap align-items-center gap-3 p-3 ${k ? 'border-top' : ''}">
-          <div class="flex-grow-1" style="min-width:220px"><div class="fw-semibold" style="color:var(--ink)">${esc(TIPOS_DOC[x.tipo]?.nome || x.tipo)}</div>
-          <div class="small text-muted">pág. ${x.pagina}: "${esc(x.trecho.slice(0, 160))}…"</div></div><div class="ms-auto">${situacaoDoc(x.tipo)}</div></div>`).join('')}</div>
-        <div class="small text-muted mt-2">A comparação é com a sua pasta de <a href="#documentos">Documentos</a>. Confira a lista completa de exigências no edital.</div>`
-        : '<p class="text-muted small">Não encontramos exigências de habilitação conhecidas no texto.</p>'}
-      ${itensLidos ? `<h2 class="section-title">Planilha encontrada no PDF <span class="small text-muted fw-normal">${itensLidos.length} item(ns)</span></h2>
-        ${itensLidos.length ? `<div class="panel table-responsive"><table class="table table-sm small align-middle mb-0"><thead><tr class="text-muted"><th class="fw-medium ps-3">Item</th><th class="fw-medium">Código</th><th class="fw-medium">Descrição</th><th class="fw-medium">Unid.</th><th class="fw-medium text-end">Qtd</th><th class="fw-medium text-end pe-3">Preço unit.</th></tr></thead>
-          <tbody>${itensLidos.slice(0, 300).map((x) => `<tr><td class="ps-3">${esc(x.item)}</td><td>${esc([x.codigo, x.fonte].filter(Boolean).join(' · '))}</td><td>${esc(x.descricao.slice(0, 120))}</td><td>${esc(x.unidade)}</td><td class="text-end">${fmtNum(x.quantidade)}</td><td class="text-end pe-3">${fmtR(x.referencia)}</td></tr>`).join('')}</tbody></table></div>
-          <div class="d-flex flex-wrap gap-2 align-items-center mt-2"><select class="form-select form-select-sm" id="modoEd" style="max-width:200px"><option value="substituir">Substituir itens</option><option value="somar">Somar aos atuais</option></select>
-            <button class="btn btn-sm btn-primary" id="importarEd">Importar ${itensLidos.length} item(ns) para a planilha</button><span class="small text-muted">O preço unitário do edital vira o teto (referência).</span></div>`
-          : '<p class="text-muted small">Não encontramos uma tabela de itens no PDF. Se o edital trouxer a planilha em Excel, importe na aba Planilha.</p>'}` : ''}`;
-    $('#importarEd')?.addEventListener('click', () => {
-      const novos = itensLidos.map((x) => ({ codigo: x.codigo, fonte: x.fonte, descricao: x.descricao, unidade: x.unidade, quantidade: x.quantidade, referencia: x.referencia, custo: 0, tipo: 'servico' }));
-      O.itens = $('#modoEd').value === 'somar' ? O.itens.concat(novos) : novos;
-      toast(`${novos.length} itens importados`);
-      salvar(true);
-      aba = 'planilha'; desenharAba();
+          ${campo('BDI do edital', i.bdiEdital != null ? fmtP(i.bdiEdital) : '')}${campo('Garantia', i.garantia)}${campo('Capital/patrimônio mínimo', i.capitalMinimo)}${campo('Participação', i.exclusivoMeEpp ? 'Exclusiva para ME/EPP' : '')}</div></div>` : ''}
+      ${e.exigencias?.length ? `<h2 class="section-title">Documentos de habilitação citados no edital</h2><div class="panel">${e.exigencias.map((x, k) => `<div class="d-flex flex-wrap align-items-center gap-3 p-3 ${k ? 'border-top' : ''}">
+          <div class="flex-grow-1" style="min-width:220px"><div class="fw-semibold" style="color:var(--ink)">${esc(TIPOS_DOC[x.tipo]?.nome || x.tipo)}</div><div class="small text-muted">pág. ${x.pagina}: "${esc(String(x.trecho).slice(0, 160))}…"</div></div>
+          <div class="ms-auto">${situacaoDoc(x.tipo)}</div></div>`).join('')}</div>
+        <div class="small text-muted mt-2">Comparado com a sua pasta de <a href="#documentos">Documentos</a>. Confira a lista completa no edital.</div>` : ''}`;
+
+    $('#resEdital').querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => { aba = b.dataset.ir; desenharAba(); }));
+    const f = $('#fRapida');
+    if (f) {
+      const ajustarCampo = () => { f.numero.placeholder = f.modo.value === 'valor' ? `ex.: ${(valorEdital * 0.88).toFixed(2)}` : 'ex.: 12,5'; };
+      f.querySelectorAll('[name=modo]').forEach((r) => r.addEventListener('change', () => { f.numero.value = ''; ajustarCampo(); }));
+      ajustarCampo();
+      f.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const btn = ev.submitter; btn.disabled = true;
+        const v = Number(String(f.numero.value).replace(',', '.'));
+        O.proposta = f.modo.value === 'valor' ? { modo: 'valor', valorFinal: v, metodo: 'linear' } : { modo: 'desconto', desconto: v, metodo: 'linear' };
+        try {
+          clearTimeout(timer);
+          const r = await api(`/api/orcamentos/${O.id}`, { method: 'PUT', body: { titulo: O.titulo, bdi: O.bdi, bdiMaterial: O.bdiMaterial, itens: O.itens, proposta: O.proposta } });
+          O.calculo = r.calculo; O.readequada = r.readequada;
+          const rd = r.readequada;
+          if (!rd || rd.erro) throw new Error(rd?.erro || 'Não foi possível readequar');
+          $('#resRapida').innerHTML = `<div class="alert alert-success mb-0 d-flex flex-wrap align-items-center gap-2"><div><b>Proposta pronta: ${fmtR(rd.total)}</b> ${Math.abs(rd.diferenca) < 0.005 ? '(fecha exatamente no valor)' : `(sobra de ${fmtR(rd.diferenca)})`} · desconto ${fmtP(rd.descontoGlobal)}</div>
+            <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-primary" href="/api/orcamentos/${O.id}/pdf?tipo=proposta"><i class="bi bi-download"></i> PDF</a>
+            <a class="btn btn-sm btn-ghost" href="/api/orcamentos/${O.id}/excel?tipo=proposta"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+            <button type="button" class="btn btn-sm btn-ghost" data-ir="proposta">Ver itens</button></div></div>
+            ${rd.avisos.map((a) => `<div class="alert alert-warning py-2 mt-2 mb-0">${esc(a)}</div>`).join('')}`;
+          $('#resRapida').querySelector('[data-ir]').addEventListener('click', () => { aba = 'proposta'; desenharAba(); });
+          // baixa o PDF na hora
+          const a = document.createElement('a'); a.href = `/api/orcamentos/${O.id}/pdf?tipo=proposta`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+        } catch (err) { $('#resRapida').innerHTML = erro(err.message); } finally { btn.disabled = false; }
+      });
+    }
+    $('#editEmp')?.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      const box = $('#boxEmp'); box.classList.toggle('d-none');
+      box.innerHTML = formEmpresa(emp);
+      ligarFormEmpresa(box, () => desenharEdital());
     });
   }
 
@@ -1802,30 +1912,6 @@ async function pgOrcamento(params) {
   desenharAba();
 }
 
-/** Abre uma versão para impressão/PDF (o navegador salva em PDF) */
-function imprimirOrcamento(O, tipo) {
-  const c = O.calculo, r = O.readequada, prop = tipo === 'proposta';
-  const linhas = prop ? r.itens : c.itens;
-  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(O.titulo)}</title>
-    <style>body{font-family:Arial,sans-serif;font-size:11px;color:#111;margin:24px}h1{font-size:16px;margin:0 0 4px}p{margin:2px 0;color:#444}
-    table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #ccc;padding:4px 6px;vertical-align:top}th{background:#0f766e;color:#fff;text-align:left}
-    td.n,th.n{text-align:right;white-space:nowrap}tfoot td{font-weight:bold}.ass{margin-top:60px;display:flex;justify-content:space-around}.ass div{border-top:1px solid #333;width:40%;text-align:center;padding-top:4px}
-    @page{size:A4 landscape;margin:12mm}</style></head><body>
-    <h1>${prop ? 'PROPOSTA DE PREÇOS READEQUADA' : 'PLANILHA ORÇAMENTÁRIA'}</h1>
-    <p><b>${esc(O.titulo)}</b></p>${O.licitacao ? `<p>${esc(O.licitacao.orgao)} — ${esc(O.licitacao.municipio)}/${esc(O.licitacao.uf)} — ${esc(O.licitacao.modalidade)}</p>` : ''}
-    <p>${prop ? `Valor global: <b>${fmtR(r.total)}</b>` : `BDI: <b>${fmtP(c.bdi)}</b>${O.bdiMaterial?.ativo ? ` · BDI materiais: <b>${fmtP(c.bdiMaterial)}</b>` : ''} · Valor global: <b>${fmtR(c.totais.preco)}</b>`}</p>
-    <table><thead><tr><th>Item</th><th>Código</th><th>Fonte</th><th>Descrição</th><th>Unid.</th><th class="n">Qtd</th>
-      ${prop ? '<th class="n">Preço unit. (R$)</th>' : '<th class="n">Custo unit. (R$)</th><th class="n">Preço unit. c/ BDI (R$)</th>'}<th class="n">Total (R$)</th></tr></thead>
-    <tbody>${linhas.map((i, k) => `<tr><td>${k + 1}</td><td>${esc(i.codigo || '')}</td><td>${esc(i.fonte || '')}</td><td>${esc(i.descricao || '')}</td><td>${esc(i.unidade || '')}</td>
-      <td class="n">${fmtNum(i.quantidade)}</td>${prop ? `<td class="n">${fmtR(i.precoReadequado)}</td><td class="n">${fmtR(i.totalReadequado)}</td>`
-        : `<td class="n">${fmtR(Number(i.custo) || 0)}</td><td class="n">${fmtR(i.precoUnit)}</td><td class="n">${fmtR(i.total)}</td>`}</tr>`).join('')}</tbody>
-    <tfoot><tr><td colspan="${prop ? 7 : 8}" class="n">TOTAL GLOBAL</td><td class="n">${fmtR(prop ? r.total : c.totais.preco)}</td></tr></tfoot></table>
-    <p style="margin-top:10px">Data: ____/____/______</p><div class="ass"><div>Responsável técnico</div><div>Representante legal</div></div>
-    <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`;
-  const w = window.open('', '_blank');
-  if (!w) { toast('Permita janelas pop-up para gerar o PDF'); return; }
-  w.document.write(html); w.document.close();
-}
 
 /* ---------- Roteador ---------- */
 const rotas = {

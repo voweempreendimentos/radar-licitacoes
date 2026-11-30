@@ -366,6 +366,32 @@ await teste('SINAPI: só o administrador importa base; usuário consulta', async
   const a = await req('POST', `/api/orcamentos/${orcId}/sinapi`, { uf: 'SP', referencia: '1999-01', regime: 'desonerado' });
   espera(a.status === 200 && a.data.preenchidos === 0, JSON.stringify(a.data).slice(0, 150));
 });
+await teste('pacote do edital (ZIP com PDF + planilha) monta a planilha sozinho', async () => {
+  const { default: JSZip } = await import('jszip');
+  const z = new JSZip();
+  z.file('Edital.pdf', pdfDeTexto(['PREFEITURA MUNICIPAL DE TESTE', 'PREGAO ELETRONICO N. 9/2026', 'OBJETO: aquisicao de tubos e conexoes para a rede de agua.', '',
+    'Valor total estimado: R$ 1.500,00.', 'Certificado de Regularidade do FGTS.']));
+  z.file('Anexos/Planilha.csv', 'Item;Código;Descrição;Unidade;Quantidade;Preço unitário\n1;101;Tubo PVC 100 mm;m;30;30,00\n2;102;Joelho PVC 100 mm;un;20;30,00\n');
+  z.file('Anexos/projeto.dwg', 'x');
+  const zip = await z.generateAsync({ type: 'nodebuffer' });
+  const o = await req('POST', '/api/orcamentos', { titulo: 'Novo orçamento' });
+  const r = await fetch(`${BASE}/api/orcamentos/${o.data.id}/pacote?nome=edital.zip`, { method: 'POST', body: zip, headers: { Cookie: cookie, 'Content-Type': 'application/zip', 'X-Radar-Upload': '1' } });
+  const d = await r.json();
+  espera(r.ok, JSON.stringify(d).slice(0, 200));
+  espera(d.orcamento.itens.length === 2 && d.confereComEstimado === true, `itens ${d.orcamento.itens.length}, confere ${d.confereComEstimado}`);
+  espera(/9\/2026/.test(d.orcamento.titulo), 'título não veio do edital: ' + d.orcamento.titulo);
+  // ganhou com 10% de desconto: proposta de R$ 1.350,00 exatos
+  const p = await req('PUT', `/api/orcamentos/${o.data.id}`, { proposta: { modo: 'desconto', desconto: 10, metodo: 'linear' } });
+  espera(p.data.readequada?.total === 1350, 'total ' + JSON.stringify(p.data.readequada).slice(0, 120));
+  const pdf = await fetch(`${BASE}/api/orcamentos/${o.data.id}/pdf?tipo=proposta`, { headers: { Cookie: cookie } });
+  const b = Buffer.from(await pdf.arrayBuffer());
+  espera(pdf.ok && b.subarray(0, 5).toString() === '%PDF-' && b.length > 1500, `PDF HTTP ${pdf.status} ${b.length} bytes`);
+  await req('DELETE', `/api/orcamentos/${o.data.id}`);
+});
+await teste('dados da empresa salvos na conta', async () => {
+  const r = await req('PUT', '/api/me', { empresa: { razao: 'Empresa Teste Ltda', cnpj: '00.000.000/0001-00', validade: '60' } });
+  espera(r.data.empresa?.razao === 'Empresa Teste Ltda', JSON.stringify(r.data.empresa));
+});
 await teste('excluir orçamento', async () => {
   espera((await req('DELETE', `/api/orcamentos/${orcId}`)).status === 204, 'não excluiu');
 });

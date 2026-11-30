@@ -22,6 +22,7 @@ const mercado = await import('./lib/mercado.js');
 const orcamento = await import('./lib/orcamento.js');
 const sinapi = await import('./lib/sinapi.js');
 const edital = await import('./lib/edital.js');
+const pacote = await import('./lib/pacote.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -34,7 +35,7 @@ app.use(auth.carregarUsuario);
 // Proteção simples contra CSRF: requisições que alteram dados precisam ser JSON
 // (o envio de arquivos usa um cabeçalho próprio, que outro site não consegue mandar sem permissão)
 app.use((req, res, next) => {
-  const upload = req.method === 'POST' && ['/api/documentos', '/api/orcamentos/ler-planilha', '/api/orcamentos/ler-edital', '/api/sinapi/importar'].includes(req.path) && req.get('X-Radar-Upload') === '1';
+  const upload = req.method === 'POST' && (['/api/documentos', '/api/orcamentos/ler-planilha', '/api/orcamentos/ler-edital', '/api/sinapi/importar'].includes(req.path) || /^\/api\/orcamentos\/\d+\/pacote$/.test(req.path)) && req.get('X-Radar-Upload') === '1';
   if (['POST', 'PUT', 'PATCH'].includes(req.method) && !upload && !req.is('application/json')) {
     return res.status(415).json({ erro: 'Envie JSON' });
   }
@@ -237,6 +238,21 @@ app.post('/api/orcamentos/ler-planilha', auth.exigirLogin, express.raw({ type: (
 app.post('/api/orcamentos/ler-edital', auth.exigirLogin, auth.limitarPedidos(30, 60), express.raw({ type: () => true, limit: 40 * 1024 * 1024 }), wrap(async (req, res) => {
   try { res.json(await edital.lerEdital(req.body)); }
   catch (e) { res.status(400).json({ erro: `Não consegui ler o PDF: ${e.message}` }); }
+}));
+app.post('/api/orcamentos/:id/pacote', auth.exigirLogin, auth.limitarPedidos(40, 60), express.raw({ type: () => true, limit: 60 * 1024 * 1024 }), wrap(async (req, res) => {
+  try {
+    const r = await pacote.lerPacote(String(req.query.nome || 'arquivo'), req.body);
+    const o = orcamento.aplicarPacote(req.usuario.id, req.params.id, r);
+    res.json({ arquivos: r.arquivos, origemItens: r.origemItens, itensLidos: r.itens.length, totalItens: r.totalItens, confereComEstimado: r.confereComEstimado, outrasFontes: r.outrasFontes, orcamento: o });
+  } catch (e) { res.status(e.status || 400).json({ erro: e.message }); }
+}));
+app.get('/api/orcamentos/:id/pdf', auth.exigirLogin, wrap(async (req, res) => {
+  try {
+    const { buf, nome } = await orcamento.pdfDe(req.usuario.id, req.params.id, req.query.tipo === 'proposta' ? 'proposta' : 'orcamento', auth.usuarioPublico(req.usuario).empresa);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${req.query.ver === '1' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(nome)}`);
+    res.send(buf);
+  } catch (e) { res.status(e.status || 400).json({ erro: e.message }); }
 }));
 app.post('/api/orcamentos/:id/sinapi', auth.exigirLogin, erroStatus((req, res) => res.json(orcamento.aplicarSinapi(req.usuario.id, req.params.id, req.body || {}))));
 app.get('/api/orcamentos/:id', auth.exigirLogin, erroStatus((req, res) => res.json(orcamento.obter(req.usuario.id, req.params.id))));
