@@ -175,12 +175,14 @@ async function abrirDetalhe(it) {
     <div class="row g-3 mb-3">${info.map(([k, v]) => `<div class="col-6 col-md-4"><div class="small text-muted">${k}</div><div class="fw-medium" style="color:var(--ink)">${esc(v)}</div></div>`).join('')}</div>
     <div class="d-flex flex-wrap gap-2">
       ${it.linkSistemaOrigem ? `<a class="btn btn-primary btn-sm" href="${esc(it.linkSistemaOrigem)}" target="_blank" rel="noopener"><i class="bi bi-send"></i> Participar no sistema de origem</a>` : ''}
+      <button class="btn btn-outline-primary btn-sm" id="btnOrcar"><i class="bi bi-clipboard-data"></i> Montar orçamento</button>
       <button class="btn btn-outline-primary btn-sm" id="btnPrecificar"><i class="bi bi-calculator"></i> Precificar lances</button>
     </div>
     <h6 class="section-title">Documentos e edital</h6><div id="detArq">${loading(40)}</div>
     <h6 class="section-title">Itens</h6><div id="detItens">${loading(80)}</div>`;
   bootstrap.Modal.getOrCreateInstance('#detalheModal').show();
   $('#btnPrecificar').addEventListener('click', (e) => { e.target.disabled = true; criarPlanilhaDeLicitacao(it); });
+  $('#btnOrcar').addEventListener('click', (e) => { e.target.disabled = true; criarOrcamentoDeLicitacao(it); });
 
   const base = `/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}`;
   api(`${base}/arquivos`).then((arqs) => {
@@ -1293,18 +1295,371 @@ function verificarAceite() {
   });
 }
 
+/* ---------- Orçamento (BDI, planilha, proposta readequada) ---------- */
+const fmtP = (n, c = 2) => (n == null || !Number.isFinite(Number(n)) ? '—' : `${Number(n).toFixed(c).replace('.', ',')}%`);
+const BDI_CAMPOS = [
+  ['ac', 'Administração central (AC)'], ['s', 'Seguro (S)'], ['g', 'Garantia (G)'], ['r', 'Risco (R)'],
+  ['df', 'Despesas financeiras (DF)'], ['l', 'Lucro (L)'], ['pis', 'PIS'], ['cofins', 'COFINS'], ['iss', 'ISS'], ['cprb', 'CPRB (desoneração)'],
+];
+let REF_TCU = null;
+
+async function criarOrcamentoDeLicitacao(it) {
+  if (!USUARIO) { location.hash = 'entrar?volta=orcamentos'; return; }
+  try {
+    let itens = [];
+    try {
+      const lista = await api(`/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}/itens`);
+      itens = (lista || []).map((i) => ({ codigo: String(i.numeroItem), descricao: i.descricao, unidade: i.unidadeMedida, quantidade: i.quantidade,
+        referencia: i.orcamentoSigiloso ? null : i.valorUnitarioEstimado, custo: 0 }));
+    } catch { /* sem itens: preenche depois */ }
+    const o = await api('/api/orcamentos', { method: 'POST', body: { titulo: `${it.titulo} — ${it.orgao}`.slice(0, 200), licitacao: it, itens } });
+    bootstrap.Modal.getInstance('#detalheModal')?.hide();
+    location.hash = `orcamento?id=${o.id}`;
+  } catch (err) { toast(err.message); }
+}
+
+async function pgOrcamentos() {
+  view.innerHTML = `${cabecalho('Orçamento', 'Monte o orçamento com BDI, confira o teto do edital e gere a proposta readequada depois do resultado.')}<div id="corpo"></div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para montar orçamentos.'); return; }
+  $('#corpo').innerHTML = `<form class="filters" id="fNovoOrc">
+      <div class="fw-semibold mb-2" style="color:var(--ink)">Novo orçamento</div>
+      <div class="row g-2"><div class="col-lg-9"><input class="form-control" name="titulo" required maxlength="200" placeholder="Nome (ex.: Reforma da escola — Concorrência 3/2026)"></div>
+        <div class="col-lg-3 d-grid"><button class="btn btn-primary"><i class="bi bi-plus-lg"></i> Criar orçamento</button></div></div>
+      <div class="small text-muted mt-2">Depois de criar, você importa a planilha orçamentária do edital (Excel ou CSV). Dica: nos detalhes de uma licitação, o botão <b>Montar orçamento</b> já traz os itens do PNCP.</div>
+      <div id="msgNovoOrc" class="mt-2"></div></form>
+    <div id="listaOrc">${loading(150)}</div>`;
+  $('#fNovoOrc').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { const o = await api('/api/orcamentos', { method: 'POST', body: { titulo: e.target.titulo.value } }); location.hash = `orcamento?id=${o.id}&aba=planilha&importar=1`; }
+    catch (err) { $('#msgNovoOrc').innerHTML = erro(err.message); }
+  });
+  try {
+    const lista = await api('/api/orcamentos');
+    $('#listaOrc').innerHTML = lista.length ? `<div class="panel">${lista.map((o, i) => `
+      <a class="d-flex flex-wrap align-items-center gap-3 p-3 ${i ? 'border-top' : ''}" style="color:inherit" href="#orcamento?id=${o.id}">
+        <span class="ico tone-brand rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi bi-clipboard-data"></i></span>
+        <div class="flex-grow-1" style="min-width:200px"><div class="fw-semibold" style="color:var(--ink)">${esc(o.titulo)}</div>
+          <div class="small text-muted">${o.itens} item(ns) · BDI ${fmtP(o.bdi)} · atualizado ${fmtData(o.atualizadoEm + 'Z')}</div></div>
+        ${o.temProposta ? '<span class="chip chip-brand">Proposta readequada</span>' : ''}
+        <span class="fw-semibold" style="color:var(--ink)">${fmtR(o.total)}</span><i class="bi bi-chevron-right text-muted"></i></a>`).join('')}</div>`
+      : vazio('bi-clipboard-data', 'Nenhum orçamento ainda.');
+  } catch (e) { $('#listaOrc').innerHTML = erro(e.message); }
+}
+
+async function pgOrcamento(params) {
+  view.innerHTML = `<div id="corpo">${loading(400)}</div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para montar orçamentos.'); return; }
+  let O;
+  try { O = await api(`/api/orcamentos/${encodeURIComponent(params.id)}`); REF_TCU ??= await api('/api/orcamentos/referencia-bdi'); }
+  catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  const rota = location.hash;
+  let aba = params.aba || (O.itens.length ? 'painel' : 'planilha');
+  let timer;
+
+  const salvar = (imediato = false) => {
+    clearTimeout(timer);
+    $('#statusOrc').textContent = 'Salvando…';
+    const enviar = async () => {
+      try {
+        const r = await api(`/api/orcamentos/${O.id}`, { method: 'PUT', body: { titulo: O.titulo, bdi: O.bdi, bdiMaterial: O.bdiMaterial, itens: O.itens, proposta: O.proposta } });
+        O.calculo = r.calculo; O.readequada = r.readequada;
+        if (location.hash !== rota && !location.hash.startsWith('#orcamento?id=' + O.id)) return;
+        $('#statusOrc').innerHTML = '<i class="bi bi-check2"></i> Salvo';
+        desenharAba(true);
+      } catch (err) { $('#statusOrc').textContent = 'Erro ao salvar'; toast(err.message); }
+    };
+    if (imediato) enviar(); else timer = setTimeout(enviar, 600);
+  };
+
+  const lic = O.licitacao;
+  $('#corpo').innerHTML = `
+    <div class="d-flex flex-wrap align-items-start gap-2 mb-3">
+      <a href="#orcamentos" class="btn btn-sm btn-ghost"><i class="bi bi-arrow-left"></i></a>
+      <div class="flex-grow-1" style="min-width:240px">
+        <input class="form-control border-0 bg-transparent p-0 page-title" id="oTitulo" value="${esc(O.titulo)}" maxlength="200" aria-label="Nome do orçamento">
+        ${lic ? `<div class="page-sub">${esc(lic.orgao)} · ${esc(lic.municipio)}/${esc(lic.uf)} · ${esc(lic.modalidade)}</div>` : ''}
+      </div>
+      <span class="small text-muted align-self-center" id="statusOrc"><i class="bi bi-check2"></i> Salvo</span>
+      <div class="dropdown"><button class="btn btn-sm btn-ghost dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-download"></i> Exportar</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><a class="dropdown-item" href="/api/orcamentos/${O.id}/excel"><i class="bi bi-file-earmark-excel"></i> Orçamento (Excel)</a></li>
+          <li><a class="dropdown-item" href="#" id="pdfOrc"><i class="bi bi-file-earmark-pdf"></i> Orçamento (PDF)</a></li>
+          <li><hr class="dropdown-divider"></li>
+          <li><a class="dropdown-item" href="/api/orcamentos/${O.id}/excel?tipo=proposta" id="xlsProp"><i class="bi bi-file-earmark-excel"></i> Proposta readequada (Excel)</a></li>
+          <li><a class="dropdown-item" href="#" id="pdfProp"><i class="bi bi-file-earmark-pdf"></i> Proposta readequada (PDF)</a></li>
+        </ul></div>
+      <button class="btn btn-sm btn-ghost text-danger" id="excluirOrc" title="Excluir orçamento"><i class="bi bi-trash"></i></button>
+    </div>
+    <ul class="nav nav-pills mb-3 p-1 rounded-3 d-inline-flex flex-wrap" style="background:#fff;border:1px solid var(--line)" id="abasOrc">
+      ${[['painel', 'bi-speedometer2', 'Painel'], ['planilha', 'bi-table', 'Planilha'], ['bdi', 'bi-percent', 'BDI'], ['proposta', 'bi-arrow-down-up', 'Proposta readequada']]
+        .map(([k, i, t]) => `<li class="nav-item"><button class="nav-link" data-aba="${k}"><i class="bi ${i}"></i> ${t}</button></li>`).join('')}
+    </ul>
+    <div id="abaOrc"></div>`;
+
+  $('#oTitulo').addEventListener('input', (e) => { O.titulo = e.target.value; salvar(); });
+  $('#abasOrc').addEventListener('click', (e) => { const b = e.target.closest('[data-aba]'); if (b) { aba = b.dataset.aba; desenharAba(); } });
+  $('#excluirOrc').addEventListener('click', async () => {
+    if (!confirm('Excluir este orçamento?')) return;
+    await api(`/api/orcamentos/${O.id}`, { method: 'DELETE' }); location.hash = 'orcamentos';
+  });
+  $('#pdfOrc').addEventListener('click', (e) => { e.preventDefault(); imprimirOrcamento(O, 'orcamento'); });
+  $('#pdfProp').addEventListener('click', (e) => { e.preventDefault(); if (!O.readequada || O.readequada.erro) { toast('Informe o valor final na aba Proposta readequada'); return; } imprimirOrcamento(O, 'proposta'); });
+  $('#xlsProp').addEventListener('click', (e) => { if (!O.proposta?.valorFinal) { e.preventDefault(); toast('Informe o valor final na aba Proposta readequada'); } });
+
+  function desenharAba(soAtualizar = false) {
+    $('#abasOrc').querySelectorAll('[data-aba]').forEach((b) => b.classList.toggle('active', b.dataset.aba === aba));
+    const c = O.calculo;
+    if (aba === 'painel') abaPainel(c);
+    else if (aba === 'planilha') { if (!soAtualizar || !$('#tabOrc')) abaPlanilha(c); else atualizarCalculados(c); }
+    else if (aba === 'bdi') { if (!soAtualizar || !$('#bdiPrincipal')) abaBdi(c); else $('#bdiResultado').innerHTML = resultadoBdi(c); }
+    else if (aba === 'proposta') { if (!soAtualizar || !$('#fProp')) abaProposta(c); else desenharReadequada(); }
+  }
+
+  /* --- Painel --- */
+  function abaPainel(c) {
+    const t = c.totais;
+    const card = (tom, ic, v, l) => `<div class="col-6 col-xl-3"><div class="kpi"><span class="ico tone-${tom}"><i class="bi ${ic}"></i></span><div class="num">${v}</div><div class="lbl">${l}</div></div></div>`;
+    const abc = { A: c.itens.filter((i) => i.abc === 'A'), B: c.itens.filter((i) => i.abc === 'B'), C: c.itens.filter((i) => i.abc === 'C') };
+    const top = [...c.itens].sort((a, b) => b.total - a.total).slice(0, 12);
+    $('#abaOrc').innerHTML = !O.itens.length ? vazio('bi-table', 'Importe a planilha orçamentária na aba <b>Planilha</b> para ver o painel.') : `
+      <div class="row g-3">
+        ${card('brand', 'bi-cash-stack', fmtR(t.preco), 'Preço global com BDI')}
+        ${card('blue', 'bi-box-seam', fmtR(t.custo), 'Custo direto total')}
+        ${card('amber', 'bi-percent', fmtP(c.bdi), `BDI${O.bdiMaterial?.ativo ? ` · materiais ${fmtP(c.bdiMaterial)}` : ''}`)}
+        ${card(t.descontoGlobal != null && t.descontoGlobal < 0 ? 'red' : 'brand', 'bi-graph-down-arrow', t.referencia ? fmtP(t.descontoGlobal) : '—', t.referencia ? `Desconto sobre o referencial (${fmtR(t.referencia)})` : 'Sem preço de referência')}
+      </div>
+      ${t.itensAcimaTeto ? `<div class="alert alert-danger mt-3 mb-0"><i class="bi bi-exclamation-triangle"></i> <b>${t.itensAcimaTeto} item(ns) acima do preço de referência do edital.</b> Propostas com preço unitário acima do teto costumam ser desclassificadas. Veja na aba Planilha (marcados em vermelho).</div>` : ''}
+      ${c.itens.some((i) => !i.custo) ? `<div class="alert alert-warning mt-3 mb-0">${c.itens.filter((i) => !i.custo).length} item(ns) ainda sem custo. Preencha na aba Planilha.</div>` : ''}
+      <div class="row g-3 mt-1">
+        <div class="col-lg-7"><h2 class="section-title">Itens que mais pesam (curva ABC)</h2><div class="panel table-responsive"><table class="table table-sm small align-middle mb-0">
+          <thead><tr class="text-muted"><th class="fw-medium ps-3">Item</th><th class="fw-medium text-end">Total</th><th class="fw-medium" style="width:35%">Participação</th><th class="fw-medium pe-3">Classe</th></tr></thead>
+          <tbody>${top.map((i) => `<tr><td class="ps-3">${esc((i.descricao || '').slice(0, 70))}</td><td class="text-end text-nowrap">${fmtR(i.total)}</td>
+            <td><div class="uf-tile p-0 border-0 bg-transparent"><div class="bar m-0"><span style="width:${Math.max(1, i.participacao)}%"></span></div></div><span class="text-muted" style="font-size:.72rem">${fmtP(i.participacao, 1)}</span></td>
+            <td class="pe-3"><span class="chip ${i.abc === 'A' ? 'chip-red' : i.abc === 'B' ? 'chip-amber' : ''}">${i.abc}</span></td></tr>`).join('')}</tbody></table></div></div>
+        <div class="col-lg-5"><h2 class="section-title">Resumo ABC</h2><div class="panel p-3">${['A', 'B', 'C'].map((k) => {
+          const soma = abc[k].reduce((s, i) => s + i.total, 0);
+          return `<div class="d-flex justify-content-between align-items-center py-2 ${k !== 'A' ? 'border-top' : ''}"><div><span class="chip ${k === 'A' ? 'chip-red' : k === 'B' ? 'chip-amber' : ''}">Classe ${k}</span>
+            <span class="small text-muted ms-2">${abc[k].length} item(ns)</span></div><div class="text-end"><div class="fw-semibold" style="color:var(--ink)">${fmtR(soma)}</div><div class="small text-muted">${fmtP(t.preco ? (soma / t.preco) * 100 : 0, 1)} do total</div></div></div>`;
+        }).join('')}<div class="small text-muted mt-2">Classe A: poucos itens que somam ~80% do valor. Negocie esses primeiro.</div></div></div>
+      </div>`;
+  }
+
+  /* --- Planilha --- */
+  function abaPlanilha(c) {
+    $('#abaOrc').innerHTML = `
+      <div class="d-flex flex-wrap gap-2 mb-2">
+        <button class="btn btn-sm btn-primary" id="btnImportar"><i class="bi bi-upload"></i> Importar planilha do edital</button>
+        <button class="btn btn-sm btn-ghost" id="addItemOrc"><i class="bi bi-plus-lg"></i> Item</button>
+        <span class="small text-muted align-self-center ms-auto">Preencha o <b>custo unitário</b> (sem BDI). A <b>referência</b> é o preço unitário do edital (teto).</span>
+      </div>
+      <div id="painelImport" class="d-none mb-3"></div>
+      <div class="panel table-responsive"><table class="table table-sm align-middle mb-0 small" id="tabOrc"></table></div>`;
+    $('#btnImportar').addEventListener('click', abrirImportacao);
+    $('#addItemOrc').addEventListener('click', () => { O.itens.push({ codigo: '', fonte: '', descricao: '', unidade: '', quantidade: 1, custo: 0, referencia: null, tipo: 'servico' }); salvar(true); abaPlanilha(c); });
+    desenharTabela(c);
+    if (params.importar) { delete params.importar; abrirImportacao(); }
+  }
+
+  function desenharTabela(c) {
+    const inp = (i, campo, v, extra = '') => `<input class="form-control form-control-sm ${extra}" data-campo="${campo}" value="${esc(v ?? '')}" ${['quantidade', 'custo', 'referencia'].includes(campo) ? 'type="number" step="any" min="0"' : ''}>`;
+    $('#tabOrc').innerHTML = `<thead><tr class="text-muted">
+        <th class="fw-medium ps-2">Código</th><th class="fw-medium">Descrição</th><th class="fw-medium">Unid.</th><th class="fw-medium text-end">Qtd</th>
+        <th class="fw-medium text-end">Custo unit.</th><th class="fw-medium">Tipo</th><th class="fw-medium text-end">Preço c/ BDI</th>
+        <th class="fw-medium text-end">Referência</th><th class="fw-medium text-end">Total</th><th></th></tr></thead>
+      <tbody>${O.itens.map((it, i) => { const k = c.itens[i] || {}; return `<tr data-i="${i}">
+        <td class="ps-2" style="width:90px">${inp(i, 'codigo', it.codigo)}<div class="text-muted" style="font-size:.7rem">${esc(it.fonte || '')}</div></td>
+        <td style="min-width:240px">${inp(i, 'descricao', it.descricao)}</td>
+        <td style="width:70px">${inp(i, 'unidade', it.unidade)}</td>
+        <td style="width:90px">${inp(i, 'quantidade', it.quantidade, 'text-end')}</td>
+        <td style="width:110px">${inp(i, 'custo', it.custo || '', 'text-end')}</td>
+        <td style="width:110px"><select class="form-select form-select-sm" data-campo="tipo"><option value="servico" ${it.tipo !== 'material' ? 'selected' : ''}>Serviço</option><option value="material" ${it.tipo === 'material' ? 'selected' : ''}>Material</option></select></td>
+        <td class="text-end text-nowrap fw-semibold" data-calc="preco" style="color:${k.acimaTeto ? 'var(--red)' : 'var(--ink)'}">${fmtR(k.precoUnit)}${k.acimaTeto ? ' <i class="bi bi-exclamation-triangle" title="Acima do preço de referência do edital"></i>' : ''}</td>
+        <td style="width:110px">${inp(i, 'referencia', it.referencia ?? '', 'text-end')}</td>
+        <td class="text-end text-nowrap" data-calc="total">${fmtR(k.total)}</td>
+        <td class="pe-2"><button class="btn btn-sm btn-link text-muted p-0" data-remover="${i}" title="Remover"><i class="bi bi-x-lg"></i></button></td></tr>`; }).join('')}</tbody>
+      <tfoot><tr class="fw-semibold"><td colspan="8" class="text-end">Preço global com BDI</td><td class="text-end text-nowrap" style="color:var(--brand)" id="totOrc">${fmtR(c.totais.preco)}</td><td></td></tr></tfoot>`;
+    $('#tabOrc').onchange = (e) => {
+      const campo = e.target.dataset.campo, tr = e.target.closest('tr[data-i]');
+      if (!campo || !tr) return;
+      const it = O.itens[Number(tr.dataset.i)];
+      const v = e.target.value;
+      it[campo] = ['quantidade', 'custo'].includes(campo) ? Number(v) || 0 : campo === 'referencia' ? (v === '' ? null : Number(v)) : v;
+      salvar();
+    };
+    $('#tabOrc').onclick = (e) => {
+      const b = e.target.closest('[data-remover]');
+      if (!b || !confirm('Remover este item?')) return;
+      O.itens.splice(Number(b.dataset.remover), 1); salvar(true); desenharTabela(O.calculo);
+    };
+  }
+
+  function atualizarCalculados(c) {
+    if (c.itens.length !== $('#tabOrc tbody').children.length) { desenharTabela(c); return; }
+    c.itens.forEach((k, i) => {
+      const tr = $(`#tabOrc tr[data-i="${i}"]`); if (!tr) return;
+      const p = tr.querySelector('[data-calc="preco"]');
+      p.innerHTML = `${fmtR(k.precoUnit)}${k.acimaTeto ? ' <i class="bi bi-exclamation-triangle" title="Acima do preço de referência do edital"></i>' : ''}`;
+      p.style.color = k.acimaTeto ? 'var(--red)' : 'var(--ink)';
+      tr.querySelector('[data-calc="total"]').textContent = fmtR(k.total);
+    });
+    $('#totOrc').textContent = fmtR(c.totais.preco);
+  }
+
+  function abrirImportacao() {
+    const box = $('#painelImport');
+    box.classList.remove('d-none');
+    box.innerHTML = `<div class="panel p-3"><div class="fw-semibold mb-2" style="color:var(--ink)">Importar planilha orçamentária</div>
+      <input class="form-control" type="file" id="arqPlan" accept=".xlsx,.csv">
+      <div class="small text-muted mt-1">Excel (.xlsx) ou CSV. Reconhecemos as colunas sozinhos; confira antes de importar.</div><div id="prevPlan" class="mt-3"></div></div>`;
+    $('#arqPlan').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      $('#prevPlan').innerHTML = loading(80);
+      try {
+        const r = await fetch('/api/orcamentos/ler-planilha?' + new URLSearchParams({ nome: f.name }), { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream', 'X-Radar-Upload': '1' } });
+        const d = await r.json(); if (!r.ok) throw new Error(d.erro);
+        mostrarMapeamento(d);
+      } catch (err) { $('#prevPlan').innerHTML = erro(err.message); }
+    });
+  }
+
+  function mostrarMapeamento(d) {
+    const campos = [['codigo', 'Código'], ['fonte', 'Fonte (SINAPI…)'], ['descricao', 'Descrição *'], ['unidade', 'Unidade'], ['quantidade', 'Quantidade *'], ['referencia', 'Preço unitário do edital'], ['custo', 'Custo unitário (se houver)']];
+    const optsCol = (sel) => `<option value="">—</option>` + d.cabecalho.map((c, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>${esc(c || `Coluna ${i + 1}`)}</option>`).join('');
+    $('#prevPlan').innerHTML = `<div class="row g-2">${campos.map(([k, l]) => `<div class="col-6 col-md-3"><label class="form-label small fw-medium mb-1">${l}</label>
+        <select class="form-select form-select-sm" data-map="${k}">${optsCol(d.sugestao[k])}</select></div>`).join('')}
+        <div class="col-6 col-md-3"><label class="form-label small fw-medium mb-1">Ao importar</label><select class="form-select form-select-sm" id="modoImp"><option value="substituir">Substituir itens</option><option value="somar">Somar aos atuais</option></select></div></div>
+      <div class="table-responsive mt-3"><table class="table table-sm small mb-2"><thead><tr>${d.cabecalho.map((c) => `<th class="text-muted fw-medium">${esc(c)}</th>`).join('')}</tr></thead>
+        <tbody>${d.linhas.slice(0, 6).map((l) => `<tr>${d.cabecalho.map((c, i) => `<td>${esc(String(l[i] ?? '').slice(0, 60))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <button class="btn btn-primary btn-sm" id="confImp">Importar itens</button> <span class="small text-muted" id="infoImp"></span>`;
+    const ler = (l, i) => (i === '' || i == null ? '' : l[Number(i)]);
+    const numBR = (v) => { if (typeof v === 'number') return v; const s = String(v ?? '').replace(/[R$\s]/g, ''); const n = Number(s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s); return Number.isFinite(n) ? n : 0; };
+    $('#confImp').addEventListener('click', () => {
+      const m = Object.fromEntries([...$('#prevPlan').querySelectorAll('[data-map]')].map((s) => [s.dataset.map, s.value]));
+      if (m.descricao === '' || m.quantidade === '') { toast('Escolha as colunas de descrição e quantidade'); return; }
+      const novos = d.linhas.map((l) => ({
+        codigo: String(ler(l, m.codigo) ?? ''), fonte: String(ler(l, m.fonte) ?? ''), descricao: String(ler(l, m.descricao) ?? '').trim(),
+        unidade: String(ler(l, m.unidade) ?? ''), quantidade: numBR(ler(l, m.quantidade)),
+        referencia: m.referencia === '' ? null : numBR(ler(l, m.referencia)) || null, custo: m.custo === '' ? 0 : numBR(ler(l, m.custo)), tipo: 'servico',
+      })).filter((i) => i.descricao && i.quantidade > 0); // pula títulos de etapas e linhas de total
+      if (!novos.length) { toast('Nenhuma linha com descrição e quantidade'); return; }
+      O.itens = $('#modoImp').value === 'somar' ? O.itens.concat(novos) : novos;
+      toast(`${novos.length} itens importados`);
+      salvar(true);
+      abaPlanilha(O.calculo);
+    });
+  }
+
+  /* --- BDI --- */
+  function resultadoBdi(c) {
+    const [q1, med, q3] = REF_TCU.bdi;
+    const fora = c.bdi < q1 || c.bdi > q3;
+    return `<div class="num" style="font-size:2.2rem">${fmtP(c.bdi)}</div>
+      <div class="small ${fora ? 'text-danger' : 'text-muted'}">${fora ? `<i class="bi bi-exclamation-triangle"></i> Fora da faixa de referência do TCU (${fmtP(q1)} a ${fmtP(q3)}). Justifique no orçamento.` : `Dentro da faixa de referência do TCU (${fmtP(q1)} a ${fmtP(q3)}; médio ${fmtP(med)}).`}</div>
+      ${O.bdiMaterial?.ativo ? `<div class="mt-2 small">BDI de materiais: <b>${fmtP(c.bdiMaterial)}</b></div>` : ''}`;
+  }
+  function camposBdi(obj, id) {
+    const ref = { ac: REF_TCU.ac, s: null, g: null, r: REF_TCU.r, df: REF_TCU.df, l: REF_TCU.l };
+    return `<div class="row g-2" id="${id}">${BDI_CAMPOS.map(([k, n]) => `<div class="col-6 col-md-4 col-xl-3"><label class="form-label small fw-medium mb-1">${n}</label>
+      <div class="input-group input-group-sm"><input class="form-control text-end" type="number" step="0.01" min="0" data-bdi="${k}" value="${obj[k] ?? 0}"><span class="input-group-text">%</span></div>
+      ${ref[k] ? `<div class="form-text" style="font-size:.7rem">TCU: ${fmtP(ref[k][0])} a ${fmtP(ref[k][2])}</div>` : k === 's' ? `<div class="form-text" style="font-size:.7rem">S + G no TCU: ${fmtP(REF_TCU.sg[0])} a ${fmtP(REF_TCU.sg[2])}</div>` : ''}</div>`).join('')}</div>`;
+  }
+  function abaBdi(c) {
+    $('#abaOrc').innerHTML = `<div class="row g-3">
+      <div class="col-lg-8"><div class="panel p-3"><div class="fw-semibold mb-1" style="color:var(--ink)">Composição do BDI</div>
+        <div class="small text-muted mb-3">Fórmula do TCU (Acórdão 2.622/2013): BDI = ((1 + AC + S + R + G) × (1 + DF) × (1 + L)) ÷ (1 − I) − 1, onde I = PIS + COFINS + ISS + CPRB.</div>
+        ${camposBdi(O.bdi, 'bdiPrincipal')}
+        <div class="form-check form-switch mt-4"><input class="form-check-input" type="checkbox" id="bdiMatAtivo" ${O.bdiMaterial?.ativo ? 'checked' : ''}>
+          <label class="form-check-label" for="bdiMatAtivo">Usar BDI diferenciado (menor) para itens de <b>fornecimento de materiais</b></label></div>
+        <div id="boxBdiMat" class="${O.bdiMaterial?.ativo ? '' : 'd-none'} mt-2">${camposBdi(O.bdiMaterial, 'bdiMat')}</div>
+      </div></div>
+      <div class="col-lg-4"><div class="kpi"><div class="lbl">BDI calculado</div><div id="bdiResultado">${resultadoBdi(c)}</div>
+        <div class="small text-muted mt-3">Faixas de referência: ${esc(REF_TCU.tipo)}. Para outros tipos de obra os percentuais do acórdão são diferentes — confira.</div></div></div></div>`;
+    const ligar = (sel, alvo) => $(sel).addEventListener('input', (e) => { const k = e.target.dataset.bdi; if (!k) return; alvo()[k] = Number(e.target.value) || 0; salvar(); });
+    ligar('#bdiPrincipal', () => O.bdi);
+    ligar('#bdiMat', () => O.bdiMaterial);
+    $('#bdiMatAtivo').addEventListener('change', (e) => { O.bdiMaterial.ativo = e.target.checked; $('#boxBdiMat').classList.toggle('d-none', !e.target.checked); salvar(true); });
+  }
+
+  /* --- Proposta readequada --- */
+  function abaProposta(c) {
+    $('#abaOrc').innerHTML = `<form class="filters" id="fProp">
+      <div class="fw-semibold mb-1" style="color:var(--ink)">Readequar a proposta ao resultado</div>
+      <div class="small text-muted mb-3">Depois da disputa, informe o valor final (seu último lance). O sistema recalcula os preços unitários para fechar nesse valor, sem passar do teto de nenhum item, e ajusta os centavos.</div>
+      <div class="row g-2 align-items-end">
+        <div class="col-md-4"><label class="form-label small fw-medium mb-1">Valor final (global)</label><div class="input-group"><span class="input-group-text">R$</span>
+          <input class="form-control" type="number" step="0.01" min="0" name="valorFinal" value="${O.proposta?.valorFinal ?? ''}" placeholder="${c.totais.preco.toFixed(2)}"></div></div>
+        <div class="col-md-5"><label class="form-label small fw-medium mb-1">Como aplicar o desconto</label><select class="form-select" name="metodo">
+          <option value="linear" ${O.proposta?.metodo !== 'bdi' ? 'selected' : ''}>Desconto linear em todos os preços unitários</option>
+          <option value="bdi" ${O.proposta?.metodo === 'bdi' ? 'selected' : ''}>Desconto sobre o BDI (mantém os custos)</option></select></div>
+        <div class="col-md-3 d-grid"><button class="btn btn-primary">Readequar</button></div>
+      </div></form><div id="resProp"></div>`;
+    $('#fProp').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = Number(e.target.valorFinal.value);
+      O.proposta = v > 0 ? { valorFinal: v, metodo: e.target.metodo.value } : null;
+      salvar(true);
+    });
+    desenharReadequada();
+  }
+  function desenharReadequada() {
+    const r = O.readequada;
+    if (!r) { $('#resProp').innerHTML = vazio('bi-arrow-down-up', 'Informe o valor final e clique em Readequar.'); return; }
+    if (r.erro) { $('#resProp').innerHTML = erro(r.erro); return; }
+    $('#resProp').innerHTML = `
+      <div class="row g-3 mb-3">
+        <div class="col-6 col-xl-3"><div class="kpi"><div class="lbl">Total readequado</div><div class="num" style="margin-top:.3rem">${fmtR(r.total)}</div><div class="lbl">${Math.abs(r.diferenca) < 0.005 ? 'fecha exatamente no valor final' : `diferença de ${fmtR(r.diferenca)}`}</div></div></div>
+        <div class="col-6 col-xl-3"><div class="kpi"><div class="lbl">Desconto sobre o orçado</div><div class="num" style="margin-top:.3rem">${fmtP(r.descontoGlobal)}</div><div class="lbl">${r.metodo === 'bdi' ? `BDI resultante: ${fmtP(r.bdiResultante)}` : 'aplicado em todos os itens'}</div></div></div>
+      </div>
+      ${r.avisos.map((a) => `<div class="alert ${/prejuízo|abaixo do custo/.test(a) ? 'alert-danger' : 'alert-warning'} py-2">${esc(a)}</div>`).join('')}
+      <div class="panel table-responsive"><table class="table table-sm small align-middle mb-0">
+        <thead><tr class="text-muted"><th class="fw-medium ps-3">Item</th><th class="fw-medium text-end">Qtd</th><th class="fw-medium text-end">Preço orçado</th>
+          <th class="fw-medium text-end">Preço readequado</th><th class="fw-medium text-end">Desconto</th><th class="fw-medium text-end">Total</th><th class="fw-medium text-end pe-3">Teto</th></tr></thead>
+        <tbody>${r.itens.map((i) => `<tr><td class="ps-3">${esc((i.codigo ? i.codigo + ' · ' : '') + (i.descricao || '').slice(0, 70))}</td><td class="text-end">${fmtNum(i.quantidade)} ${esc(i.unidade || '')}</td>
+          <td class="text-end">${fmtR(i.precoUnit)}</td><td class="text-end fw-semibold" style="color:${i.abaixoCusto ? 'var(--red)' : 'var(--ink)'}">${fmtR(i.precoReadequado)}${i.abaixoCusto ? ' <i class="bi bi-exclamation-triangle" title="Abaixo do custo"></i>' : ''}</td>
+          <td class="text-end">${fmtP(i.descontoItem)}</td><td class="text-end">${fmtR(i.totalReadequado)}</td><td class="text-end pe-3 text-muted">${i.referencia != null ? fmtR(i.referencia) : '—'}</td></tr>`).join('')}</tbody>
+        <tfoot><tr class="fw-semibold"><td colspan="5" class="text-end">Total</td><td class="text-end" style="color:var(--brand)">${fmtR(r.total)}</td><td></td></tr></tfoot></table></div>`;
+  }
+
+  desenharAba();
+}
+
+/** Abre uma versão para impressão/PDF (o navegador salva em PDF) */
+function imprimirOrcamento(O, tipo) {
+  const c = O.calculo, r = O.readequada, prop = tipo === 'proposta';
+  const linhas = prop ? r.itens : c.itens;
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(O.titulo)}</title>
+    <style>body{font-family:Arial,sans-serif;font-size:11px;color:#111;margin:24px}h1{font-size:16px;margin:0 0 4px}p{margin:2px 0;color:#444}
+    table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #ccc;padding:4px 6px;vertical-align:top}th{background:#0f766e;color:#fff;text-align:left}
+    td.n,th.n{text-align:right;white-space:nowrap}tfoot td{font-weight:bold}.ass{margin-top:60px;display:flex;justify-content:space-around}.ass div{border-top:1px solid #333;width:40%;text-align:center;padding-top:4px}
+    @page{size:A4 landscape;margin:12mm}</style></head><body>
+    <h1>${prop ? 'PROPOSTA DE PREÇOS READEQUADA' : 'PLANILHA ORÇAMENTÁRIA'}</h1>
+    <p><b>${esc(O.titulo)}</b></p>${O.licitacao ? `<p>${esc(O.licitacao.orgao)} — ${esc(O.licitacao.municipio)}/${esc(O.licitacao.uf)} — ${esc(O.licitacao.modalidade)}</p>` : ''}
+    <p>${prop ? `Valor global: <b>${fmtR(r.total)}</b>` : `BDI: <b>${fmtP(c.bdi)}</b>${O.bdiMaterial?.ativo ? ` · BDI materiais: <b>${fmtP(c.bdiMaterial)}</b>` : ''} · Valor global: <b>${fmtR(c.totais.preco)}</b>`}</p>
+    <table><thead><tr><th>Item</th><th>Código</th><th>Fonte</th><th>Descrição</th><th>Unid.</th><th class="n">Qtd</th>
+      ${prop ? '<th class="n">Preço unit. (R$)</th>' : '<th class="n">Custo unit. (R$)</th><th class="n">Preço unit. c/ BDI (R$)</th>'}<th class="n">Total (R$)</th></tr></thead>
+    <tbody>${linhas.map((i, k) => `<tr><td>${k + 1}</td><td>${esc(i.codigo || '')}</td><td>${esc(i.fonte || '')}</td><td>${esc(i.descricao || '')}</td><td>${esc(i.unidade || '')}</td>
+      <td class="n">${fmtNum(i.quantidade)}</td>${prop ? `<td class="n">${fmtR(i.precoReadequado)}</td><td class="n">${fmtR(i.totalReadequado)}</td>`
+        : `<td class="n">${fmtR(Number(i.custo) || 0)}</td><td class="n">${fmtR(i.precoUnit)}</td><td class="n">${fmtR(i.total)}</td>`}</tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="${prop ? 7 : 8}" class="n">TOTAL GLOBAL</td><td class="n">${fmtR(prop ? r.total : c.totais.preco)}</td></tr></tfoot></table>
+    <p style="margin-top:10px">Data: ____/____/______</p><div class="ass"><div>Responsável técnico</div><div>Representante legal</div></div>
+    <script>window.onload=()=>setTimeout(()=>window.print(),300)<\/script></body></html>`;
+  const w = window.open('', '_blank');
+  if (!w) { toast('Permita janelas pop-up para gerar o PDF'); return; }
+  w.document.write(html); w.document.close();
+}
+
 /* ---------- Roteador ---------- */
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
-  conta: pgConta, planos: pgPlanos, admin: pgAdmin, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
 function router() {
   clearTimeout(statsTimer);
   clearTimeout(mercadoTimer);
   const [rota, qs] = (location.hash.slice(1) || (USUARIO ? 'painel' : 'inicio')).split('?');
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
-  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + (rota === 'lance' ? 'lances' : rota)));
+  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos' }[rota] || rota)));
   bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
   bootstrap.Modal.getInstance('#detalheModal')?.hide();
   window.scrollTo(0, 0);

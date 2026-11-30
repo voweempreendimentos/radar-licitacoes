@@ -14,7 +14,7 @@ de habilitação em dia e calcular lances.
 | Item | Situação |
 |---|---|
 | Publicação | No ar no Railway (Docker + volume persistente), deploy automático a cada `git push` na `main` |
-| Testes automáticos | 49 verificações de ponta a ponta (`npm test`); última rodada no servidor publicado: 48/49 — a única falha é a consulta ao vivo do PNCP, que está instável |
+| Testes automáticos | 56 verificações de ponta a ponta (`npm test`); última rodada no servidor publicado: 48/49 — a única falha é a consulta ao vivo do PNCP, que está instável |
 | Testes de tela | Roteiros com navegador real (Playwright) cobrindo todas as páginas: todos passando, exceto o roteiro de administração, que não foi rodado no servidor por depender da conta de administrador |
 | Base de licitações | ~39 mil licitações abertas, atualizadas a cada 3 h |
 | Índice de itens | Parado em ~72% por falta de disco (ver Pendências) |
@@ -37,6 +37,10 @@ de habilitação em dia e calcular lances.
 - **Assistente de lances**: planilha de preço mínimo por item (importa itens da licitação), painel da
   sessão que sugere o próximo lance e avisa "não cubra" abaixo do mínimo, registro dos lances, exportação CSV
   e lembrete antes da sessão. **Não dá lances automaticamente.**
+- **Orçamento** (aba própria): importa a planilha orçamentária do edital (Excel/CSV, colunas reconhecidas e
+  conferidas pelo usuário) ou os itens do PNCP; BDI pela fórmula do TCU com faixas do Acórdão 2.622/2013 e BDI
+  diferenciado para materiais; preço com BDI, alerta de item acima do teto, curva ABC; proposta readequada ao valor
+  final (desconto linear ou só sobre o BDI) com ajuste de centavos; exportação Excel e PDF (impressão do navegador).
 - **Análise de mercado**: para um produto, lê licitações encerradas com resultado e mostra preços pagos
   (mediana, faixa típica, média sem extremos, desconto sobre o estimado) por unidade, quem compra,
   quem vende, por UF, e compara com as abertas.
@@ -67,6 +71,7 @@ lib/alertas.js       Alertas por usuário
 lib/documentos.js    Documentos da empresa e avisos de vencimento
 lib/lances.js        Assistente de lances e lembretes de sessão
 lib/notificar.js     Envio de e-mail (SMTP) e WhatsApp (CallMeBot)
+lib/orcamento.js     Orçamento: BDI (TCU), preços, teto, curva ABC, proposta readequada, leitura de planilha, Excel
 lib/municipios.json  Coordenadas dos 5.571 municípios (kelvins/municipios-brasileiros, licença MIT)
 public/              Interface (index.html, app.js, style.css, logo.svg)
 test/smoke.mjs       Testes de ponta a ponta da API
@@ -137,6 +142,12 @@ Railway: ver o passo a passo no `README.md` (volume em `/app/data` é obrigatór
 - **Datas do PNCP** vêm no horário de Brasília sem fuso. O sistema compara com `agoraBR()` (UTC−3).
   "Abertas" = encerramento ainda não passou.
 - **Valor estimado** = valor informado pelo órgão, ou soma de `valorTotal` dos itens não sigilosos.
+- **BDI (orçamento)** = `((1+AC+S+R+G) × (1+DF) × (1+L)) ÷ (1 − (PIS+COFINS+ISS+CPRB)) − 1`, arredondado a 2 casas.
+  Preço unitário com BDI = custo × (1 + BDI), 2 casas; total do item = preço × quantidade (em centavos inteiros).
+- **Proposta readequada**: linear (mesmo % em todos os unitários) ou sobre o BDI (mantém custos). Nunca passa do
+  valor final nem do teto de cada item; o ajuste de centavos recalcula o total real e combina ±centavos nos itens de
+  menor quantidade. Fecha exato sempre que as quantidades permitem (com quantidades todas "redondas", ex. 100 e 200,
+  a menor variação possível é R$ 1,00 e o sistema avisa a sobra). Avisa quando fica abaixo do custo.
 - **Preço mínimo (assistente de lances)** = `(custo × (1 + despesas%)) ÷ (1 − impostos% − margem%)`.
   Sugestão de lance = melhor concorrente − redução (% ou R$); se ficar abaixo do mínimo: "não cubra".
 - **Análise de mercado**: separa por unidade de medida (com normalização de abreviações), descarta extremos

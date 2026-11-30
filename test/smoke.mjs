@@ -293,6 +293,48 @@ await teste('análise sem termo é recusada', async () => {
   espera((await req('POST', '/api/mercado', { termo: '  ' })).status === 400, 'aceitou');
 });
 
+console.log('\nOrçamento');
+let orcId;
+await teste('criar orçamento com itens', async () => {
+  const r = await req('POST', '/api/orcamentos', { titulo: 'Teste orçamento', itens: [
+    { codigo: '1', descricao: 'Escavação', unidade: 'm3', quantidade: 120, custo: 45.37, referencia: 60 },
+    { codigo: '2', descricao: 'Placa', unidade: 'un', quantidade: 1, custo: 900, referencia: 1150 }] });
+  espera(r.status === 201 && r.data.calculo?.bdi > 0, `${r.status} ${JSON.stringify(r.data).slice(0, 150)}`);
+  orcId = r.data.id;
+  console.log(`      BDI padrão ${r.data.calculo.bdi}% · preço global R$ ${r.data.calculo.totais.preco}`);
+});
+await teste('BDI pela fórmula do TCU', async () => {
+  const b = { ac: 4, s: 0.4, r: 1.27, g: 0.4, df: 1.23, l: 7.4, pis: 0.65, cofins: 3, iss: 2, cprb: 0 };
+  const r = await req('PUT', `/api/orcamentos/${orcId}`, { bdi: b });
+  espera(r.data.calculo.bdi === 22.23, `BDI ${r.data.calculo.bdi}`);
+});
+await teste('proposta readequada fecha no valor final e respeita o teto', async () => {
+  const r = await req('PUT', `/api/orcamentos/${orcId}`, { proposta: { valorFinal: 7000, metodo: 'linear' } });
+  const p = r.data.readequada;
+  espera(p && Math.abs(p.total - 7000) < 0.005, `total ${p?.total} ${p?.erro || ''}`);
+  espera(p.itens.every((i) => i.precoReadequado <= i.referencia), 'item acima do teto');
+});
+await teste('ler planilha CSV do edital', async () => {
+  const csv = 'Código;Descrição;Unidade;Quantidade;Preço unitário\n101;Tubo PVC 100mm;m;30;12,50\n';
+  const r = await fetch(`${BASE}/api/orcamentos/ler-planilha?nome=p.csv`, { method: 'POST', body: csv, headers: { Cookie: cookie, 'Content-Type': 'text/csv', 'X-Radar-Upload': '1' } });
+  const d = await r.json();
+  espera(r.ok && d.linhas.length === 1 && d.sugestao.descricao === 1 && d.sugestao.quantidade === 3, JSON.stringify(d).slice(0, 200));
+});
+await teste('exportar Excel do orçamento e da proposta', async () => {
+  for (const q of ['', '?tipo=proposta']) {
+    const r = await fetch(`${BASE}/api/orcamentos/${orcId}/excel${q}`, { headers: { Cookie: cookie } });
+    const b = Buffer.from(await r.arrayBuffer());
+    espera(r.ok && b.subarray(0, 2).toString() === 'PK', `HTTP ${r.status} (${q || 'orçamento'})`);
+  }
+});
+await teste('orçamento de outra conta/sem login é bloqueado', async () => {
+  const r = await fetch(`${BASE}/api/orcamentos/${orcId}`);
+  espera(r.status === 401, `HTTP ${r.status}`);
+});
+await teste('excluir orçamento', async () => {
+  espera((await req('DELETE', `/api/orcamentos/${orcId}`)).status === 204, 'não excluiu');
+});
+
 await teste('excluir conta (remove alertas e favoritos)', async () => {
   espera((await req('DELETE', '/api/me')).status === 204, 'não excluiu');
   espera((await req('POST', '/api/login', { email, senha: 'nova-senha-123' }, { semCookie: true })).status === 400, 'conta ainda existe');

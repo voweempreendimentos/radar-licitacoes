@@ -17,6 +17,10 @@ Sistema de busca e alerta de licitações públicas, usando os **dados abertos d
 - **Planos** Grátis (2 alertas, só e-mail) e Pro (50 alertas + WhatsApp)
 - **Documentos da empresa**: certidões e documentos de habilitação com validade, painel do que está em dia/vencendo/vencido
   e aviso por e-mail/WhatsApp 15, 7 e 1 dia antes de vencer
+- **Orçamento**: importa a planilha orçamentária do edital (Excel/CSV) ou os itens do PNCP, calcula o BDI pela
+  fórmula do TCU (com faixas de referência e BDI diferenciado para materiais), preço com BDI, teto do referencial,
+  curva ABC, e gera a proposta readequada ao valor final (desconto linear ou sobre o BDI, com ajuste de centavos),
+  em Excel e PDF
 - **Assistente de lances**: planilha de preço mínimo (custo + despesas + impostos + margem), itens importados da licitação,
   painel da sessão que sugere o próximo lance e avisa quando não cobrir, registro dos lances e lembrete antes da sessão.
   Não dá lances automaticamente: o usuário dá os lances no portal

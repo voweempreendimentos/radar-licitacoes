@@ -19,6 +19,7 @@ const documentos = await import('./lib/documentos.js');
 const lances = await import('./lib/lances.js');
 const itensIdx = await import('./lib/itens.js');
 const mercado = await import('./lib/mercado.js');
+const orcamento = await import('./lib/orcamento.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -31,7 +32,7 @@ app.use(auth.carregarUsuario);
 // Proteção simples contra CSRF: requisições que alteram dados precisam ser JSON
 // (o envio de arquivos usa um cabeçalho próprio, que outro site não consegue mandar sem permissão)
 app.use((req, res, next) => {
-  const upload = req.method === 'POST' && req.path === '/api/documentos' && req.get('X-Radar-Upload') === '1';
+  const upload = req.method === 'POST' && ['/api/documentos', '/api/orcamentos/ler-planilha'].includes(req.path) && req.get('X-Radar-Upload') === '1';
   if (['POST', 'PUT', 'PATCH'].includes(req.method) && !upload && !req.is('application/json')) {
     return res.status(415).json({ erro: 'Envie JSON' });
   }
@@ -222,6 +223,26 @@ app.put('/api/lances/:id', auth.exigirLogin, erroStatus((req, res) => res.json(l
 app.delete('/api/lances/:id', auth.exigirLogin, erroStatus((req, res) => { lances.remover(req.usuario.id, req.params.id); res.status(204).end(); }));
 app.post('/api/lances/:id/registros', auth.exigirLogin, erroStatus((req, res) => res.status(201).json(lances.registrarLance(req.usuario.id, req.params.id, req.body || {}))));
 app.delete('/api/lances/:id/registros/:rid', auth.exigirLogin, erroStatus((req, res) => res.json(lances.removerLance(req.usuario.id, req.params.id, req.params.rid))));
+
+/* ---------- Orçamento ---------- */
+app.get('/api/orcamentos/referencia-bdi', (req, res) => res.json(orcamento.REFERENCIA_TCU));
+app.get('/api/orcamentos', auth.exigirLogin, (req, res) => res.json(orcamento.listar(req.usuario.id)));
+app.post('/api/orcamentos', auth.exigirLogin, erroStatus((req, res) => res.status(201).json(orcamento.criar(req.usuario, req.body || {}))));
+app.post('/api/orcamentos/ler-planilha', auth.exigirLogin, express.raw({ type: () => true, limit: 10 * 1024 * 1024 }), wrap(async (req, res) => {
+  try { res.json(await orcamento.lerPlanilha(req.body, String(req.query.nome || ''))); }
+  catch (e) { res.status(400).json({ erro: `Não consegui ler a planilha: ${e.message}` }); }
+}));
+app.get('/api/orcamentos/:id', auth.exigirLogin, erroStatus((req, res) => res.json(orcamento.obter(req.usuario.id, req.params.id))));
+app.put('/api/orcamentos/:id', auth.exigirLogin, erroStatus((req, res) => res.json(orcamento.atualizar(req.usuario.id, req.params.id, req.body || {}))));
+app.delete('/api/orcamentos/:id', auth.exigirLogin, erroStatus((req, res) => { orcamento.remover(req.usuario.id, req.params.id); res.status(204).end(); }));
+app.get('/api/orcamentos/:id/excel', auth.exigirLogin, wrap(async (req, res) => {
+  try {
+    const { buf, nome } = await orcamento.excelDe(req.usuario.id, req.params.id, req.query.tipo === 'proposta' ? 'proposta' : 'orcamento');
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(nome)}`);
+    res.send(Buffer.from(buf));
+  } catch (e) { res.status(e.status || 400).json({ erro: e.message }); }
+}));
 
 /* ---------- Análise de mercado ---------- */
 app.post('/api/mercado', auth.exigirLogin, auth.limitarPedidos(30, 60), erroStatus((req, res) => res.status(202).json(mercado.iniciar(req.usuario.id, req.body || {}))));
