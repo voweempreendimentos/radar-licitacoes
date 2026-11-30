@@ -69,6 +69,17 @@ de habilitação em dia e calcular lances.
   - **Desertas e fracassadas**: varre as encerradas mais recentes (até 300), lista itens desertos/fracassados e
     verifica se o mesmo órgão já tem licitação aberta com o item ("aberta de novo").
   Uma análise por usuário: iniciar outra cancela a anterior.
+  - **Histórico de resultados** (`lib/historico.js`): quando uma licitação sai da base de abertas, entra na fila
+    `acompanhar`. A cada 10 min (fora da carga principal) o servidor lê os itens de até 50 licitações da fila e guarda
+    itens desertos/fracassados (`desertas`) e preços homologados com o vencedor (`precos`, até 150 consultas de
+    resultado por rodada; o PNCP só dá resultado item a item). Volta aos 3, 10 e 30 dias se ainda houver itens em
+    andamento. Retenção: preços 24 meses, desertas 12 meses. A coleta de preços pausa com menos de
+    `HISTORICO_FOLGA_MB` (padrão 150 MB) livres; a de desertas, com menos de 40 MB. As análises feitas pelos usuários
+    também alimentam o histórico.
+  - Com pelo menos `MERCADO_MIN_LOCAL` (20) preços na base, a análise por produto responde na hora pela base;
+    o botão "Atualizar com o PNCP" força a consulta ao vivo. A aba de desertas também lê a base (últimos 60 dias).
+- **Alerta de desertas**: opção no alerta ("avisar também itens desertos ou fracassados"), exige palavra-chave;
+  enviado por e-mail/WhatsApp logo depois de cada rodada do histórico (colunas `alertas.desertas`, `ultima_deserta`).
 - **Planos** Grátis / Pro (limites em `lib/auth.js`), troca manual pelo administrador.
 - **Administração**: usuários, troca de plano, link de redefinição de senha, status da base e do índice.
 - **Página de apresentação**, **Termos de Uso** e **Política de Privacidade (LGPD)**.
@@ -102,6 +113,7 @@ lib/anexos.js        Anexos do edital: BDI, composições de custo unitário, cr
 lib/pacote.js        Pacote do edital (PDF/ZIP/planilhas): escolhe as fontes e monta o orçamento
 lib/pdfproposta.js   PDF da proposta readequada (planilha, BDI, composições, cronograma)
 lib/sinapi.js        Base SINAPI importada pelo administrador
+lib/historico.js     Histórico de resultados: fila das encerradas, desertas e preços pagos
 lib/municipios.json  Coordenadas dos 5.571 municípios (kelvins/municipios-brasileiros, licença MIT)
 public/              Interface (index.html, app.js, style.css, logo.svg)
 test/smoke.mjs       Testes de ponta a ponta da API

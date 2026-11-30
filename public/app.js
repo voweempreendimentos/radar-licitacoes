@@ -412,6 +412,9 @@ async function pgAlertas(params) {
           ${!podeWpp ? '<a href="#planos" class="chip chip-amber">Pro</a>' : !USUARIO.whatsappConfigurado ? '<a href="#conta" class="small">configurar</a>' : `<span class="text-muted">(${esc(USUARIO.whatsapp)})</span>`}</label></div>
         <button class="btn btn-primary ms-auto"><i class="bi bi-bell"></i> Criar alerta</button>
       </div>
+      <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="desertas" id="cDesertas" ${params.desertas ? 'checked' : ''}>
+        <label class="form-check-label" for="cDesertas">Avisar também <b>itens desertos ou fracassados</b> com essa palavra-chave
+        <span class="text-muted small">— licitações que ficaram sem vencedor; o órgão costuma repetir e a concorrência é pequena</span></label></div>
       <div id="msgAlerta" class="mt-2"></div>
     </form>
     <h2 class="section-title">Meus alertas <span class="small text-muted fw-normal" id="qtdAlertas"></span></h2><div id="listaAlertas">${loading(80)}</div>`;
@@ -425,7 +428,7 @@ async function pgAlertas(params) {
       <div class="d-flex align-items-center gap-3 p-3 ${i ? 'border-top' : ''}">
         <span class="ico tone-brand rounded-3 d-grid" style="width:38px;height:38px;place-items:center"><i class="bi bi-bell"></i></span>
         <div class="flex-grow-1"><div class="fw-semibold" style="color:var(--ink)">${esc(a.descricao)}</div>
-          <small class="text-muted">${[a.por_email && 'E-mail', a.por_whatsapp && 'WhatsApp'].filter(Boolean).join(' e ')} · verificado ${fmtData(a.ultima_verificacao && a.ultima_verificacao + 'Z')}</small></div>
+          <small class="text-muted">${a.desertas ? '<span class="chip chip-amber">+ desertas</span> ' : ''}${[a.por_email && 'E-mail', a.por_whatsapp && 'WhatsApp'].filter(Boolean).join(' e ')} · verificado ${fmtData(a.ultima_verificacao && a.ultima_verificacao + 'Z')}</small></div>
         <a class="btn btn-sm btn-ghost" href="#busca?${new URLSearchParams({ q: a.q, uf: a.uf, modalidade: a.modalidade, valorMin: a.valor_min || '', valorMax: a.valor_max || '' })}">Ver</a>
         <button class="btn btn-sm btn-ghost text-danger" data-del="${a.id}" aria-label="Excluir"><i class="bi bi-trash"></i></button>
       </div>`).join('')}</div>` : vazio('bi-bell', 'Nenhum alerta ainda. Crie o primeiro acima.');
@@ -438,9 +441,9 @@ async function pgAlertas(params) {
     e.preventDefault();
     const f = e.target, btn = e.submitter; btn.disabled = true;
     try {
-      const body = { q: f.q.value, uf: f.uf.value, modalidade: f.modalidade.value, valorMin: f.valorMin.value, valorMax: f.valorMax.value, porEmail: f.porEmail.checked, porWhatsapp: f.porWhatsapp.checked };
+      const body = { q: f.q.value, uf: f.uf.value, modalidade: f.modalidade.value, valorMin: f.valorMin.value, valorMax: f.valorMax.value, porEmail: f.porEmail.checked, porWhatsapp: f.porWhatsapp.checked, desertas: f.desertas.checked };
       const a = await api('/api/alertas', { method: 'POST', body });
-      $('#msgAlerta').innerHTML = `<div class="alert alert-success mb-0">Alerta criado. Hoje há ${fmtNum(a.abertasAgora)} licitações abertas com esses filtros; você receberá as <b>novas</b>.</div>`;
+      $('#msgAlerta').innerHTML = `<div class="alert alert-success mb-0">Alerta criado. Hoje há ${fmtNum(a.abertasAgora)} licitações abertas com esses filtros; você receberá as <b>novas</b>${body.desertas ? ' e os itens que ficarem desertos ou fracassados' : ''}.</div>`;
       carregar();
     } catch (err) { $('#msgAlerta').innerHTML = erro(err.message); } finally { btn.disabled = false; }
   });
@@ -630,7 +633,9 @@ async function pgAdmin() {
       <div class="small text-muted">${s.rodando ? `<span class="spinner-border spinner-border-sm"></span> Atualizando… ${s.ufsConcluidas}/27 estados` : `Última atualização ${fmtData(s.ultimaSync)}`}</div>
       ${s.erros?.length ? `<div class="small text-danger">Falhas: ${esc(s.erros.join('; '))}</div>` : ''}
       ${s.itens ? `<div class="small text-muted">Itens indexados: ${s.itens.percentual}% das licitações (${fmtNum(s.itens.itens)} itens) · disco livre: ${fmtNum(s.itens.discoLivreMB)} MB</div>` : ''}
-      ${s.itens?.pausadoPorDisco ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> Indexação de itens pausada por falta de espaço em disco. Aumente o volume no Railway.</div>' : ''}</div>
+      ${s.itens?.pausadoPorDisco ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> Indexação de itens pausada por falta de espaço em disco. Aumente o volume no Railway.</div>' : ''}
+      ${s.historico ? `<div class="small text-muted">Histórico de resultados: ${fmtNum(s.historico.precos)} preços pagos · ${fmtNum(s.historico.desertas)} itens desertos/fracassados · ${fmtNum(s.historico.acompanhando)} licitações encerradas na fila${s.historico.ultima ? ` · última rodada ${fmtData(s.historico.ultima)}` : ''}</div>` : ''}
+      ${s.historico?.pausadoPrecos ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> Coleta de preços pagos pausada por falta de espaço (as desertas continuam). Aumente o volume no Railway.</div>' : ''}</div>
       <button class="btn btn-ghost ms-auto" id="btnSync" ${s.rodando ? 'disabled' : ''}><i class="bi bi-arrow-repeat"></i> Atualizar agora</button></div>`;
     $('#btnSync')?.addEventListener('click', async () => { await api('/api/admin/sync', { method: 'POST', body: {} }); carregarSync(); });
     if (s.rodando) setTimeout(() => location.hash === '#admin' && carregarSync(), 5000);
@@ -1130,7 +1135,7 @@ async function pgMercado(params) {
     location.hash = 'mercado?' + new URLSearchParams({ aba: 'produto', ...Object.fromEntries(new FormData(e.target)) });
   });
   if (!params.termo) return;
-  const r = await rodarMercado({ tipo: 'produto', termo: params.termo, uf: params.uf || '', amostra: params.amostra || 40 });
+  const r = await rodarMercado({ tipo: 'produto', termo: params.termo, uf: params.uf || '', amostra: params.amostra || 40, atualizar: !!params.atualizar });
   if (r) desenharMercado(r, params);
 }
 
@@ -1222,12 +1227,20 @@ async function abaDesertas(params) {
     </form><div id="resMerc">${params.buscar ? '' : vazio('bi-door-open', 'Procure itens que ficaram sem vencedor nas licitações encerradas mais recentes. Leva de 30 segundos a 3 minutos.')}</div>`;
   $('#fDes').addEventListener('submit', (e) => { e.preventDefault(); location.hash = 'mercado?' + new URLSearchParams({ aba: 'desertas', buscar: '1', ...Object.fromEntries(new FormData(e.target)) }); });
   if (!params.buscar) return;
-  const r = await rodarMercado({ tipo: 'desertas', termo: params.termo || '', uf: params.uf || '', amostra: params.amostra || 150 });
+  const r = await rodarMercado({ tipo: 'desertas', termo: params.termo || '', uf: params.uf || '', amostra: params.amostra || 150, atualizar: !!params.atualizar });
   if (!r) return;
+  const daBase = r.amostra.fonte === 'base';
+  const linkAtualizar = '#mercado?' + new URLSearchParams({ aba: 'desertas', buscar: '1', termo: params.termo || '', uf: params.uf || '', amostra: params.amostra || 150, atualizar: '1' });
+  const linkAlerta = '#alertas?' + new URLSearchParams({ q: params.termo || '', uf: params.uf || '', desertas: '1' });
   const st = r.situacoes;
   const republicadas = r.itens.filter((x) => x.republicada).length;
-  $('#resMerc').innerHTML = `<div class="row g-3">
-      ${[['Itens lidos', fmtNum(r.amostra.itensLidos), `${fmtNum(r.amostra.licitacoesAnalisadas)} licitações encerradas`],
+  $('#resMerc').innerHTML = `<div class="panel p-3 mb-3 d-flex flex-wrap align-items-center gap-2 small">
+      <i class="bi ${daBase ? 'bi-database-check' : 'bi-cloud-check'} text-success"></i>
+      <span>${daBase ? `Da nossa base: itens que ficaram sem vencedor nos <b>últimos ${r.amostra.dias} dias</b> (atualizada a cada 10 min).` : `Consulta feita agora no PNCP em ${fmtNum(r.amostra.licitacoesAnalisadas)} licitações encerradas.`}</span>
+      <span class="ms-auto d-flex gap-2">${daBase ? `<a class="btn btn-sm btn-ghost" href="${linkAtualizar}"><i class="bi bi-arrow-clockwise"></i> Varrer o PNCP agora</a>` : ''}
+      ${params.termo ? `<a class="btn btn-sm btn-outline-primary" href="${linkAlerta}"><i class="bi bi-bell"></i> Me avise das próximas</a>` : ''}</span></div>
+    <div class="row g-3">
+      ${[daBase ? ['Na base', fmtNum(r.amostra.total), 'itens sem vencedor'] : ['Itens lidos', fmtNum(r.amostra.itensLidos), `${fmtNum(r.amostra.licitacoesAnalisadas)} licitações encerradas`],
         ['Desertos', fmtNum(st.deserto), 'nenhuma empresa participou'],
         ['Fracassados', fmtNum(st.fracassado), 'nenhuma proposta aceita'],
         ['Já abertas de novo', fmtNum(republicadas), 'o mesmo órgão tem licitação aberta com o item']]
@@ -1291,7 +1304,10 @@ function desenharMercado(r, params) {
 
   $('#resMerc').innerHTML = `
     <div class="result-count"><span><b>${fmtNum(a.precosPagos)}</b> preços pagos em <b>${fmtNum(a.licitacoesAnalisadas)}</b> licitações encerradas${r.uf ? ` em ${esc(r.uf)}` : ''}</span>
-      <span class="chip">${fmtNum(a.encerradasNoPncp)} licitações com "${esc(r.termo)}" no PNCP</span>
+      ${a.fonte === 'base' ? `<span class="chip"><i class="bi bi-database-check"></i> nossa base · ${fmtDia(a.desde)} a ${fmtDia(a.ate)}</span>
+        <a class="btn btn-sm btn-ghost" href="#mercado?${new URLSearchParams({ aba: 'produto', termo: r.termo, uf: r.uf || '', amostra: params.amostra || 40, atualizar: '1' })}" title="Consultar o PNCP agora (leva até 2 minutos)"><i class="bi bi-arrow-clockwise"></i> Atualizar com o PNCP</a>`
+        : `<span class="chip">${fmtNum(a.encerradasNoPncp)} licitações com "${esc(r.termo)}" no PNCP</span>`}
+      <a class="btn btn-sm btn-ghost" href="#alertas?${new URLSearchParams({ q: r.termo, uf: r.uf || '', desertas: '1' })}"><i class="bi bi-bell"></i> Alerta</a>
       <button class="btn btn-sm btn-ghost ms-auto" id="expMerc"><i class="bi bi-filetype-csv"></i> Exportar</button></div>
     <div class="row g-3">${cardsPreco}</div>
     ${r.unidades.length > 3 ? `<div class="small text-muted mt-2">Outras unidades: ${r.unidades.slice(3).map((u) => `${esc(u.unidade)} (${u.n}, mediana ${fmtR(u.mediana)})`).join(' · ')}</div>` : ''}

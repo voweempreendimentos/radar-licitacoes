@@ -23,6 +23,7 @@ const orcamento = await import('./lib/orcamento.js');
 const sinapi = await import('./lib/sinapi.js');
 const edital = await import('./lib/edital.js');
 const pacote = await import('./lib/pacote.js');
+const historico = await import('./lib/historico.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -61,7 +62,8 @@ app.get('/api/health', (req, res) => {
     const sf = fs.statfsSync(DATA_DIR);
     disco = { bancoMB: Math.round((tam(base) + tam(`${base}-wal`)) / 1048576), livreMB: Math.round((sf.bavail * sf.bsize) / 1048576) };
   } catch { /* sem informação de disco */ }
-  res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync(), temUsuarios: !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get(), itens: itensIdx.progresso().percentual, ...disco });
+  res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync(), temUsuarios: !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get(), itens: itensIdx.progresso().percentual, ...disco,
+    historico: (() => { try { const h = historico.resumo(); return { acompanhando: h.acompanhando, precos: h.precos, desertas: h.desertas, pausadoPrecos: h.pausadoPrecos }; } catch { return null; } })() });
 });
 app.get('/api/meta', (req, res) => res.json({
   ufs: pncp.UFS, modalidades: pncp.MODALIDADES, planos: auth.PLANOS, contato: process.env.CONTATO_EMAIL || '',
@@ -307,7 +309,7 @@ app.post('/api/admin/usuarios/:id/link-senha', auth.exigirAdmin, (req, res) => {
   if (!u) return res.status(404).json({ erro: 'Usuário não encontrado' });
   res.json({ link: linkRedefinicao(req, auth.criarTokenRedefinicao(u.id)), validade: '1 hora' });
 });
-app.get('/api/admin/sync', auth.exigirAdmin, (req, res) => res.json({ ...lic.sync, ultimaSync: lic.ultimaSync(), abertas: lic.totalAbertas(), itens: itensIdx.progresso() }));
+app.get('/api/admin/sync', auth.exigirAdmin, (req, res) => res.json({ ...lic.sync, ultimaSync: lic.ultimaSync(), abertas: lic.totalAbertas(), itens: itensIdx.progresso(), historico: historico.resumo() }));
 app.post('/api/admin/sync', auth.exigirAdmin, (req, res) => { lic.sincronizar(); res.json({ ok: true }); });
 
 /* ---------- Início ---------- */
@@ -331,6 +333,13 @@ app.listen(PORT, () => {
   const indexarItens = () => { if (!lic.sync.rodando) itensIdx.indexar().catch((e) => console.error('[itens]', e.message)); };
   setTimeout(indexarItens, 2 * 60_000);
   setInterval(indexarItens, 30 * 60_000);
+  // Histórico de resultados (desertas e preços pagos das licitações encerradas) a cada 10 min, fora da carga principal
+  const rodarHistorico = async () => {
+    if (lic.sync.rodando || process.env.HISTORICO_DESLIGADO) return;
+    try { await historico.processar(); await alertas.verificarDesertas(); } catch (e) { console.error('[historico]', e.message); }
+  };
+  setTimeout(rodarHistorico, 4 * 60_000);
+  setInterval(rodarHistorico, 10 * 60_000);
   // Compacta o arquivo de transações do banco para não crescer sem limite
   setInterval(() => { try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch (e) { console.error('[db]', e.message); } }, 10 * 60_000);
   setInterval(seguro(documentos.avisarVencimentos), 6 * 3600_000);

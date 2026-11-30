@@ -187,15 +187,18 @@ await teste('criar alerta', async () => {
 });
 await teste('alerta sem filtro é recusado', async () => {
   espera((await req('POST', '/api/alertas', { porEmail: true })).status === 400, 'aceitou');
+  espera((await req('POST', '/api/alertas', { uf: 'SP', desertas: true })).status === 400, 'aviso de desertas sem palavra-chave aceito');
 });
 await teste('plano Grátis: WhatsApp bloqueado e limite de 2 alertas', async () => {
   espera((await req('POST', '/api/alertas', { q: 'pneu', porWhatsapp: true, porEmail: false })).status === 400, 'aceitou WhatsApp');
-  espera((await req('POST', '/api/alertas', { q: 'pneu' })).status === 201, 'segundo alerta recusado');
+  espera((await req('POST', '/api/alertas', { q: 'pneu', desertas: true })).status === 201, 'segundo alerta (com desertas) recusado');
   const r = await req('POST', '/api/alertas', { q: 'cimento' });
   espera(r.status === 400 && /plano/i.test(r.data.erro), 'passou do limite');
 });
 await teste('listar e excluir alerta', async () => {
-  espera((await req('GET', '/api/alertas')).data.length === 2, 'quantidade errada');
+  const lista = (await req('GET', '/api/alertas')).data;
+  espera(lista.length === 2, 'quantidade errada');
+  espera(lista.some((a) => a.q === 'pneu' && a.desertas === 1), 'aviso de desertas não ficou salvo');
   espera((await req('DELETE', `/api/alertas/${alertaId}`)).status === 204, 'não excluiu');
   espera((await req('GET', '/api/alertas')).data.length === 1, 'não sumiu');
 });
