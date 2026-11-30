@@ -1105,8 +1105,15 @@ async function pgLance(params) {
 let mercadoTimer;
 async function pgMercado(params) {
   clearTimeout(mercadoTimer);
-  view.innerHTML = `${cabecalho('Análise de mercado', 'Descubra quem compra, quem vende e quanto o governo paga por um produto ou serviço.')}<div id="corpo"></div>`;
+  const aba = ['produto', 'comprados', 'desertas'].includes(params.aba) ? params.aba : 'produto';
+  view.innerHTML = `${cabecalho('Análise de mercado', 'Descubra o que o governo mais compra, onde há pouca concorrência e quanto ele paga.')}
+    <ul class="nav nav-pills mb-3 p-1 rounded-3 d-inline-flex flex-wrap" style="background:#fff;border:1px solid var(--line)">
+      ${[['produto', 'bi-graph-up', 'Preços e concorrência'], ['comprados', 'bi-trophy', 'Mais comprados agora'], ['desertas', 'bi-door-open', 'Desertas e fracassadas']]
+        .map(([k, ic, t]) => `<li class="nav-item"><a class="nav-link ${k === aba ? 'active' : ''}" href="#mercado?aba=${k}${params.uf ? `&uf=${esc(params.uf)}` : ''}"><i class="bi ${ic}"></i> ${t}</a></li>`).join('')}
+    </ul><div id="corpo"></div>`;
   if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para fazer análises de mercado.'); return; }
+  if (aba === 'comprados') return abaMaisComprados(params);
+  if (aba === 'desertas') return abaDesertas(params);
   const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
   $('#corpo').innerHTML = `<form class="filters" id="fMerc">
       <div class="row g-2">
@@ -1115,38 +1122,127 @@ async function pgMercado(params) {
         <div class="col-6 col-lg-2"><select class="form-select" name="amostra" title="Quantas licitações encerradas analisar">${opts({ 40: '40 licitações', 80: '80 licitações', 150: '150 licitações' }, params.amostra || '40', '').replace('<option value=""></option>', '')}</select></div>
         <div class="col-lg-2 d-grid"><button class="btn btn-primary"><i class="bi bi-graph-up"></i> Analisar</button></div>
       </div>
-      <div class="small text-muted mt-2">Para tirar produtos parecidos, use o sinal de menos: <code>papel A4 -verge -fotográfico</code>. Analisamos as licitações encerradas mais recentes com resultado no PNCP.</div>
+      <div class="small text-muted mt-2">Mostra preço pago, quem compra, quem vence, nível de concorrência e itens desertos. Para tirar produtos parecidos, use o sinal de menos: <code>papel A4 -verge -fotográfico</code>.</div>
     </form>
-    <div id="resMerc">${params.termo ? '' : vazio('bi-graph-up', 'Digite um produto e clique em Analisar. A análise leva de 20 segundos a 2 minutos.')}</div>`;
+    <div id="resMerc">${params.termo ? '' : vazio('bi-graph-up', 'Digite um produto e clique em Analisar. Leva de 20 segundos a 2 minutos. Sem ideia do que vender? Veja a aba <a href="#mercado?aba=comprados">Mais comprados agora</a>.')}</div>`;
   $('#fMerc').addEventListener('submit', (e) => {
     e.preventDefault();
-    location.hash = 'mercado?' + new URLSearchParams(Object.fromEntries(new FormData(e.target)));
+    location.hash = 'mercado?' + new URLSearchParams({ aba: 'produto', ...Object.fromEntries(new FormData(e.target)) });
   });
   if (!params.termo) return;
+  const r = await rodarMercado({ tipo: 'produto', termo: params.termo, uf: params.uf || '', amostra: params.amostra || 40 });
+  if (r) desenharMercado(r, params);
+}
 
+/** Inicia a análise no servidor e acompanha o progresso; devolve o resultado (ou null se o usuário saiu da página) */
+async function rodarMercado(body) {
   const rota = location.hash;
-  const mostrarProgresso = (j) => {
+  const mostrar = (j) => {
     $('#resMerc').innerHTML = `<div class="panel p-4 text-center"><div class="spinner-border text-primary mb-3"></div>
       <div class="fw-semibold" style="color:var(--ink)">${esc(j.etapa)}</div>
-      <div class="small text-muted mt-1">${j.licitacoes ? `${j.lidas} de ${j.licitacoes} licitações lidas` : ''}${j.itens ? ` · ${j.itens} itens encontrados · ${j.resultadosLidos} resultados lidos` : ''}</div></div>`;
+      <div class="small text-muted mt-1">${j.licitacoes ? `${j.lidas} de ${j.licitacoes} licitações lidas` : ''}${j.itens ? ` · ${j.itens} itens encontrados` : ''}${j.resultadosLidos ? ` · ${j.resultadosLidos} resultados lidos` : ''}</div></div>`;
   };
   try {
-    let j = await api('/api/mercado', { method: 'POST', body: { termo: params.termo, uf: params.uf || '', amostra: params.amostra || 40 } });
+    let j = await api('/api/mercado', { method: 'POST', body });
     while (j.status === 'rodando') {
-      if (location.hash !== rota) return;
-      mostrarProgresso(j);
+      if (location.hash !== rota) return null;
+      mostrar(j);
       await new Promise((r) => { mercadoTimer = setTimeout(r, 2000); });
       j = await api(`/api/mercado/${j.id}`);
     }
-    if (location.hash !== rota) return;
-    if (j.status === 'erro') { $('#resMerc').innerHTML = erro(j.erro); return; }
-    desenharMercado(j.resultado, params);
-  } catch (e) { $('#resMerc').innerHTML = erro(e.message); }
+    if (location.hash !== rota) return null;
+    if (j.status === 'erro') { $('#resMerc').innerHTML = erro(j.erro); return null; }
+    return j.resultado;
+  } catch (e) { if (location.hash === rota) $('#resMerc').innerHTML = erro(e.message); return null; }
+}
+
+const NIVEL_CONC = {
+  baixa: ['Baixa concorrência', 'success', 'bi-emoji-smile', 'Boa oportunidade: os órgãos têm dificuldade de comprar e os preços saem perto do estimado.'],
+  media: ['Concorrência média', 'warning', 'bi-emoji-neutral', 'Disputa moderada: dá para vencer com preço bem calculado.'],
+  alta: ['Alta concorrência', 'danger', 'bi-emoji-frown', 'Muitas empresas disputam e o preço cai bastante. Margem apertada.'],
+};
+
+function tabelaDesertas(itens) {
+  if (!itens.length) return '';
+  return `<div class="panel table-responsive"><table class="table table-sm small align-middle mb-0">
+    <thead><tr class="text-muted"><th class="fw-medium ps-3">Data</th><th class="fw-medium">Órgão</th><th class="fw-medium">Item</th><th class="fw-medium text-end">Qtd</th>
+      <th class="fw-medium text-end">Estimado (un.)</th><th class="fw-medium">Situação</th><th class="fw-medium pe-3">Repetição</th></tr></thead>
+    <tbody>${itens.map((x) => `<tr><td class="ps-3 text-nowrap">${fmtDia(x.data)}</td>
+      <td>${esc(x.orgao)}<div class="text-muted" style="font-size:.75rem">${esc(x.municipio || '')}/${esc(x.uf || '')}</div></td>
+      <td style="min-width:240px">${esc(String(x.descricao).slice(0, 150))}
+        <div style="font-size:.75rem">${x.beneficio ? `<span class="chip">${esc(x.beneficio)}</span> ` : ''}<span class="text-muted">${esc(x.materialServico || '')}</span>
+        ${x.linkPncp ? ` · <a href="${esc(x.linkPncp)}" target="_blank" rel="noopener">ver no PNCP</a>` : ''}</div></td>
+      <td class="text-end text-nowrap">${fmtNum(x.quantidade)} ${esc(x.unidade)}</td>
+      <td class="text-end">${fmtR(x.valorUnitario)}</td>
+      <td><span class="badge ${x.situacao === 'Deserto' ? 'text-bg-warning' : 'text-bg-danger'}">${esc(x.situacao)}</span></td>
+      <td class="pe-3">${x.republicada ? `<a href="#licitacao?id=${encodeURIComponent(x.republicada.id)}" class="text-success fw-medium"><i class="bi bi-arrow-repeat"></i> Aberta de novo</a><div class="text-muted" style="font-size:.75rem">até ${fmtData(x.republicada.encerramento)}</div>`
+        : x.orgaoTemAbertas ? `<span class="text-muted">${x.orgaoTemAbertas} licitação(ões) aberta(s) do órgão</span>` : '<span class="text-muted">ainda não</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+async function abaMaisComprados(params) {
+  const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
+  $('#corpo').innerHTML = `<form class="filters" id="fMais"><div class="row g-2">
+      <div class="col-6 col-lg-3"><select class="form-select" name="uf">${opts(ufMap, params.uf, 'Todo o Brasil')}</select></div>
+      <div class="col-6 col-lg-3"><select class="form-select" name="ordem">${opts({ licitacoes: 'Mais licitações', valor: 'Maior valor estimado', orgaos: 'Mais órgãos comprando' }, params.ordem || 'licitacoes', '').replace('<option value=""></option>', '')}</select></div>
+      <div class="col-lg-6 small text-muted d-flex align-items-center">Produtos e serviços que aparecem em mais licitações abertas agora. Clique para ver preços pagos e concorrência.</div>
+    </div></form><div id="resMerc"><div class="panel p-4 text-center"><div class="spinner-border text-primary"></div></div></div>`;
+  $('#fMais').addEventListener('change', (e) => { location.hash = 'mercado?' + new URLSearchParams({ aba: 'comprados', ...Object.fromEntries(new FormData(e.currentTarget)) }); });
+  const rota = location.hash;
+  let r;
+  try { r = await api('/api/mercado/mais-comprados?' + new URLSearchParams({ uf: params.uf || '', ordem: params.ordem || 'licitacoes' })); }
+  catch (e) { if (location.hash === rota) $('#resMerc').innerHTML = erro(e.message); return; }
+  if (location.hash !== rota) return;
+  if (!r.produtos.length) { $('#resMerc').innerHTML = vazio('bi-hourglass-split', `Os itens das licitações abertas ainda estão sendo lidos (${r.cobertura}% prontos). Volte em alguns minutos.`); return; }
+  const max = Math.max(...r.produtos.map((x) => x[r.ordem]));
+  $('#resMerc').innerHTML = `<div class="result-count"><span><b>${fmtNum(r.totalProdutos)}</b> produtos em ${fmtNum(r.itensLidos)} itens de licitações abertas${params.uf ? ` em ${esc(params.uf)}` : ''}</span>
+      ${r.cobertura < 95 ? `<span class="chip">itens lidos de ${r.cobertura}% das licitações abertas</span>` : ''}</div>
+    <div class="panel table-responsive"><table class="table table-sm small align-middle mb-0">
+      <thead><tr class="text-muted"><th class="fw-medium ps-3">#</th><th class="fw-medium">Produto</th><th class="fw-medium text-end">Licitações</th><th class="fw-medium text-end">Órgãos</th>
+        <th class="fw-medium text-end">Valor estimado</th><th class="fw-medium text-end">Preço de referência</th><th class="fw-medium">Próximo prazo</th><th class="fw-medium pe-3"></th></tr></thead>
+      <tbody>${r.produtos.map((x, k) => `<tr><td class="ps-3 text-muted">${k + 1}</td>
+        <td style="min-width:240px"><div class="fw-semibold text-capitalize" style="color:var(--ink)">${esc(x.produto)}</div>
+          <div class="text-muted" style="font-size:.75rem">${esc(x.exemplo)}</div>
+          <div class="bar mt-1" style="max-width:220px"><span style="width:${(x[r.ordem] / max) * 100}%"></span></div></td>
+        <td class="text-end">${fmtNum(x.licitacoes)}</td><td class="text-end">${fmtNum(x.orgaos)}${x.ufs > 1 ? `<div class="text-muted" style="font-size:.75rem">${x.ufs} UFs</div>` : ''}</td>
+        <td class="text-end">${fmtR(x.valorTotal)}</td><td class="text-end text-nowrap">${fmtR(x.precoMediano)}<div class="text-muted" style="font-size:.75rem">por ${esc(x.unidade)}</div></td>
+        <td class="text-nowrap">${fmtData(x.proximoEncerramento)}</td>
+        <td class="pe-3 text-nowrap"><a class="btn btn-sm btn-ghost" title="Preços pagos e concorrência" href="#mercado?${new URLSearchParams({ aba: 'produto', termo: x.produto, uf: params.uf || '' })}"><i class="bi bi-graph-up"></i></a>
+          <a class="btn btn-sm btn-ghost" title="Ver licitações abertas" href="#busca?${new URLSearchParams({ q: x.produto, emItens: '1', uf: params.uf || '' })}"><i class="bi bi-search"></i></a></td></tr>`).join('')}</tbody></table></div>
+    <p class="small text-muted mt-3">Produtos agrupados pelas primeiras palavras da descrição do item. Valor estimado = soma de quantidade × preço de referência dos órgãos. Atualizado a cada hora.</p>`;
+}
+
+async function abaDesertas(params) {
+  const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
+  $('#corpo').innerHTML = `<form class="filters" id="fDes"><div class="row g-2">
+      <div class="col-lg-6"><input class="form-control" name="termo" maxlength="120" value="${esc(params.termo || '')}" placeholder="Produto ou serviço (opcional — em branco procura tudo)"></div>
+      <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(ufMap, params.uf, 'Todo o Brasil')}</select></div>
+      <div class="col-6 col-lg-2"><select class="form-select" name="amostra">${opts({ 80: '80 licitações', 150: '150 licitações', 300: '300 licitações' }, params.amostra || '150', '').replace('<option value=""></option>', '')}</select></div>
+      <div class="col-lg-2 d-grid"><button class="btn btn-primary"><i class="bi bi-search"></i> Procurar</button></div></div>
+      <div class="small text-muted mt-2"><b>Deserta</b>: nenhuma empresa apareceu. <b>Fracassada</b>: ninguém foi aceito (preço alto, documento faltando). O órgão continua precisando e costuma repetir a licitação — e na repetição a concorrência é pequena.</div>
+    </form><div id="resMerc">${params.buscar ? '' : vazio('bi-door-open', 'Procure itens que ficaram sem vencedor nas licitações encerradas mais recentes. Leva de 30 segundos a 3 minutos.')}</div>`;
+  $('#fDes').addEventListener('submit', (e) => { e.preventDefault(); location.hash = 'mercado?' + new URLSearchParams({ aba: 'desertas', buscar: '1', ...Object.fromEntries(new FormData(e.target)) }); });
+  if (!params.buscar) return;
+  const r = await rodarMercado({ tipo: 'desertas', termo: params.termo || '', uf: params.uf || '', amostra: params.amostra || 150 });
+  if (!r) return;
+  const st = r.situacoes;
+  const republicadas = r.itens.filter((x) => x.republicada).length;
+  $('#resMerc').innerHTML = `<div class="row g-3">
+      ${[['Itens lidos', fmtNum(r.amostra.itensLidos), `${fmtNum(r.amostra.licitacoesAnalisadas)} licitações encerradas`],
+        ['Desertos', fmtNum(st.deserto), 'nenhuma empresa participou'],
+        ['Fracassados', fmtNum(st.fracassado), 'nenhuma proposta aceita'],
+        ['Já abertas de novo', fmtNum(republicadas), 'o mesmo órgão tem licitação aberta com o item']]
+        .map(([t, n, d]) => `<div class="col-6 col-lg-3"><div class="kpi"><span class="lbl">${t}</span><div class="num">${n}</div><div class="lbl">${d}</div></div></div>`).join('')}
+    </div>
+    ${r.produtos.length ? `<h2 class="section-title">Produtos que mais ficam sem vencedor</h2>
+      <div class="panel p-3"><div class="d-flex flex-wrap gap-2">${r.produtos.map((g) => `<a class="chip text-decoration-none text-capitalize" href="#mercado?${new URLSearchParams({ aba: 'produto', termo: g.produto, uf: r.uf || '' })}" title="${g.desertos} deserto(s), ${g.fracassados} fracassado(s) · ${g.orgaos} órgão(s)">${esc(g.produto)} <b>${g.itens}</b></a>`).join('')}</div></div>` : ''}
+    <h2 class="section-title">Itens desertos e fracassados <span class="small text-muted fw-normal">maiores valores primeiro</span></h2>
+    ${r.itens.length ? tabelaDesertas(r.itens) : vazio('bi-check2-circle', 'Nenhum item deserto ou fracassado nessa amostra. Tente aumentar a amostra ou mudar o produto/estado.')}
+    <p class="small text-muted mt-3">"Aberta de novo" compara com as licitações abertas na nossa base: mesmo órgão e item com as mesmas palavras. Confira o edital antes de participar.</p>`;
 }
 
 function desenharMercado(r, params) {
   const a = r.amostra;
-  if (!a.precosPagos) {
+  if (!a.precosPagos && !r.desertas?.length) {
     $('#resMerc').innerHTML = vazio('bi-search', `Não encontramos preços pagos para "${esc(r.termo)}" nas ${a.licitacoesAnalisadas} licitações encerradas analisadas. Tente um termo mais simples (ex.: "papel A4" em vez da descrição completa).`);
     return;
   }
@@ -1167,7 +1263,31 @@ function desenharMercado(r, params) {
       <thead><tr class="text-muted"><th class="fw-medium ps-3">${colNome}</th><th class="fw-medium text-end">Itens</th><th class="fw-medium text-end">Preço médio</th><th class="fw-medium text-end pe-3">Total</th></tr></thead>
       <tbody>${linhas.map((x) => `<tr><td class="ps-3"><div class="fw-medium" style="color:var(--ink)">${esc(x.nome)}</div><div class="text-muted" style="font-size:.75rem">${esc(fmtDoc(x.doc))}${x.ufs ? ` · ${esc(x.ufs)}` : ''}</div></td>
         <td class="text-end">${x.compras}</td><td class="text-end">${fmtR(x.precoMedio)}</td><td class="text-end pe-3">${fmtR(x.valorTotal)}</td></tr>`).join('')}</tbody></table></div></div>`;
-  const maxUf = Math.max(...r.porUf.map((x) => x.compras));
+  const maxUf = Math.max(1, ...r.porUf.map((x) => x.compras));
+  const cc = r.concorrencia || {}, st = r.situacoes || {};
+  const [nivelTxt, nivelCor, nivelIco, nivelDica] = NIVEL_CONC[cc.nivel] || ['Concorrência indefinida', 'secondary', 'bi-question-circle', ''];
+  const pct = (n) => (st.total ? `${((n / st.total) * 100).toFixed(0)}%` : '—');
+  const blocoConc = `<h2 class="section-title">Concorrência</h2>
+    <div class="row g-3">
+      <div class="col-lg-5"><div class="panel p-3 h-100">
+        <div class="d-flex align-items-center gap-3"><span class="ico rounded-3 d-grid text-bg-${nivelCor}" style="width:48px;height:48px;place-items:center;font-size:1.4rem"><i class="bi ${nivelIco}"></i></span>
+          <div><div class="fw-bold fs-5" style="color:var(--ink)">${nivelTxt}</div><div class="small text-muted">${nivelDica}</div></div></div>
+        <ul class="small mt-3 mb-0 ps-3" style="display:grid;gap:.3rem">${(cc.motivos || []).map((m) => `<li>${esc(m.texto)}</li>`).join('')}</ul>
+        <div class="text-muted mt-2" style="font-size:.75rem">Estimativa: o PNCP não informa quantas empresas disputaram cada item.</div></div></div>
+      <div class="col-lg-7"><div class="panel p-3 h-100"><div class="small fw-semibold mb-2" style="color:var(--ink)">O que aconteceu com ${fmtNum(st.total)} itens de "${esc(r.termo)}"</div>
+        ${[['Homologados (com vencedor)', st.homologado, 'var(--brand)'], ['Desertos (ninguém participou)', st.deserto, '#d39e00'], ['Fracassados (nenhuma proposta aceita)', st.fracassado, '#dc3545'], ['Cancelados', st.cancelado, '#adb5bd'], ['Em andamento', st.andamento, '#9ec5fe']]
+          .map(([t, n, c]) => `<div class="small d-flex justify-content-between"><span>${t}</span><span class="text-muted">${fmtNum(n || 0)} · ${pct(n || 0)}</span></div>
+            <div class="bar mb-2" style="height:6px"><span style="width:${st.total ? ((n || 0) / st.total) * 100 : 0}%;background:${c}"></span></div>`).join('')}
+        <div class="small text-muted mt-2">${st.exclusivoMe ? `<i class="bi bi-shop"></i> ${pct(st.exclusivoMe)} dos itens são exclusivos ou com cota para ME/EPP.` : ''}
+          ${cc.quaseSemDesconto ? ` · ${cc.quaseSemDesconto} de ${cc.amostraDescontos} itens saíram com menos de 3% de desconto.` : ''}</div></div></div>
+    </div>
+    ${r.desertas?.length ? `<h2 class="section-title">Desertos e fracassados de "${esc(r.termo)}" <span class="small text-muted fw-normal">o órgão ainda precisa comprar</span></h2>${tabelaDesertas(r.desertas.slice(0, 50))}` : ''}`;
+  const maxMes = Math.max(0, ...(r.porMes || []).map((m) => m.mediana));
+  const blocoMes = (r.porMes || []).length >= 2 ? `<h2 class="section-title">Preço pago por mês <span class="small text-muted fw-normal">mediana por ${esc(r.unidades[0].unidade)}</span></h2>
+    <div class="panel p-3"><div class="d-flex align-items-end gap-2" style="height:150px">${r.porMes.map((m) => `<div class="flex-fill text-center small" title="${m.n} preço(s)">
+      <div class="text-muted" style="font-size:.7rem">${fmtR(m.mediana)}</div>
+      <div style="height:${Math.max(4, (m.mediana / maxMes) * 100)}px;background:var(--brand);border-radius:4px 4px 0 0;opacity:.85"></div>
+      <div class="text-muted" style="font-size:.7rem">${m.mes.slice(5)}/${m.mes.slice(2, 4)}</div></div>`).join('')}</div></div>` : '';
 
   $('#resMerc').innerHTML = `
     <div class="result-count"><span><b>${fmtNum(a.precosPagos)}</b> preços pagos em <b>${fmtNum(a.licitacoesAnalisadas)}</b> licitações encerradas${r.uf ? ` em ${esc(r.uf)}` : ''}</span>
@@ -1181,6 +1301,8 @@ function desenharMercado(r, params) {
       <div class="flex-grow-1"><div class="fw-semibold" style="color:var(--ink)">${fmtNum(r.abertas.total)} item(ns) parecido(s) em licitações abertas agora</div>
         <div class="small text-muted">${abertasUn ? `Preço de referência dos órgãos: mediana ${fmtR(abertasUn.mediana)} por ${esc(abertasUn.unidade)}` : 'Os itens das licitações abertas ainda estão sendo indexados.'}</div></div>
       <a class="btn btn-sm btn-outline-primary" href="${linkAbertas}">Ver licitações abertas</a></div>
+    ${blocoConc}
+    ${blocoMes}
 
     <div class="row g-3">${tabela('Quem compra', r.compradores, 'Órgão')}${tabela('Quem vende (vencedores)', r.fornecedores, 'Fornecedor')}</div>
 

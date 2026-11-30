@@ -57,9 +57,18 @@ de habilitação em dia e calcular lances.
   com 4 abas (Proposta readequada, BDI, Composições, Cronograma).
   **Base SINAPI** (`lib/sinapi.js`): o administrador envia o .xlsx oficial da Caixa (formato antigo por UF ou o
   nacional de 2025 com abas ISD/ICD/CSD/CCD); o orçamento preenche os custos pelo código, por UF/mês/regime.
-- **Análise de mercado**: para um produto, lê licitações encerradas com resultado e mostra preços pagos
-  (mediana, faixa típica, média sem extremos, desconto sobre o estimado) por unidade, quem compra,
-  quem vende, por UF, e compara com as abertas.
+- **Análise de mercado** (`lib/mercado.js`), 3 abas:
+  - **Preços e concorrência**: para um produto, lê licitações encerradas e mostra preços pagos (mediana, faixa
+    típica, média sem extremos, desconto sobre o estimado) por unidade, quem compra, quem vence, por UF, preço por
+    mês, situação dos itens (homologado/deserto/fracassado/cancelado), % exclusivo ME/EPP e o **nível de
+    concorrência estimado** (baixa/média/alta). O PNCP não publica o número de participantes; a estimativa usa
+    desconto mediano, % de itens com menos de 3% de desconto, taxa de desertos/fracassados e concentração dos vencedores.
+  - **Mais comprados agora**: ranking dos produtos nas licitações abertas (base local de itens), por UF, ordenado
+    por nº de licitações, valor estimado ou nº de órgãos. Agrupa pelas 2 primeiras palavras relevantes (`chaveProduto`).
+    Cache de 1 h.
+  - **Desertas e fracassadas**: varre as encerradas mais recentes (até 300), lista itens desertos/fracassados e
+    verifica se o mesmo órgão já tem licitação aberta com o item ("aberta de novo").
+  Uma análise por usuário: iniciar outra cancela a anterior.
 - **Planos** Grátis / Pro (limites em `lib/auth.js`), troca manual pelo administrador.
 - **Administração**: usuários, troca de plano, link de redefinição de senha, status da base e do índice.
 - **Página de apresentação**, **Termos de Uso** e **Política de Privacidade (LGPD)**.

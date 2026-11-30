@@ -413,6 +413,14 @@ await teste('pacote lê BDI e composições e readequa tudo no PDF/Excel', async
   espera(/BDI/.test(nomes) && /Composi/.test(nomes), 'abas: ' + nomes);
   await req('DELETE', `/api/orcamentos/${o.data.id}`);
 });
+await teste('mercado: mais comprados e busca de desertas', async () => {
+  const r = await req('GET', '/api/mercado/mais-comprados?uf=SP&ordem=valor');
+  espera(r.status === 200 && Array.isArray(r.data.produtos), `HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 120)}`);
+  espera((await req('GET', '/api/mercado/mais-comprados?uf=XX')).status === 400, 'UF inválida aceita');
+  const d = await req('POST', '/api/mercado', { tipo: 'desertas', termo: '', amostra: 10 });
+  espera(d.status === 202 && d.data.id, `desertas: HTTP ${d.status}`);
+  return `${r.data.produtos.length} produtos em SP (itens de ${r.data.cobertura}% das abertas)`;
+});
 await teste('dados da empresa salvos na conta', async () => {
   const r = await req('PUT', '/api/me', { empresa: { razao: 'Empresa Teste Ltda', cnpj: '00.000.000/0001-00', validade: '60' } });
   espera(r.data.empresa?.razao === 'Empresa Teste Ltda', JSON.stringify(r.data.empresa));
