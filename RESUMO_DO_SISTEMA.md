@@ -1,0 +1,185 @@
+# Radar Licitações — resumo do sistema
+
+Documento para quem vai manter ou evoluir o sistema. Não contém dados de clientes, senhas,
+chaves nem informações da empresa: esses ficam só nas variáveis de ambiente do servidor.
+
+**Em uma frase:** site que reúne as licitações públicas do Brasil a partir do PNCP e ajuda empresas
+a encontrar oportunidades, receber alertas, analisar preços pagos pelo governo, manter documentos
+de habilitação em dia e calcular lances.
+
+---
+
+## 1. Estado atual
+
+| Item | Situação |
+|---|---|
+| Publicação | No ar no Railway (Docker + volume persistente), deploy automático a cada `git push` na `main` |
+| Testes automáticos | 49 verificações de ponta a ponta (`npm test`); última rodada no servidor publicado: 48/49 — a única falha é a consulta ao vivo do PNCP, que está instável |
+| Testes de tela | Roteiros com navegador real (Playwright) cobrindo todas as páginas: todos passando, exceto o roteiro de administração, que não foi rodado no servidor por depender da conta de administrador |
+| Base de licitações | ~39 mil licitações abertas, atualizadas a cada 3 h |
+| Índice de itens | Parado em ~72% por falta de disco (ver Pendências) |
+| E-mail (SMTP) | **Não configurado** no servidor — alertas, avisos e "esqueci minha senha" não enviam |
+
+---
+
+## 2. Funcionalidades
+
+- **Painel**: abertas agora, vencendo hoje, publicadas hoje, encerradas (histórico) e contagem por UF.
+- **Busca**: palavra-chave (ignora acentos), no objeto **ou nos itens**; filtros por UF, município,
+  modalidade, situação, faixa de valor e prazo; ordenação por data, prazo ou valor.
+- **Vencendo hoje, por estado, por modalidade, por valor, perto de você** (geolocalização do navegador + raio).
+- **Detalhe da licitação**: dados do órgão, prazos, itens com preços de referência e documentos do edital (PNCP).
+- **Contas**: cadastro com aceite dos Termos, login, troca de senha, "esqueci minha senha" por link
+  de uso único (1 h), exclusão da própria conta.
+- **Favoritos** e **alertas** por e-mail/WhatsApp (só licitações novas que batem com os filtros).
+- **Documentos da empresa**: upload (PDF, imagem, Office, ZIP — até 15 MB) com validade; painel em dia /
+  vencendo / vencido; aviso 15, 7, 1 dia antes e no vencimento.
+- **Assistente de lances**: planilha de preço mínimo por item (importa itens da licitação), painel da
+  sessão que sugere o próximo lance e avisa "não cubra" abaixo do mínimo, registro dos lances, exportação CSV
+  e lembrete antes da sessão. **Não dá lances automaticamente.**
+- **Análise de mercado**: para um produto, lê licitações encerradas com resultado e mostra preços pagos
+  (mediana, faixa típica, média sem extremos, desconto sobre o estimado) por unidade, quem compra,
+  quem vende, por UF, e compara com as abertas.
+- **Planos** Grátis / Pro (limites em `lib/auth.js`), troca manual pelo administrador.
+- **Administração**: usuários, troca de plano, link de redefinição de senha, status da base e do índice.
+- **Página de apresentação**, **Termos de Uso** e **Política de Privacidade (LGPD)**.
+
+---
+
+## 3. Arquitetura
+
+- **Node.js 22** (usa o SQLite embutido `node:sqlite`), **Express**, **Nodemailer**.
+- Frontend sem build: HTML + Bootstrap 5 + JavaScript puro (SPA com rotas por `#hash`).
+- **SQLite** em `DATA_DIR` (no Railway: volume montado em `/app/data`), modo WAL.
+- Busca textual com **FTS5** sem cópia do texto (`content=''`, `contentless_delete=1`); a linha do
+  índice usa o **mesmo rowid** da tabela de origem — isso é essencial para apagar/atualizar rápido
+  (a versão anterior travava o servidor).
+
+```
+server.js            Rotas da API, agendamentos (carga, índice, avisos), arquivos estáticos
+lib/db.js            Esquema do banco e migração do índice de busca
+lib/pncp.js          Cliente das APIs do PNCP (busca, itens, resultados, arquivos) com cache e novas tentativas
+lib/licitacoes.js    Carga das licitações abertas, busca local, "perto de você", estatísticas
+lib/itens.js         Indexação gradual dos itens (busca por item e valor estimado)
+lib/mercado.js       Análise de mercado (trabalho assíncrono com acompanhamento de progresso)
+lib/auth.js          Contas, sessões, planos, redefinição de senha, limites de tentativas
+lib/alertas.js       Alertas por usuário
+lib/documentos.js    Documentos da empresa e avisos de vencimento
+lib/lances.js        Assistente de lances e lembretes de sessão
+lib/notificar.js     Envio de e-mail (SMTP) e WhatsApp (CallMeBot)
+lib/municipios.json  Coordenadas dos 5.571 municípios (kelvins/municipios-brasileiros, licença MIT)
+public/              Interface (index.html, app.js, style.css, logo.svg)
+test/smoke.mjs       Testes de ponta a ponta da API
+Dockerfile, railway.json   Publicação no Railway
+```
+
+### Fontes de dados (PNCP)
+
+| Uso | Endpoint | Observação |
+|---|---|---|
+| Carga das abertas, busca ao vivo, encerradas | `pncp.gov.br/api/search/` | Rápido (~1 s/100). Limite: `pagina × tam_pagina ≤ 10.000` (a carga divide por modalidade se passar) |
+| Itens de uma licitação | `/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{seq}/itens` | `tamanhoPagina=500` |
+| Resultado de um item (vencedor, valor homologado) | `.../itens/{n}/resultados` | Usado na análise de mercado |
+| Documentos do edital | `.../arquivos` | |
+| ~~Consulta de propostas~~ | `/api/consulta/v1/contratacoes/proposta` | **Não usar**: passou a levar ~18 s por página |
+
+O PNCP derruba muitas conexões (até metade em alguns horários). Todo acesso tem novas tentativas com
+espera crescente; a carga tolera páginas com falha e repete os estados incompletos em 10 min.
+
+### Tarefas agendadas (em `server.js`)
+
+- **Carga das licitações**: na subida e a cada `SYNC_INTERVAL_MIN` (padrão 180 min). Retoma de onde parou
+  após reinício (estados atualizados nas últimas ~3 h são pulados). Ao terminar, verifica os alertas.
+- **Índice de itens**: 2 min após subir e a cada 30 min, só quando a carga não está rodando. Também calcula o
+  valor estimado (soma dos itens). **Pausa sozinho se o disco tiver menos de `ITENS_FOLGA_MB` (padrão 150 MB).**
+- **Lembretes de sessão de lances**: a cada 5 min. **Avisos de documentos**: a cada 6 h.
+- **Compactação do WAL do SQLite**: a cada 10 min.
+
+---
+
+## 4. Como rodar
+
+Local (Node 22+):
+
+```bash
+npm install
+cp .env.example .env   # ajuste o que precisar
+npm start              # http://localhost:3000
+npm test               # testes contra http://localhost:3000
+npm test -- https://endereco-publicado   # testes contra o servidor publicado
+```
+
+- A primeira carga do PNCP leva ~15–30 min (o site funciona durante a carga, consultando o PNCP ao vivo).
+- **O primeiro usuário cadastrado vira administrador.** O teste automático se recusa a rodar a parte de contas
+  se o sistema ainda não tiver nenhum usuário, para não virar administrador por engano.
+- `GET /api/health` mostra quantidade de licitações, última carga, % de itens indexados, tamanho do banco e espaço livre.
+
+Railway: ver o passo a passo no `README.md` (volume em `/app/data` é obrigatório).
+
+### Variáveis de ambiente
+
+| Variável | Para quê |
+|---|---|
+| `PORT` | Porta (o Railway define sozinho) |
+| `DATA_DIR` | Pasta do banco e dos documentos (`/app/data` no Docker) |
+| `BASE_URL` | Endereço público, usado nos links de e-mail/WhatsApp |
+| `COOKIE_SECURE` | `true` em produção (HTTPS) |
+| `SYNC_INTERVAL_MIN` | Intervalo da carga (padrão 180) |
+| `ITENS_FOLGA_MB` | Espaço livre mínimo para continuar indexando itens (padrão 150) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Envio de e-mails |
+| `CONTATO_EMAIL` | Contato exibido no site e nos Termos |
+| `EMPRESA_NOME`, `EMPRESA_CNPJ`, `EMPRESA_CIDADE` | Identificação nos Termos e na Política de Privacidade |
+
+---
+
+## 5. Regras importantes
+
+- **Datas do PNCP** vêm no horário de Brasília sem fuso. O sistema compara com `agoraBR()` (UTC−3).
+  "Abertas" = encerramento ainda não passou.
+- **Valor estimado** = valor informado pelo órgão, ou soma de `valorTotal` dos itens não sigilosos.
+- **Preço mínimo (assistente de lances)** = `(custo × (1 + despesas%)) ÷ (1 − impostos% − margem%)`.
+  Sugestão de lance = melhor concorrente − redução (% ou R$); se ficar abaixo do mínimo: "não cubra".
+- **Análise de mercado**: separa por unidade de medida (com normalização de abreviações), descarta extremos
+  pelo intervalo interquartil (1,5 × IQR) na "média sem extremos"; a **mediana** é o número principal.
+  Termos com `-palavra` excluem itens. Resultado em cache por 6 h.
+- **Alertas** avisam só o que é novo; ao criar, o que já existe é marcado como visto. Na primeira carga de
+  um servidor novo nada é enviado (evita e-mails gigantes).
+
+---
+
+## 6. Segurança e privacidade
+
+- Senhas com `scrypt` + sal; sessão em cookie `HttpOnly`, `SameSite=Lax` (`Secure` com `COOKIE_SECURE=true`).
+- Proteção contra CSRF: escritas exigem JSON; o upload de documentos exige o cabeçalho `X-Radar-Upload`.
+- Limite de 10 tentativas **erradas** de login/cadastro por IP a cada 15 min; limites separados para
+  "esqueci minha senha" e análise de mercado.
+- Link de redefinição de senha: só o hash fica no banco, uso único, 1 h, derruba as outras sessões.
+  A resposta é a mesma exista ou não o e-mail.
+- Documentos: só o dono acessa; tipos permitidos por lista (nunca HTML/JS); download como anexo com
+  `nosniff` e CSP restritiva; arquivos apagados ao excluir a conta.
+- CPF de fornecedor pessoa física não é exibido nem exportado.
+- Aceite dos Termos registrado com data, versão e IP (`VERSAO_TERMOS` em `lib/auth.js`; mudar a data pede novo aceite).
+- **Nunca enviar ao repositório**: `.env`, a pasta `data/` (banco e documentos de clientes), chaves e senhas.
+
+---
+
+## 7. Pendências e próximos passos
+
+Configuração (dono do sistema, no Railway):
+1. **Aumentar o volume** `/app/data` (hoje ~0,5 GB; recomendado 5 GB). Sem isso a busca por item, o valor
+   estimado e a análise de mercado ficam incompletos. Foi disco/índice que derrubou o site uma vez.
+2. **Configurar o SMTP** e testar "esqueci minha senha" com e-mail real.
+3. Preencher `EMPRESA_*` e `CONTATO_EMAIL`. Ligar **backups** do volume.
+
+Desenvolvimento:
+4. **Cobrança automática do plano Pro** (Asaas ou Mercado Pago): webhook de pagamento confirmado → `UPDATE usuarios SET plano='pro'`.
+5. **Revisão jurídica** dos Termos de Uso e da Política de Privacidade (os textos atuais são um modelo).
+6. **WhatsApp profissional** (Z-API ou API oficial) no lugar do CallMeBot (`lib/notificar.js`, função `enviarWhatsApp`).
+7. **Armazenamento externo** dos documentos (ex.: Cloudflare R2/S3) quando houver muitos clientes.
+8. Alertas também por busca nos itens (hoje só pelo objeto da licitação).
+9. Melhorar o casamento de produtos na análise de mercado (hoje: todas as palavras + exclusões; produtos
+   parecidos e unidades diferentes ainda exigem refinamento manual do termo).
+10. Testes automatizados de tela no repositório (hoje os roteiros Playwright não estão versionados).
+
+**Primeira tarefa sugerida para o implementador:** confirmar que o volume foi aumentado e acompanhar
+`/api/health` até `itens` chegar a 100%; depois rodar `npm test -- <endereço publicado>`.
