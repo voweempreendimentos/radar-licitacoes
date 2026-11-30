@@ -14,7 +14,7 @@ de habilitação em dia e calcular lances.
 | Item | Situação |
 |---|---|
 | Publicação | No ar no Railway (Docker + volume persistente), deploy automático a cada `git push` na `main` |
-| Testes automáticos | 56 verificações de ponta a ponta (`npm test`); última rodada no servidor publicado: 48/49 — a única falha é a consulta ao vivo do PNCP, que está instável |
+| Testes automáticos | 59 verificações de ponta a ponta (`npm test`); última rodada no servidor publicado: 48/49 — a única falha é a consulta ao vivo do PNCP, que está instável |
 | Testes de tela | Roteiros com navegador real (Playwright) cobrindo todas as páginas: todos passando, exceto o roteiro de administração, que não foi rodado no servidor por depender da conta de administrador |
 | Base de licitações | ~39 mil licitações abertas, atualizadas a cada 3 h |
 | Índice de itens | Parado em ~72% por falta de disco (ver Pendências) |
@@ -41,6 +41,12 @@ de habilitação em dia e calcular lances.
   conferidas pelo usuário) ou os itens do PNCP; BDI pela fórmula do TCU com faixas do Acórdão 2.622/2013 e BDI
   diferenciado para materiais; preço com BDI, alerta de item acima do teto, curva ABC; proposta readequada ao valor
   final (desconto linear ou só sobre o BDI) com ajuste de centavos; exportação Excel e PDF (impressão do navegador).
+  **Leitura do edital em PDF** (`lib/edital.js`, pdfjs): objeto, órgão, número, sessão, critério, modo de disputa,
+  valor estimado, BDI, garantia, capital mínimo, documentos de habilitação (comparados com a pasta Documentos) e a
+  planilha orçamentária — lida pela posição das colunas (descrições em várias linhas, tabelas em várias páginas).
+  PDF digitalizado (imagem) não tem texto: não há OCR.
+  **Base SINAPI** (`lib/sinapi.js`): o administrador envia o .xlsx oficial da Caixa (formato antigo por UF ou o
+  nacional de 2025 com abas ISD/ICD/CSD/CCD); o orçamento preenche os custos pelo código, por UF/mês/regime.
 - **Análise de mercado**: para um produto, lê licitações encerradas com resultado e mostra preços pagos
   (mediana, faixa típica, média sem extremos, desconto sobre o estimado) por unidade, quem compra,
   quem vende, por UF, e compara com as abertas.

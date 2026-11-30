@@ -20,6 +20,8 @@ const lances = await import('./lib/lances.js');
 const itensIdx = await import('./lib/itens.js');
 const mercado = await import('./lib/mercado.js');
 const orcamento = await import('./lib/orcamento.js');
+const sinapi = await import('./lib/sinapi.js');
+const edital = await import('./lib/edital.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -32,7 +34,7 @@ app.use(auth.carregarUsuario);
 // Proteção simples contra CSRF: requisições que alteram dados precisam ser JSON
 // (o envio de arquivos usa um cabeçalho próprio, que outro site não consegue mandar sem permissão)
 app.use((req, res, next) => {
-  const upload = req.method === 'POST' && ['/api/documentos', '/api/orcamentos/ler-planilha'].includes(req.path) && req.get('X-Radar-Upload') === '1';
+  const upload = req.method === 'POST' && ['/api/documentos', '/api/orcamentos/ler-planilha', '/api/orcamentos/ler-edital', '/api/sinapi/importar'].includes(req.path) && req.get('X-Radar-Upload') === '1';
   if (['POST', 'PUT', 'PATCH'].includes(req.method) && !upload && !req.is('application/json')) {
     return res.status(415).json({ erro: 'Envie JSON' });
   }
@@ -232,6 +234,11 @@ app.post('/api/orcamentos/ler-planilha', auth.exigirLogin, express.raw({ type: (
   try { res.json(await orcamento.lerPlanilha(req.body, String(req.query.nome || ''))); }
   catch (e) { res.status(400).json({ erro: `Não consegui ler a planilha: ${e.message}` }); }
 }));
+app.post('/api/orcamentos/ler-edital', auth.exigirLogin, auth.limitarPedidos(30, 60), express.raw({ type: () => true, limit: 40 * 1024 * 1024 }), wrap(async (req, res) => {
+  try { res.json(await edital.lerEdital(req.body)); }
+  catch (e) { res.status(400).json({ erro: `Não consegui ler o PDF: ${e.message}` }); }
+}));
+app.post('/api/orcamentos/:id/sinapi', auth.exigirLogin, erroStatus((req, res) => res.json(orcamento.aplicarSinapi(req.usuario.id, req.params.id, req.body || {}))));
 app.get('/api/orcamentos/:id', auth.exigirLogin, erroStatus((req, res) => res.json(orcamento.obter(req.usuario.id, req.params.id))));
 app.put('/api/orcamentos/:id', auth.exigirLogin, erroStatus((req, res) => res.json(orcamento.atualizar(req.usuario.id, req.params.id, req.body || {}))));
 app.delete('/api/orcamentos/:id', auth.exigirLogin, erroStatus((req, res) => { orcamento.remover(req.usuario.id, req.params.id); res.status(204).end(); }));
@@ -243,6 +250,22 @@ app.get('/api/orcamentos/:id/excel', auth.exigirLogin, wrap(async (req, res) => 
     res.send(Buffer.from(buf));
   } catch (e) { res.status(e.status || 400).json({ erro: e.message }); }
 }));
+
+/* ---------- Base SINAPI ---------- */
+app.get('/api/sinapi/bases', auth.exigirLogin, (req, res) => res.json(sinapi.bases()));
+app.get('/api/sinapi/pesquisar', auth.exigirLogin, (req, res) => {
+  const { q, uf, referencia, regime } = req.query;
+  res.json(sinapi.pesquisar(q, { uf, referencia, regime }));
+});
+app.post('/api/sinapi/importar', auth.exigirAdmin, express.raw({ type: () => true, limit: 120 * 1024 * 1024 }), wrap(async (req, res) => {
+  const { uf, referencia, regime, nome } = req.query;
+  try { res.json(await sinapi.importar(req.body, String(nome || ''), { uf, referencia, regime })); }
+  catch (e) { res.status(400).json({ erro: e.message }); }
+}));
+app.delete('/api/sinapi/bases', auth.exigirAdmin, (req, res) => {
+  const { uf, referencia, regime } = req.query;
+  res.json({ removidos: sinapi.removerBase({ uf, referencia, regime }) });
+});
 
 /* ---------- Análise de mercado ---------- */
 app.post('/api/mercado', auth.exigirLogin, auth.limitarPedidos(30, 60), erroStatus((req, res) => res.status(202).json(mercado.iniciar(req.usuario.id, req.body || {}))));

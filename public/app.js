@@ -615,6 +615,7 @@ async function pgAdmin() {
   view.innerHTML = `${cabecalho('Administração')}<div id="corpo"></div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Acesso restrito ao administrador.'); return; }
   $('#corpo').innerHTML = `<div class="panel p-3 p-md-4 mb-4" id="syncBox">${loading(40)}</div>
+    <h2 class="section-title">Base SINAPI</h2><div id="sinapiBox">${loading(60)}</div>
     <h2 class="section-title">Usuários</h2><div id="usuarios">${loading(100)}</div>`;
   const viva = paginaViva();
   const carregarSync = async () => {
@@ -660,7 +661,47 @@ async function pgAdmin() {
       });
     } catch (err) { toast(err.message); }
   });
+
+  // Base SINAPI (arquivo oficial da Caixa)
+  const carregarSinapi = async () => {
+    const bases = await api('/api/sinapi/bases');
+    if (!viva()) return;
+    const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
+    const mesAtual = hojeISO().slice(0, 7);
+    $('#sinapiBox').innerHTML = `<div class="panel p-3 mb-3"><div class="fw-semibold mb-1" style="color:var(--ink)">Enviar arquivo da SINAPI</div>
+      <div class="small text-muted mb-2">Baixe no site da Caixa (Poder Público → SINAPI → Referências de preços) o arquivo .xlsx do mês — o novo arquivo nacional (abas ISD/ICD/CSD/CCD) ou os relatórios de insumos/composições da UF. Se vier em .zip, descompacte antes. Arquivos grandes levam até 1 minuto.</div>
+      <form class="row g-2 align-items-end" id="fSinapi">
+        <div class="col-lg-4"><input class="form-control form-control-sm" type="file" name="arquivo" accept=".xlsx" required></div>
+        <div class="col-4 col-lg-2"><select class="form-select form-select-sm" name="uf" required>${opts(ufMap, 'SP', 'UF')}</select></div>
+        <div class="col-4 col-lg-2"><input class="form-control form-control-sm" type="month" name="referencia" value="${mesAtual}" required></div>
+        <div class="col-4 col-lg-2"><select class="form-select form-select-sm" name="regime"><option value="nao_desonerado">Não desonerado</option><option value="desonerado">Desonerado</option></select></div>
+        <div class="col-lg-2 d-grid"><button class="btn btn-sm btn-primary">Enviar</button></div>
+      </form><div class="form-text">O regime só vale para arquivos que não informam isso nas abas ou no nome. No arquivo nacional, só a coluna da UF escolhida é importada.</div><div id="msgSinapi" class="mt-2"></div></div>
+      ${bases.length ? `<div class="panel table-responsive"><table class="table table-sm small align-middle mb-0"><thead><tr class="text-muted"><th class="fw-medium ps-3">UF</th><th class="fw-medium">Mês</th><th class="fw-medium">Regime</th><th class="fw-medium text-end">Composições</th><th class="fw-medium text-end">Insumos</th><th></th></tr></thead>
+        <tbody>${bases.map((b, i) => `<tr><td class="ps-3 fw-medium">${esc(b.uf)}</td><td>${esc(b.referencia.split('-').reverse().join('/'))}</td><td>${b.regime === 'desonerado' ? 'Desonerado' : 'Não desonerado'}</td>
+          <td class="text-end">${fmtNum(b.composicoes)}</td><td class="text-end">${fmtNum(b.insumos)}</td><td class="text-end pe-3"><button class="btn btn-sm btn-link text-danger p-0" data-del-base="${i}">Excluir</button></td></tr>`).join('')}</tbody></table></div>`
+        : '<p class="text-muted small">Nenhuma base carregada.</p>'}`;
+    $('#fSinapi').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target, arq = f.arquivo.files[0], btn = e.submitter; btn.disabled = true;
+      $('#msgSinapi').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Importando…';
+      try {
+        const r = await fetch('/api/sinapi/importar?' + new URLSearchParams({ uf: f.uf.value, referencia: f.referencia.value, regime: f.regime.value, nome: arq.name }),
+          { method: 'POST', body: arq, headers: { 'Content-Type': 'application/octet-stream', 'X-Radar-Upload': '1' } });
+        const d = await r.json(); if (!r.ok) throw new Error(d.erro);
+        toast(`${fmtNum(d.importados)} preços importados`);
+        carregarSinapi();
+      } catch (err) { $('#msgSinapi').innerHTML = erro(err.message); btn.disabled = false; }
+    });
+    $('#sinapiBox').querySelectorAll('[data-del-base]').forEach((b) => b.addEventListener('click', async () => {
+      const x = bases[Number(b.dataset.delBase)];
+      if (!confirm(`Excluir a base SINAPI ${x.uf} ${x.referencia} (${x.regime})?`)) return;
+      await api('/api/sinapi/bases?' + new URLSearchParams({ uf: x.uf, referencia: x.referencia, regime: x.regime }), { method: 'DELETE' });
+      carregarSinapi();
+    }));
+  };
   carregarSync().catch((e) => { $('#syncBox').innerHTML = erro(e.message); });
+  carregarSinapi().catch((e) => { $('#sinapiBox').innerHTML = erro(e.message); });
   carregarUsuarios().catch((e) => { $('#usuarios').innerHTML = erro(e.message); });
 }
 
@@ -1347,12 +1388,17 @@ async function pgOrcamentos() {
       <div class="fw-semibold mb-2" style="color:var(--ink)">Novo orçamento</div>
       <div class="row g-2"><div class="col-lg-9"><input class="form-control" name="titulo" required maxlength="200" placeholder="Nome (ex.: Reforma da escola — Concorrência 3/2026)"></div>
         <div class="col-lg-3 d-grid"><button class="btn btn-primary"><i class="bi bi-plus-lg"></i> Criar orçamento</button></div></div>
-      <div class="small text-muted mt-2">Depois de criar, você importa a planilha orçamentária do edital (Excel ou CSV). Dica: nos detalhes de uma licitação, o botão <b>Montar orçamento</b> já traz os itens do PNCP.</div>
+      <div class="d-flex flex-wrap gap-3 align-items-center mt-2"><div class="form-check"><input class="form-check-input" type="radio" name="comeco" id="cEd" value="edital" checked><label class="form-check-label small" for="cEd">Começar pelo edital em PDF</label></div>
+        <div class="form-check"><input class="form-check-input" type="radio" name="comeco" id="cPl" value="planilha"><label class="form-check-label small" for="cPl">Começar pela planilha (Excel/CSV)</label></div></div>
+      <div class="small text-muted mt-1">Dica: nos detalhes de uma licitação, o botão <b>Montar orçamento</b> já traz os itens do PNCP.</div>
       <div id="msgNovoOrc" class="mt-2"></div></form>
     <div id="listaOrc">${loading(150)}</div>`;
   $('#fNovoOrc').addEventListener('submit', async (e) => {
     e.preventDefault();
-    try { const o = await api('/api/orcamentos', { method: 'POST', body: { titulo: e.target.titulo.value } }); location.hash = `orcamento?id=${o.id}&aba=planilha&importar=1`; }
+    try {
+      const o = await api('/api/orcamentos', { method: 'POST', body: { titulo: e.target.titulo.value } });
+      location.hash = e.target.comeco.value === 'edital' ? `orcamento?id=${o.id}&aba=edital` : `orcamento?id=${o.id}&aba=planilha&importar=1`;
+    }
     catch (err) { $('#msgNovoOrc').innerHTML = erro(err.message); }
   });
   const viva = paginaViva();
@@ -1417,7 +1463,7 @@ async function pgOrcamento(params) {
       <button class="btn btn-sm btn-ghost text-danger" id="excluirOrc" title="Excluir orçamento"><i class="bi bi-trash"></i></button>
     </div>
     <ul class="nav nav-pills mb-3 p-1 rounded-3 d-inline-flex flex-wrap" style="background:#fff;border:1px solid var(--line)" id="abasOrc">
-      ${[['painel', 'bi-speedometer2', 'Painel'], ['planilha', 'bi-table', 'Planilha'], ['bdi', 'bi-percent', 'BDI'], ['proposta', 'bi-arrow-down-up', 'Proposta readequada']]
+      ${[['painel', 'bi-speedometer2', 'Painel'], ['edital', 'bi-file-earmark-pdf', 'Edital'], ['planilha', 'bi-table', 'Planilha'], ['bdi', 'bi-percent', 'BDI'], ['proposta', 'bi-arrow-down-up', 'Proposta readequada']]
         .map(([k, i, t]) => `<li class="nav-item"><button class="nav-link" data-aba="${k}"><i class="bi ${i}"></i> ${t}</button></li>`).join('')}
     </ul>
     <div id="abaOrc"></div>`;
@@ -1439,6 +1485,7 @@ async function pgOrcamento(params) {
     else if (aba === 'planilha') { if (!soAtualizar || !$('#tabOrc')) abaPlanilha(c); else atualizarCalculados(c); }
     else if (aba === 'bdi') { if (!soAtualizar || !$('#bdiPrincipal')) abaBdi(c); else $('#bdiResultado').innerHTML = resultadoBdi(c); }
     else if (aba === 'proposta') { if (!soAtualizar || !$('#fProp')) abaProposta(c); else desenharReadequada(); }
+    else if (aba === 'edital') { if (!soAtualizar || !$('#arqEdital')) abaEdital(); }
   }
 
   /* --- Painel --- */
@@ -1475,12 +1522,14 @@ async function pgOrcamento(params) {
     $('#abaOrc').innerHTML = `
       <div class="d-flex flex-wrap gap-2 mb-2">
         <button class="btn btn-sm btn-primary" id="btnImportar"><i class="bi bi-upload"></i> Importar planilha do edital</button>
+        <button class="btn btn-sm btn-ghost" id="btnSinapi"><i class="bi bi-database"></i> Custos pela SINAPI</button>
         <button class="btn btn-sm btn-ghost" id="addItemOrc"><i class="bi bi-plus-lg"></i> Item</button>
         <span class="small text-muted align-self-center ms-auto">Preencha o <b>custo unitário</b> (sem BDI). A <b>referência</b> é o preço unitário do edital (teto).</span>
       </div>
       <div id="painelImport" class="d-none mb-3"></div>
       <div class="panel table-responsive"><table class="table table-sm align-middle mb-0 small" id="tabOrc"></table></div>`;
     $('#btnImportar').addEventListener('click', abrirImportacao);
+    $('#btnSinapi').addEventListener('click', abrirSinapi);
     $('#addItemOrc').addEventListener('click', () => { O.itens.push({ codigo: '', fonte: '', descricao: '', unidade: '', quantidade: 1, custo: 0, referencia: null, tipo: 'servico' }); salvar(true); abaPlanilha(c); });
     desenharTabela(c);
     if (params.importar) { delete params.importar; abrirImportacao(); }
@@ -1645,6 +1694,110 @@ async function pgOrcamento(params) {
           <td class="text-end">${fmtP(i.descontoItem)}</td><td class="text-end">${fmtR(i.totalReadequado)}</td><td class="text-end pe-3 text-muted">${i.referencia != null ? fmtR(i.referencia) : '—'}</td></tr>`).join('')}</tbody>
         <tfoot><tr class="fw-semibold"><td colspan="5" class="text-end">Total</td><td class="text-end" style="color:var(--brand)">${fmtR(r.total)}</td><td></td></tr></tfoot></table></div>`;
   }
+
+  /* --- Custos pela SINAPI --- */
+  async function abrirSinapi() {
+    const box = $('#painelImport');
+    box.classList.remove('d-none');
+    box.innerHTML = `<div class="panel p-3">${loading(40)}</div>`;
+    const bases = await api('/api/sinapi/bases').catch(() => []);
+    if (!viva()) return;
+    if (!bases.length) {
+      box.innerHTML = `<div class="panel p-3"><div class="fw-semibold mb-1" style="color:var(--ink)">Custos pela SINAPI</div>
+        <div class="text-muted small">Nenhuma base SINAPI foi carregada ainda. ${USUARIO.admin ? 'Envie o arquivo da Caixa em <a href="#admin">Administração → Base SINAPI</a>.' : 'Peça ao administrador do sistema para carregar a base do seu estado.'}</div></div>`;
+      return;
+    }
+    const uf = O.licitacao?.uf;
+    const rotulo = (b) => `${b.uf} · ${b.referencia.split('-').reverse().join('/')} · ${b.regime === 'desonerado' ? 'desonerado' : 'não desonerado'} (${fmtNum(b.composicoes)} composições, ${fmtNum(b.insumos)} insumos)`;
+    const ordenadas = [...bases].sort((a, b) => (b.uf === uf) - (a.uf === uf) || b.referencia.localeCompare(a.referencia));
+    box.innerHTML = `<div class="panel p-3"><div class="fw-semibold mb-1" style="color:var(--ink)">Preencher custos pela SINAPI</div>
+      <div class="small text-muted mb-2">Usa o código de cada item (coluna Código) para buscar o custo unitário sem BDI. Itens de outras fontes (SICRO, composições próprias) não são alterados.</div>
+      <div class="row g-2 align-items-end"><div class="col-lg-7"><select class="form-select form-select-sm" id="baseSin">${ordenadas.map((b, i) => `<option value="${i}">${esc(rotulo(b))}</option>`).join('')}</select></div>
+        <div class="col-lg-3"><div class="form-check"><input class="form-check-input" type="checkbox" id="soVazios" checked><label class="form-check-label small" for="soVazios">Só itens sem custo</label></div></div>
+        <div class="col-lg-2 d-grid"><button class="btn btn-sm btn-primary" id="aplicarSin">Aplicar</button></div></div>
+      <div id="resSin" class="mt-2 small"></div></div>`;
+    $('#aplicarSin').addEventListener('click', async () => {
+      const b = ordenadas[Number($('#baseSin').value)];
+      try {
+        clearTimeout(timer);
+        await api(`/api/orcamentos/${O.id}`, { method: 'PUT', body: { titulo: O.titulo, bdi: O.bdi, bdiMaterial: O.bdiMaterial, itens: O.itens, proposta: O.proposta } });
+        const r = await api(`/api/orcamentos/${O.id}/sinapi`, { method: 'POST', body: { uf: b.uf, referencia: b.referencia, regime: b.regime, soVazios: $('#soVazios').checked } });
+        Object.assign(O, { itens: r.orcamento.itens, calculo: r.orcamento.calculo, readequada: r.orcamento.readequada });
+        desenharTabela(O.calculo);
+        $('#resSin').innerHTML = `<span class="chip chip-brand">${r.preenchidos} custo(s) preenchido(s)</span> ${r.naoEncontrados.length ? `<span class="text-muted">Não encontrados nesta base: ${esc(r.naoEncontrados.slice(0, 20).join(', '))}${r.naoEncontrados.length > 20 ? '…' : ''}</span>` : ''}`;
+      } catch (err) { $('#resSin').innerHTML = erro(err.message); }
+    });
+  }
+
+  /* --- Edital (PDF) --- */
+  function abaEdital() {
+    const e = O.edital;
+    $('#abaOrc').innerHTML = `<div class="panel p-3 mb-3"><div class="fw-semibold mb-1" style="color:var(--ink)">Ler o edital (PDF)</div>
+        <div class="small text-muted mb-2">Extraímos objeto, órgão, data da sessão, critério, valor estimado, documentos de habilitação exigidos e, se houver, a planilha orçamentária. Confira sempre no edital: a leitura automática pode errar. PDFs digitalizados (imagem) não têm texto para ler.</div>
+        <input class="form-control" type="file" id="arqEdital" accept="application/pdf,.pdf"><div id="lendoEdital" class="mt-2"></div></div>
+      <div id="resEdital">${e ? '' : vazio('bi-file-earmark-pdf', 'Envie o PDF do edital para ver o resumo.')}</div>`;
+    if (e) desenharEdital(e, null);
+    $('#arqEdital').addEventListener('change', async (ev) => {
+      const f = ev.target.files[0]; if (!f) return;
+      if (f.size > 40 * 1024 * 1024) { toast('PDF maior que 40 MB'); return; }
+      $('#lendoEdital').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo o edital… (PDFs grandes levam alguns segundos)';
+      try {
+        const r = await fetch('/api/orcamentos/ler-edital', { method: 'POST', body: f, headers: { 'Content-Type': 'application/pdf', 'X-Radar-Upload': '1' } });
+        const d = await r.json(); if (!r.ok) throw new Error(d.erro);
+        if (!viva()) return;
+        $('#lendoEdital').innerHTML = d.aviso ? `<div class="alert alert-warning py-2 mb-0">${esc(d.aviso)}</div>` : `<span class="small text-muted">${d.paginas} página(s) lidas.</span>`;
+        const salvo = { info: d.info, exigencias: d.exigencias, arquivo: f.name, paginas: d.paginas };
+        const r2 = await api(`/api/orcamentos/${O.id}`, { method: 'PUT', body: { edital: salvo } });
+        O.edital = r2.edital;
+        desenharEdital(O.edital, d.itens);
+      } catch (err) { $('#lendoEdital').innerHTML = erro(err.message); }
+    });
+  }
+
+  async function desenharEdital(e, itensLidos) {
+    const i = e.info || {};
+    const campo = (rot, v) => (v ? `<div class="col-6 col-lg-4"><div class="small text-muted">${rot}</div><div class="fw-medium" style="color:var(--ink)">${esc(v)}</div></div>` : '');
+    const docs = USUARIO ? await api('/api/documentos').catch(() => []) : [];
+    if (!viva()) return;
+    TIPOS_DOC ??= await api('/api/documentos/tipos').catch(() => ({}));
+    const situacaoDoc = (tipo) => {
+      const meus = docs.filter((d) => d.tipo === tipo);
+      if (!meus.length) return '<span class="chip chip-red"><i class="bi bi-x-circle"></i> Não está na sua pasta</span>';
+      if (meus.some((d) => d.status === 'em_dia' || d.status === 'sem_validade')) return '<span class="chip chip-brand"><i class="bi bi-check-circle"></i> Em dia</span>';
+      if (meus.some((d) => d.status === 'vencendo')) return '<span class="chip chip-amber"><i class="bi bi-exclamation-circle"></i> Vencendo</span>';
+      return '<span class="chip chip-red"><i class="bi bi-x-circle"></i> Vencido</span>';
+    };
+    $('#resEdital').innerHTML = `
+      <div class="panel p-3 mb-3"><div class="d-flex align-items-center gap-2 mb-2"><span class="fw-semibold" style="color:var(--ink)">Resumo do edital</span>
+        ${e.arquivo ? `<span class="small text-muted">${esc(e.arquivo)}${e.paginas ? ` · ${e.paginas} pág.` : ''}</span>` : ''}</div>
+        ${i.objeto ? `<p class="mb-3">${esc(i.objeto)}</p>` : '<p class="text-muted small">Não encontramos o objeto no texto.</p>'}
+        <div class="row g-3">${campo('Órgão', i.orgao)}${campo('Modalidade', [i.modalidade, i.numero && `nº ${i.numero}`].filter(Boolean).join(' '))}${campo('Sessão pública', i.sessao)}
+          ${campo('Critério de julgamento', i.criterio)}${campo('Modo de disputa', i.modoDisputa)}${campo('Valor estimado', i.valorEstimado != null ? fmtR(i.valorEstimado) : '')}
+          ${campo('BDI de referência do edital', i.bdiEdital != null ? fmtP(i.bdiEdital) : '')}${campo('Garantia', i.garantia)}${campo('Capital/patrimônio mínimo', i.capitalMinimo)}
+          ${campo('Participação', i.exclusivoMeEpp ? 'Exclusiva para ME/EPP' : '')}</div>
+        ${i.bdiEdital != null && O.calculo ? `<div class="small mt-3 ${Math.abs(i.bdiEdital - O.calculo.bdi) > 0.01 ? 'text-danger' : 'text-muted'}">Seu BDI: ${fmtP(O.calculo.bdi)} ${Math.abs(i.bdiEdital - O.calculo.bdi) > 0.01 ? '— diferente do BDI do edital. Confira na aba BDI.' : '— igual ao do edital.'}</div>` : ''}
+      </div>
+      <h2 class="section-title">Documentos de habilitação citados no edital</h2>
+      ${e.exigencias?.length ? `<div class="panel">${e.exigencias.map((x, k) => `<div class="d-flex flex-wrap align-items-center gap-3 p-3 ${k ? 'border-top' : ''}">
+          <div class="flex-grow-1" style="min-width:220px"><div class="fw-semibold" style="color:var(--ink)">${esc(TIPOS_DOC[x.tipo]?.nome || x.tipo)}</div>
+          <div class="small text-muted">pág. ${x.pagina}: "${esc(x.trecho.slice(0, 160))}…"</div></div><div class="ms-auto">${situacaoDoc(x.tipo)}</div></div>`).join('')}</div>
+        <div class="small text-muted mt-2">A comparação é com a sua pasta de <a href="#documentos">Documentos</a>. Confira a lista completa de exigências no edital.</div>`
+        : '<p class="text-muted small">Não encontramos exigências de habilitação conhecidas no texto.</p>'}
+      ${itensLidos ? `<h2 class="section-title">Planilha encontrada no PDF <span class="small text-muted fw-normal">${itensLidos.length} item(ns)</span></h2>
+        ${itensLidos.length ? `<div class="panel table-responsive"><table class="table table-sm small align-middle mb-0"><thead><tr class="text-muted"><th class="fw-medium ps-3">Item</th><th class="fw-medium">Código</th><th class="fw-medium">Descrição</th><th class="fw-medium">Unid.</th><th class="fw-medium text-end">Qtd</th><th class="fw-medium text-end pe-3">Preço unit.</th></tr></thead>
+          <tbody>${itensLidos.slice(0, 300).map((x) => `<tr><td class="ps-3">${esc(x.item)}</td><td>${esc([x.codigo, x.fonte].filter(Boolean).join(' · '))}</td><td>${esc(x.descricao.slice(0, 120))}</td><td>${esc(x.unidade)}</td><td class="text-end">${fmtNum(x.quantidade)}</td><td class="text-end pe-3">${fmtR(x.referencia)}</td></tr>`).join('')}</tbody></table></div>
+          <div class="d-flex flex-wrap gap-2 align-items-center mt-2"><select class="form-select form-select-sm" id="modoEd" style="max-width:200px"><option value="substituir">Substituir itens</option><option value="somar">Somar aos atuais</option></select>
+            <button class="btn btn-sm btn-primary" id="importarEd">Importar ${itensLidos.length} item(ns) para a planilha</button><span class="small text-muted">O preço unitário do edital vira o teto (referência).</span></div>`
+          : '<p class="text-muted small">Não encontramos uma tabela de itens no PDF. Se o edital trouxer a planilha em Excel, importe na aba Planilha.</p>'}` : ''}`;
+    $('#importarEd')?.addEventListener('click', () => {
+      const novos = itensLidos.map((x) => ({ codigo: x.codigo, fonte: x.fonte, descricao: x.descricao, unidade: x.unidade, quantidade: x.quantidade, referencia: x.referencia, custo: 0, tipo: 'servico' }));
+      O.itens = $('#modoEd').value === 'somar' ? O.itens.concat(novos) : novos;
+      toast(`${novos.length} itens importados`);
+      salvar(true);
+      aba = 'planilha'; desenharAba();
+    });
+  }
+
 
   desenharAba();
 }

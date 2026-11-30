@@ -331,6 +331,41 @@ await teste('orçamento de outra conta/sem login é bloqueado', async () => {
   const r = await fetch(`${BASE}/api/orcamentos/${orcId}`);
   espera(r.status === 401, `HTTP ${r.status}`);
 });
+// PDF mínimo com texto (uma linha por instrução), para testar a leitura de edital
+function pdfDeTexto(linhas) {
+  const esc = (t) => t.replace(/[\\()]/g, (c) => '\\' + c);
+  const conteudo = 'BT /F1 9 Tf ' + linhas.map((l, i) => `1 0 0 1 40 ${800 - i * 14} Tm (${esc(l)}) Tj`).join(' ') + ' ET';
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${Buffer.byteLength(conteudo, 'latin1')} >>\nstream\n${conteudo}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'];
+  let pdf = '%PDF-1.4\n'; const offs = [];
+  objs.forEach((o, i) => { offs.push(Buffer.byteLength(pdf, 'latin1')); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = Buffer.byteLength(pdf, 'latin1');
+  pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(pdf, 'latin1');
+}
+await teste('ler edital em PDF (informações, exigências e itens)', async () => {
+  const pdf = pdfDeTexto(['PREFEITURA MUNICIPAL DE TESTE', 'CONCORRENCIA ELETRONICA N. 7/2026', 'OBJETO: reforma da quadra poliesportiva da escola municipal.', '',
+    'A sessao publica sera no dia 10/12/2026 as 09h00. Criterio: menor preco global.', 'Certidao Negativa de Debitos Trabalhistas (CNDT) e Certificado de Regularidade do FGTS.',
+    '1.1 94965 SINAPI Concreto fck 25 MPa preparo mecanico M3 18,50 612,44 11.330,14', '1.2 88489 SINAPI Pintura latex acrilica duas demaos M2 980,00 16,31 15.983,80']);
+  const r = await fetch(`${BASE}/api/orcamentos/ler-edital`, { method: 'POST', body: pdf, headers: { Cookie: cookie, 'Content-Type': 'application/pdf', 'X-Radar-Upload': '1' } });
+  const d = await r.json();
+  espera(r.ok, JSON.stringify(d));
+  espera(d.info.numero === '7/2026' && d.info.sessao?.startsWith('10/12/2026') && /quadra/.test(d.info.objeto || ''), 'informações: ' + JSON.stringify(d.info));
+  espera(d.exigencias.some((x) => x.tipo === 'cndt') && d.exigencias.some((x) => x.tipo === 'fgts'), 'exigências: ' + d.exigencias.map((x) => x.tipo));
+  espera(d.itens.length === 2 && d.itens[0].codigo === '94965' && d.itens[0].quantidade === 18.5 && d.itens[1].referencia === 16.31, 'itens: ' + JSON.stringify(d.itens));
+});
+await teste('arquivo que não é PDF é recusado', async () => {
+  const r = await fetch(`${BASE}/api/orcamentos/ler-edital`, { method: 'POST', body: 'não é pdf', headers: { Cookie: cookie, 'Content-Type': 'application/pdf', 'X-Radar-Upload': '1' } });
+  espera(r.status === 400, `HTTP ${r.status}`);
+});
+await teste('SINAPI: só o administrador importa base; usuário consulta', async () => {
+  const r = await fetch(`${BASE}/api/sinapi/importar?uf=SP&referencia=2026-10&regime=desonerado&nome=x.xlsx`, { method: 'POST', body: 'x', headers: { Cookie: cookie, 'Content-Type': 'application/octet-stream', 'X-Radar-Upload': '1' } });
+  espera(r.status === 403, `importar: HTTP ${r.status}`);
+  espera((await req('GET', '/api/sinapi/bases')).status === 200, 'bases');
+  const a = await req('POST', `/api/orcamentos/${orcId}/sinapi`, { uf: 'SP', referencia: '1999-01', regime: 'desonerado' });
+  espera(a.status === 200 && a.data.preenchidos === 0, JSON.stringify(a.data).slice(0, 150));
+});
 await teste('excluir orçamento', async () => {
   espera((await req('DELETE', `/api/orcamentos/${orcId}`)).status === 204, 'não excluiu');
 });
