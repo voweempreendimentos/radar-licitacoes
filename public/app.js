@@ -73,6 +73,8 @@ const cabecalho = (titulo, sub = '') => `<div class="page-head"><h1 class="page-
 const vazio = (icone, msg) => `<div class="empty"><div class="ico tone-brand"><i class="bi ${icone}"></i></div><p class="mb-0 text-muted">${msg}</p></div>`;
 
 /* ---------- Componentes ---------- */
+// Use em páginas que esperam dados: const viva = paginaViva(); ... await ...; if (!viva()) return;
+const paginaViva = () => { const id = navId; return () => id === navId; };
 const loading = (h = 120) => `<div class="skeleton" style="height:${h}px"></div>`;
 const erro = (msg) => `<div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> ${esc(msg)}</div>`;
 
@@ -325,8 +327,10 @@ async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine fi
   $('#verMercado').classList.toggle('d-none', !p.q);
   $('#criarAlerta').href = '#alertas?' + new URLSearchParams({ q: p.q, uf: p.uf, modalidade: p.modalidade, valorMin: p.valorMin, valorMax: p.valorMax });
 
+  const viva = paginaViva();
   try {
     const r = await api('/api/busca?' + new URLSearchParams({ ...p, tam: 20 }));
+    if (!viva()) return;
     const pag = Number(p.pagina);
     $('#res').innerHTML = `<div class="result-count"><span><b>${fmtNum(r.total)}</b> licitação(ões)</span>
         ${r.fonte === 'pncp' && abertas ? '<span class="chip">consulta direta ao PNCP — filtros de valor disponíveis após a primeira carga</span>' : ''}
@@ -335,7 +339,7 @@ async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine fi
       <div id="lista">${r.items.map((it) => cardLicitacao(it, p.q)).join('') || vazio('bi-search', 'Nenhuma licitação encontrada. Tente outras palavras ou menos filtros.')}</div>
       ${paginacao(r.total, pag, 20, (n) => '#busca?' + new URLSearchParams({ ...p, pagina: n }))}`;
     bindLista($('#lista'), r.items);
-  } catch (e) { $('#res').innerHTML = erro(e.message); }
+  } catch (e) { if (viva()) $('#res').innerHTML = erro(e.message); }
 }
 
 function pgVencendo(params) {
@@ -366,7 +370,9 @@ function pgPerto(params) {
   });
 
   if (!p.lat) return;
+  const viva = paginaViva();
   api('/api/perto?' + new URLSearchParams({ ...p, tam: 20 })).then((r) => {
+    if (!viva()) return;
     $('#res').innerHTML = `<div class="result-count"><span><b>${fmtNum(r.total)}</b> licitação(ões) em ${fmtNum(r.municipios)} município(s) até ${esc(p.raio)} km${r.cidadeMaisProxima ? ` de <b>${esc(r.cidadeMaisProxima)}</b>` : ''}</span></div>
       <div id="lista">${r.items.map((it) => cardLicitacao(it, p.q)).join('') || vazio('bi-geo', 'Nenhuma licitação aberta por perto. Tente um raio maior.')}</div>
       ${paginacao(r.total, Number(p.pagina), 20, (n) => '#perto?' + new URLSearchParams({ ...p, pagina: n }))}`;
@@ -377,7 +383,9 @@ function pgPerto(params) {
 async function pgFavoritos() {
   view.innerHTML = `${cabecalho('Favoritos', 'Licitações que você salvou para acompanhar.')}<div id="lista"></div>`;
   if (!USUARIO) { $('#lista').innerHTML = pedirLogin('Entre na sua conta para salvar e ver suas licitações favoritas.'); return; }
+  const viva = paginaViva();
   const items = await api('/api/favoritos').catch(() => []);
+  if (!viva()) return;
   $('#lista').innerHTML = items.map((it) => cardLicitacao(it)).join('') || vazio('bi-star', 'Clique na estrela de uma licitação para salvá-la aqui.');
   bindLista($('#lista'), items);
 }
@@ -408,8 +416,10 @@ async function pgAlertas(params) {
     </form>
     <h2 class="section-title">Meus alertas <span class="small text-muted fw-normal" id="qtdAlertas"></span></h2><div id="listaAlertas">${loading(80)}</div>`;
 
+  const viva = paginaViva();
   const carregar = async () => {
     const list = await api('/api/alertas');
+    if (!viva()) return;
     $('#qtdAlertas').textContent = `${list.length} de ${USUARIO.planoInfo.maxAlertas} no plano ${USUARIO.planoInfo.nome}`;
     $('#listaAlertas').innerHTML = list.length ? `<div class="panel">${list.map((a, i) => `
       <div class="d-flex align-items-center gap-3 p-3 ${i ? 'border-top' : ''}">
@@ -606,8 +616,10 @@ async function pgAdmin() {
   if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Acesso restrito ao administrador.'); return; }
   $('#corpo').innerHTML = `<div class="panel p-3 p-md-4 mb-4" id="syncBox">${loading(40)}</div>
     <h2 class="section-title">Usuários</h2><div id="usuarios">${loading(100)}</div>`;
+  const viva = paginaViva();
   const carregarSync = async () => {
     const s = await api('/api/admin/sync');
+    if (!viva()) return;
     $('#syncBox').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-3">
       <span class="ico tone-brand rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi bi-database"></i></span>
       <div><div class="fw-semibold" style="color:var(--ink)">${fmtNum(s.abertas)} licitações abertas na base</div>
@@ -621,6 +633,7 @@ async function pgAdmin() {
   };
   const carregarUsuarios = async () => {
     const us = await api('/api/admin/usuarios');
+    if (!viva()) return;
     $('#usuarios').innerHTML = `<div class="panel table-responsive"><table class="table align-middle mb-0">
       <thead><tr class="small text-muted"><th class="fw-medium ps-3">Nome</th><th class="fw-medium">E-mail</th><th class="fw-medium">Cadastro</th><th class="fw-medium">Alertas</th><th class="fw-medium">Plano</th><th></th></tr></thead>
       <tbody>${us.map((u) => `<tr><td class="ps-3">${esc(u.nome)} ${u.admin ? '<span class="chip chip-brand">admin</span>' : ''}</td><td>${esc(u.email)}</td>
@@ -674,7 +687,9 @@ async function atualizarAvisoDocs() {
 async function pgDocumentos() {
   view.innerHTML = `${cabecalho('Documentos da empresa', 'Guarde certidões e documentos de habilitação e seja avisado antes de vencerem.')}<div id="corpo"></div>`;
   if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para organizar os documentos da sua empresa.'); return; }
+  const viva = paginaViva();
   TIPOS_DOC ??= await api('/api/documentos/tipos');
+  if (!viva()) return;
   const grupos = {};
   for (const [k, t] of Object.entries(TIPOS_DOC)) (grupos[t.grupo] ??= []).push([k, t]);
   const optsTipo = '<option value="">Tipo de documento…</option>' + Object.entries(grupos).map(([g, ts]) =>
@@ -725,6 +740,7 @@ async function pgDocumentos() {
   let docs = [];
   const carregar = async () => {
     docs = await api('/api/documentos');
+    if (!viva()) return;
     const c = (s) => docs.filter((d) => d.status === s).length;
     const tile = (tom, icone, n, lbl) => `<div class="col-6 col-xl-3"><div class="kpi"><span class="ico tone-${tom}"><i class="bi ${icone}"></i></span><div class="num">${n}</div><div class="lbl">${lbl}</div></div></div>`;
     $('#resumoDocs').innerHTML = tile('brand', 'bi-check-circle', c('em_dia'), 'Em dia') + tile('amber', 'bi-exclamation-circle', c('vencendo'), 'Vencem em até 15 dias')
@@ -832,8 +848,10 @@ async function pgLances() {
       location.hash = `lance?id=${p.id}`;
     } catch (err) { $('#msgNova').innerHTML = erro(err.message); }
   });
+  const viva = paginaViva();
   try {
     const lista = await api('/api/lances');
+    if (!viva()) return;
     $('#listaPlan').innerHTML = lista.length ? `<div class="panel">${lista.map((p, i) => `
       <a class="d-flex flex-wrap align-items-center gap-3 p-3 ${i ? 'border-top' : ''}" style="color:inherit" href="#lance?id=${p.id}">
         <span class="ico tone-brand rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi bi-calculator"></i></span>
@@ -848,7 +866,9 @@ async function pgLance(params) {
   view.innerHTML = `<div id="corpo">${loading(400)}</div>`;
   if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para usar o assistente de lances.'); return; }
   let P;
-  try { P = await api(`/api/lances/${encodeURIComponent(params.id)}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  const viva = paginaViva();
+  try { P = await api(`/api/lances/${encodeURIComponent(params.id)}`); } catch (e) { if (viva()) $('#corpo').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
   const rota = location.hash;
   let timer, itemSel = 0;
 
@@ -859,7 +879,7 @@ async function pgLance(params) {
       try {
         const r = await api(`/api/lances/${P.id}`, { method: 'PUT', body: { titulo: P.titulo, sessaoEm: P.sessaoEm || '', lembreteMin: P.lembreteMin, parametros: P.parametros, itens: P.itens } });
         P.registros = r.registros;
-        if (location.hash === rota) $('#statusSalvo').innerHTML = '<i class="bi bi-check2"></i> Salvo';
+        if (viva()) $('#statusSalvo').innerHTML = '<i class="bi bi-check2"></i> Salvo';
       } catch (err) { $('#statusSalvo').textContent = 'Erro ao salvar'; toast(err.message); }
     }, 700);
   };
@@ -1199,7 +1219,9 @@ function pgInicio() {
     <div class="cta-final"><div class="fw-semibold fs-5" style="color:var(--ink)">Pronto para encontrar sua próxima venda?</div>
       <a class="btn btn-primary btn-lg px-4 mt-3" href="#entrar?aba=cadastro">Começar grátis</a></div>
     ${rodapeLegal()}`;
+  const viva = paginaViva();
   api('/api/estatisticas').then((s) => {
+    if (!viva()) return;
     $('#heroNums').innerHTML = [[fmtNum(s.abertas), 'licitações abertas agora'], [fmtNum(s.publicadasHoje), 'publicadas hoje'], ['27', 'estados monitorados']]
       .map(([n, l]) => `<div><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
   }).catch(() => {});
@@ -1333,8 +1355,10 @@ async function pgOrcamentos() {
     try { const o = await api('/api/orcamentos', { method: 'POST', body: { titulo: e.target.titulo.value } }); location.hash = `orcamento?id=${o.id}&aba=planilha&importar=1`; }
     catch (err) { $('#msgNovoOrc').innerHTML = erro(err.message); }
   });
+  const viva = paginaViva();
   try {
     const lista = await api('/api/orcamentos');
+    if (!viva()) return;
     $('#listaOrc').innerHTML = lista.length ? `<div class="panel">${lista.map((o, i) => `
       <a class="d-flex flex-wrap align-items-center gap-3 p-3 ${i ? 'border-top' : ''}" style="color:inherit" href="#orcamento?id=${o.id}">
         <span class="ico tone-brand rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi bi-clipboard-data"></i></span>
@@ -1350,8 +1374,10 @@ async function pgOrcamento(params) {
   view.innerHTML = `<div id="corpo">${loading(400)}</div>`;
   if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para montar orçamentos.'); return; }
   let O;
+  const viva = paginaViva();
   try { O = await api(`/api/orcamentos/${encodeURIComponent(params.id)}`); REF_TCU ??= await api('/api/orcamentos/referencia-bdi'); }
-  catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  catch (e) { if (viva()) $('#corpo').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
   const rota = location.hash;
   let aba = params.aba || (O.itens.length ? 'painel' : 'planilha');
   let timer;
@@ -1363,7 +1389,7 @@ async function pgOrcamento(params) {
       try {
         const r = await api(`/api/orcamentos/${O.id}`, { method: 'PUT', body: { titulo: O.titulo, bdi: O.bdi, bdiMaterial: O.bdiMaterial, itens: O.itens, proposta: O.proposta } });
         O.calculo = r.calculo; O.readequada = r.readequada;
-        if (location.hash !== rota && !location.hash.startsWith('#orcamento?id=' + O.id)) return;
+        if (!viva()) return;
         $('#statusOrc').innerHTML = '<i class="bi bi-check2"></i> Salvo';
         desenharAba(true);
       } catch (err) { $('#statusOrc').textContent = 'Erro ao salvar'; toast(err.message); }
@@ -1654,7 +1680,9 @@ const rotas = {
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
   conta: pgConta, planos: pgPlanos, admin: pgAdmin, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
+let navId = 0; // muda a cada troca de página: respostas atrasadas de uma página antiga são descartadas
 function router() {
+  navId++;
   clearTimeout(statsTimer);
   clearTimeout(mercadoTimer);
   const [rota, qs] = (location.hash.slice(1) || (USUARIO ? 'painel' : 'inicio')).split('?');
