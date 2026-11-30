@@ -388,6 +388,31 @@ await teste('pacote do edital (ZIP com PDF + planilha) monta a planilha sozinho'
   espera(pdf.ok && b.subarray(0, 5).toString() === '%PDF-' && b.length > 1500, `PDF HTTP ${pdf.status} ${b.length} bytes`);
   await req('DELETE', `/api/orcamentos/${o.data.id}`);
 });
+await teste('pacote lê BDI e composições e readequa tudo no PDF/Excel', async () => {
+  const { default: JSZip } = await import('jszip');
+  const z = new JSZip();
+  z.file('Edital.pdf', pdfDeTexto(['PREFEITURA MUNICIPAL DE TESTE', 'CONCORRENCIA N. 7/2026', 'OBJETO: reforma de escola.', 'Valor total estimado: R$ 1.250,00.']));
+  z.file('BDI.pdf', pdfDeTexto(['COMPOSICAO DO BDI', 'Administracao Central (AC) 4,00%', 'Seguro e Garantia (S+G) 0,80%', 'Risco (R) 1,27%',
+    'Despesas Financeiras (DF) 1,23%', 'Lucro (L) 7,40%', 'PIS 0,65%', 'COFINS 3,00%', 'ISS 2,00%', 'BDI ADOTADO 25,00%']));
+  z.file('Composicoes.pdf', pdfDeTexto(['COMPOSICOES DE CUSTO UNITARIO', 'COMPOSICAO 1 PINTURA LATEX M2 10,00',
+    'SINAPI 88310 PINTOR COM ENCARGOS H 0,2000 R$ 30,0000 R$ 6,00', 'SINAPI 7356 TINTA LATEX L 0,4000 R$ 10,0000 R$ 4,00']));
+  z.file('Planilha.csv', 'Item;Código;Descrição;Unidade;Quantidade;Preço unitário\n1;1;Pintura latex;m2;100;12,50\n');
+  const zip = await z.generateAsync({ type: 'nodebuffer' });
+  const o = await req('POST', '/api/orcamentos', { titulo: 'Novo orçamento' });
+  const r = await fetch(`${BASE}/api/orcamentos/${o.data.id}/pacote?nome=edital.zip`, { method: 'POST', body: zip, headers: { Cookie: cookie, 'Content-Type': 'application/zip', 'X-Radar-Upload': '1' } });
+  const d = await r.json();
+  espera(r.ok, JSON.stringify(d).slice(0, 200));
+  const ax = d.orcamento.anexos || {};
+  espera(ax.bdiEdital?.adotado === 25 || d.orcamento.bdi?.adotado === 25, 'BDI adotado: ' + JSON.stringify(ax.bdiEdital || d.orcamento.bdi).slice(0, 150));
+  espera(ax.composicoes?.length === 1 && ax.composicoes[0].insumos.length === 2, 'composições: ' + JSON.stringify(ax.composicoes).slice(0, 150));
+  await req('PUT', `/api/orcamentos/${o.data.id}`, { proposta: { modo: 'desconto', desconto: 20, metodo: 'linear' } });
+  const x = await fetch(`${BASE}/api/orcamentos/${o.data.id}/excel?tipo=proposta`, { headers: { Cookie: cookie } });
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(await x.arrayBuffer()));
+  const nomes = wb.worksheets.map((w) => w.name).join(',');
+  espera(/BDI/.test(nomes) && /Composi/.test(nomes), 'abas: ' + nomes);
+  await req('DELETE', `/api/orcamentos/${o.data.id}`);
+});
 await teste('dados da empresa salvos na conta', async () => {
   const r = await req('PUT', '/api/me', { empresa: { razao: 'Empresa Teste Ltda', cnpj: '00.000.000/0001-00', validade: '60' } });
   espera(r.data.empresa?.razao === 'Empresa Teste Ltda', JSON.stringify(r.data.empresa));

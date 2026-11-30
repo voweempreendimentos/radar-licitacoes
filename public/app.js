@@ -1836,18 +1836,28 @@ async function pgOrcamento(params) {
       if (meus.some((d) => d.status === 'vencendo')) return '<span class="chip chip-amber"><i class="bi bi-exclamation-circle"></i> Vencendo</span>';
       return '<span class="chip chip-red"><i class="bi bi-x-circle"></i> Vencido</span>';
     };
-    const valorEdital = c.totais.referencia ?? c.totais.preco;
-    const confere = i.valorEstimado && valorEdital ? Math.abs(valorEdital - i.valorEstimado) / i.valorEstimado < 0.01 : null;
+    const valorEdital = i.valorEstimado || c.totais.referencia || c.totais.preco;
+    const ax = O.anexos || {};
+    const pecas = [
+      `planilha com ${O.itens.length} itens`,
+      ax.bdiEdital && `BDI ${fmtP(c.bdi)}`,
+      ax.composicoes?.length && `${ax.composicoes.length} composições`,
+      ax.cronograma && `cronograma de ${ax.cronograma.meses} meses`,
+    ].filter(Boolean);
+    const somaItens = c.totais.referencia ?? c.totais.preco;
+    const confere = i.valorEstimado && somaItens ? Math.abs(somaItens - i.valorEstimado) < Math.max(1, i.valorEstimado * 0.0005) : null;
     const p = O.proposta || {};
     const emp = USUARIO.empresa || {};
     $('#resEdital').innerHTML = `
       ${O.itens.length ? `<div class="panel p-3 mb-3 pronto">
         <div class="d-flex flex-wrap align-items-center gap-3">
           <span class="ico tone-brand rounded-3 d-grid" style="width:44px;height:44px;place-items:center;font-size:1.3rem"><i class="bi bi-check2-circle"></i></span>
-          <div class="flex-grow-1"><div class="fw-semibold" style="color:var(--ink)">Planilha pronta: ${O.itens.length} item(ns) · valor do edital ${fmtR(valorEdital)}</div>
-            <div class="small text-muted">${e.origemItens ? `Itens lidos de "${esc(e.origemItens.split('/').pop())}". ` : ''}${confere === true ? '<span class="text-success"><i class="bi bi-check-circle"></i> A soma confere com o valor estimado do edital.</span>' : confere === false ? `<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> A soma não confere com o valor estimado do edital (${fmtR(i.valorEstimado)}). Confira os itens na aba Planilha.</span>` : 'Confira os itens na aba Planilha.'}</div></div>
+          <div class="flex-grow-1"><div class="fw-semibold" style="color:var(--ink)">Pronto: ${pecas.join(' · ')}</div>
+            <div class="small" style="color:var(--ink)">Valor do edital: <b>${fmtR(valorEdital)}</b>${c.totais.custo ? ` · custo direto (sem BDI): ${fmtR(c.totais.custo)}` : ''}</div>
+            <div class="small text-muted">${e.origemItens ? `Itens lidos de "${esc(e.origemItens.split('/').pop())}". ` : ''}${confere === true ? '<span class="text-success"><i class="bi bi-check-circle"></i> A soma confere com o valor estimado do edital.</span>' : confere === false ? `<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> A soma dos itens (${fmtR(somaItens)}) não confere com o valor estimado do edital (${fmtR(i.valorEstimado)}). Confira os itens na aba Planilha.</span>` : 'Confira os itens na aba Planilha.'}</div></div>
           <button class="btn btn-sm btn-ghost" data-ir="planilha">Ver planilha</button>
         </div>
+        ${(ax.avisos || []).map((a) => `<div class="alert alert-warning py-2 small mt-2 mb-0"><i class="bi bi-exclamation-triangle"></i> ${esc(a)}</div>`).join('')}
         <hr>
         <div class="fw-semibold mb-2" style="color:var(--ink)">Ganhou? Informe o resultado e baixe a proposta readequada</div>
         <form class="row g-2 align-items-end" id="fRapida">
@@ -1890,10 +1900,11 @@ async function pgOrcamento(params) {
           const rd = r.readequada;
           if (!rd || rd.erro) throw new Error(rd?.erro || 'Não foi possível readequar');
           $('#resRapida').innerHTML = `<div class="alert alert-success mb-0 d-flex flex-wrap align-items-center gap-2"><div><b>Proposta pronta: ${fmtR(rd.total)}</b> ${Math.abs(rd.diferenca) < 0.005 ? '(fecha exatamente no valor)' : `(sobra de ${fmtR(rd.diferenca)})`} · desconto ${fmtP(rd.descontoGlobal)}</div>
-            <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-primary" href="/api/orcamentos/${O.id}/pdf?tipo=proposta"><i class="bi bi-download"></i> PDF</a>
+            <div class="ms-auto d-flex gap-2"><a class="btn btn-sm btn-primary" href="/api/orcamentos/${O.id}/pdf?tipo=proposta" title="Planilha readequada${ax.bdiEdital ? ', BDI' : ''}${ax.composicoes?.length ? ', composições' : ''}${ax.cronograma ? ', cronograma' : ''}"><i class="bi bi-download"></i> PDF completo</a>
             <a class="btn btn-sm btn-ghost" href="/api/orcamentos/${O.id}/excel?tipo=proposta"><i class="bi bi-file-earmark-excel"></i> Excel</a>
             <button type="button" class="btn btn-sm btn-ghost" data-ir="proposta">Ver itens</button></div></div>
-            ${rd.avisos.map((a) => `<div class="alert alert-warning py-2 mt-2 mb-0">${esc(a)}</div>`).join('')}`;
+            ${rd.avisos.map((a) => `<div class="alert ${/inexequ|abaixo do custo/.test(a) ? 'alert-danger' : 'alert-warning'} py-2 mt-2 mb-0 small">${esc(a)}</div>`).join('')}
+            <div class="small text-muted mt-2">O PDF e o Excel trazem: planilha orçamentária readequada${ax.bdiEdital ? ', composição do BDI' : ''}${ax.composicoes?.length ? `, ${ax.composicoes.length} composições de custo unitário readequadas` : ''}${ax.cronograma ? ', cronograma físico-financeiro readequado' : ''}.</div>`;
           $('#resRapida').querySelector('[data-ir]').addEventListener('click', () => { aba = 'proposta'; desenharAba(); });
           // baixa o PDF na hora
           const a = document.createElement('a'); a.href = `/api/orcamentos/${O.id}/pdf?tipo=proposta`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();

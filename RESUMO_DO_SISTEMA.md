@@ -45,6 +45,16 @@ de habilitação em dia e calcular lances.
   valor estimado, BDI, garantia, capital mínimo, documentos de habilitação (comparados com a pasta Documentos) e a
   planilha orçamentária — lida pela posição das colunas (descrições em várias linhas, tabelas em várias páginas).
   PDF digitalizado (imagem) não tem texto: não há OCR.
+  **Pacote do edital** (`lib/pacote.js`): o usuário solta o PDF ou ZIP inteiro; o sistema escolhe o PDF do edital,
+  a planilha orçamentária (custo sem BDI e preço com BDI), e lê os anexos (`lib/anexos.js`): **composição do BDI**
+  (inclusive o "BDI adotado", que prevalece sobre a fórmula), **composições de custo unitário** (fonte, código,
+  coeficiente, preço) e **cronograma físico-financeiro** (percentuais por mês). Avisa inconsistências do edital
+  (total declarado ≠ soma dos itens, BDI adotado ≠ fórmula, etapa sem meses, composição que não fecha).
+  Ao informar o desconto ou o valor final, **readequa tudo**: preço = custo readequado × (1 + BDI), centavos
+  ajustados para fechar o valor exato, composições com insumos reescalados e cronograma recalculado; avisa se
+  ficar abaixo de 75% do orçado (Lei 14.133, art. 59 §4º — presunção de inexequibilidade).
+  Gera **PDF completo** (planilha por etapas com subtotais, BDI, composições, cronograma, assinatura) e **Excel**
+  com 4 abas (Proposta readequada, BDI, Composições, Cronograma).
   **Base SINAPI** (`lib/sinapi.js`): o administrador envia o .xlsx oficial da Caixa (formato antigo por UF ou o
   nacional de 2025 com abas ISD/ICD/CSD/CCD); o orçamento preenche os custos pelo código, por UF/mês/regime.
 - **Análise de mercado**: para um produto, lê licitações encerradas com resultado e mostra preços pagos
@@ -78,6 +88,11 @@ lib/documentos.js    Documentos da empresa e avisos de vencimento
 lib/lances.js        Assistente de lances e lembretes de sessão
 lib/notificar.js     Envio de e-mail (SMTP) e WhatsApp (CallMeBot)
 lib/orcamento.js     Orçamento: BDI (TCU), preços, teto, curva ABC, proposta readequada, leitura de planilha, Excel
+lib/edital.js        Leitura do edital em PDF (texto por posição, tabelas da planilha orçamentária, exigências)
+lib/anexos.js        Anexos do edital: BDI, composições de custo unitário, cronograma físico-financeiro
+lib/pacote.js        Pacote do edital (PDF/ZIP/planilhas): escolhe as fontes e monta o orçamento
+lib/pdfproposta.js   PDF da proposta readequada (planilha, BDI, composições, cronograma)
+lib/sinapi.js        Base SINAPI importada pelo administrador
 lib/municipios.json  Coordenadas dos 5.571 municípios (kelvins/municipios-brasileiros, licença MIT)
 public/              Interface (index.html, app.js, style.css, logo.svg)
 test/smoke.mjs       Testes de ponta a ponta da API
