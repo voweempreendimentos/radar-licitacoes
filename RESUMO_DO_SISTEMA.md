@@ -90,6 +90,12 @@ de habilitação em dia e calcular lances.
   PNCP, lê o pacote e cria um orçamento com a proposta readequada no valor vencedor, com selo de qualidade
   (soma dos itens × valor estimado: boa ≤ 2%, revisar ≤ 15%, ruim). Busca automática 1×/dia (`PROSPECCAO_DESLIGADA` desliga).
   Status: novo → contatado → respondeu → cliente / descartado.
+  **Desclassificadas e inabilitadas** (`lib/atas.js`): na mesma busca diária, o agente baixa as atas de sessão que
+  as plataformas anexam no PNCP (Portal de Compras Públicas, Digifred, BLL, Licitar Digital e outras — ~6% dos
+  pregões/concorrências; o PNCP e a API do Compras.gov.br não publicam desclassificados) e extrai empresa, CNPJ,
+  desclassificada/inabilitada e o motivo (seções DESCLASSIFICADOS/INABILITADOS, registros "O fornecedor X foi
+  inabilitado… Motivo:", "X desclassificado. Motivo:", pareceres "INABILITADA TECNICAMENTE"). Só entra quem tem CNPJ.
+  Mensagem própria (oferta de revisão de documentação e proposta). `ATAS_MAX_COMPRAS` (padrão 400) limita cada rodada.
 - **Planos** Grátis / Pro (limites em `lib/auth.js`), troca manual pelo administrador.
 - **Administração**: usuários, troca de plano, link de redefinição de senha, status da base e do índice.
 - **Página de apresentação**, **Termos de Uso** e **Política de Privacidade (LGPD)**.
@@ -125,6 +131,7 @@ lib/pdfproposta.js   PDF da proposta readequada (planilha, BDI, composições, c
 lib/sinapi.js        Base SINAPI importada pelo administrador
 lib/historico.js     Histórico de resultados: fila das encerradas, desertas e preços pagos
 lib/prospeccao.js    Agente de prospecção: vencedores de obras, contato do CNPJ, mensagens e prévia
+lib/atas.js          Leitor de atas de sessão: empresas desclassificadas/inabilitadas e o motivo
 lib/municipios.json  Coordenadas dos 5.571 municípios (kelvins/municipios-brasileiros, licença MIT)
 public/              Interface (index.html, app.js, style.css, logo.svg)
 test/smoke.mjs       Testes de ponta a ponta da API

@@ -316,7 +316,7 @@ app.post('/api/admin/sync', auth.exigirAdmin, (req, res) => { lic.sincronizar();
 /* ---------- Agente de prospecção (só administrador) ---------- */
 const urlBase = (req) => process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
 const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
-app.get('/api/prospeccao', ...admin((req, res) => res.json(prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || '') }))));
+app.get('/api/prospeccao', ...admin((req, res) => res.json(prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor') }))));
 app.post('/api/prospeccao/procurar', ...admin((req, res) => { prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message)); res.status(202).json(prospeccao.job); }));
 app.get('/api/prospeccao/oferta', ...admin((req, res) => res.json(prospeccao.oferta())));
 app.put('/api/prospeccao/oferta', ...admin((req, res) => res.json(prospeccao.salvarOferta(req.body || {}))));

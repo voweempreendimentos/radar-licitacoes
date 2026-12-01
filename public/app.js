@@ -1365,12 +1365,18 @@ async function pgProspeccao(params) {
   view.innerHTML = `${cabecalho('Prospecção', 'Empresas que acabaram de vencer obras e precisam da proposta readequada. O agente encontra, você aprova e envia.')}<div id="corpo"></div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = vazio('bi-lock', 'Área restrita ao administrador.'); return; }
   const status = STATUS_LEAD[params.status] ? params.status : 'novo';
+  const tipo = params.tipo === 'desclassificado' ? 'desclassificado' : 'vencedor';
   const viva = paginaViva();
   $('#corpo').innerHTML = `
     <details class="panel p-3 mb-3" id="boxOferta"><summary class="fw-semibold" style="color:var(--ink);cursor:pointer"><i class="bi bi-sliders"></i> Sua oferta e filtros do agente</summary><div id="formOferta" class="mt-3">${loading(60)}</div></details>
+    <div class="btn-group mb-2" role="group">
+      <a class="btn btn-sm ${tipo === 'vencedor' ? 'btn-primary' : 'btn-ghost'}" href="#prospeccao?tipo=vencedor"><i class="bi bi-trophy"></i> Venceram obras <span class="badge text-bg-light" data-tipo="vencedor"></span></a>
+      <a class="btn btn-sm ${tipo === 'desclassificado' ? 'btn-primary' : 'btn-ghost'}" href="#prospeccao?tipo=desclassificado"><i class="bi bi-x-octagon"></i> Desclassificadas e inabilitadas <span class="badge text-bg-light" data-tipo="desclassificado"></span></a>
+    </div>
+    <div class="small text-muted mb-2">${tipo === 'vencedor' ? 'Empresas que acabaram de vencer obras e precisam da proposta readequada.' : 'Empresas que perderam pregões e concorrências por documentação, proposta ou planilha — lidas das atas de sessão publicadas no PNCP.'}</div>
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
       <ul class="nav nav-pills p-1 rounded-3 d-inline-flex flex-wrap" style="background:#fff;border:1px solid var(--line)" id="abasLead">
-        ${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<li class="nav-item"><a class="nav-link ${k === status ? 'active' : ''}" href="#prospeccao?status=${k}">${t} <span class="badge text-bg-light" data-cont="${k}"></span></a></li>`).join('')}
+        ${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<li class="nav-item"><a class="nav-link ${k === status ? 'active' : ''}" href="#prospeccao?tipo=${tipo}&status=${k}">${t} <span class="badge text-bg-light" data-cont="${k}"></span></a></li>`).join('')}
       </ul>
       <input class="form-control form-control-sm" style="max-width:220px" id="qLead" placeholder="Filtrar empresa, cidade…" value="${esc(params.q || '')}">
       <button class="btn btn-primary btn-sm ms-auto" id="btnProcurar"><i class="bi bi-search"></i> Procurar agora</button>
@@ -1383,17 +1389,20 @@ async function pgProspeccao(params) {
   const campo = (n, rot, tipo = 'text', extra = '') => `<div class="col-md-${tipo === 'textarea' ? 12 : 4}"><label class="form-label small text-muted mb-1">${rot}</label>${tipo === 'textarea'
     ? `<textarea class="form-control form-control-sm" rows="2" name="${n}">${esc(of[n] ?? '')}</textarea>` : `<input class="form-control form-control-sm" type="${tipo}" name="${n}" value="${esc(Array.isArray(of[n]) ? of[n].join(' ') : of[n] ?? '')}" ${extra}>`}</div>`;
   $('#formOferta').innerHTML = `<form id="fOferta" class="row g-2">
-      ${campo('servico', 'O que você oferece (vai na mensagem)', 'textarea')}
+      ${campo('servico', 'O que você oferece para quem VENCEU (vai na mensagem)', 'textarea')}
+      ${campo('servicoDesclassificados', 'O que você oferece para quem foi DESCLASSIFICADO/INABILITADO', 'textarea')}
       ${campo('prazo', 'Prazo (ex.: Entrega em até 24 horas.)')}${campo('preco', 'Preço (opcional, ex.: A partir de R$ 800.)')}${campo('telefone', 'Seu WhatsApp para resposta')}
       ${campo('assinatura', 'Assinatura (nome, empresa, CREA/CAU)', 'textarea')}
       ${campo('emailResposta', 'E-mail para respostas', 'email')}${campo('valorMinimo', 'Valor mínimo da obra (R$)', 'number', 'min="0" step="1000"')}${campo('descontoMinimo', 'Desconto mínimo (%)', 'number', 'min="0" max="90" step="0.5"')}
       ${campo('ufs', 'Estados (vazio = Brasil todo; ex.: SC RS PR)')}${campo('dias', 'Licitações dos últimos (dias)', 'number', 'min="7" max="180"')}${campo('limiteDia', 'Máximo de e-mails por dia', 'number', 'min="1" max="200"')}
       <div class="col-12 d-flex flex-wrap align-items-center gap-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="incluirAssinados" id="cAssin" ${of.incluirAssinados ? 'checked' : ''}>
         <label class="form-check-label small" for="cAssin">Incluir obras com contrato já assinado (oferecer planilha de medição/aditivo)</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" name="desclassificadosEngenharia" id="cDesEng" ${of.desclassificadosEngenharia ? 'checked' : ''}>
+        <label class="form-check-label small" for="cDesEng">Desclassificadas: só obras e engenharia</label></div>
         <button class="btn btn-sm btn-primary ms-auto">Salvar</button><span id="msgOferta" class="small"></span></div></form>`;
   $('#fOferta').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = e.target, body = Object.fromEntries(new FormData(f)); body.incluirAssinados = f.incluirAssinados.checked;
+    const f = e.target, body = Object.fromEntries(new FormData(f)); body.incluirAssinados = f.incluirAssinados.checked; body.desclassificadosEngenharia = f.desclassificadosEngenharia.checked;
     try { await api('/api/prospeccao/oferta', { method: 'PUT', body }); $('#msgOferta').innerHTML = '<span class="text-success">Salvo</span>'; } catch (err) { $('#msgOferta').innerHTML = `<span class="text-danger">${esc(err.message)}</span>`; }
   });
   if (!of.assinatura || !of.telefone) $('#boxOferta').open = true;
@@ -1401,17 +1410,18 @@ async function pgProspeccao(params) {
   let dados;
   const desenharJob = (j) => {
     $('#btnProcurar').disabled = !!j?.rodando;
-    $('#jobBox').innerHTML = j?.rodando ? `<div class="alert alert-info py-2 small"><span class="spinner-border spinner-border-sm"></span> ${esc(j.etapa)} ${j.candidatas ? `· ${j.candidatas} obras com resultado` : ''}${j.lidas ? ` · ${j.lidas} lidas · ${j.novos} empresas novas` : ''}${j.contatos ? ` · ${j.contatos} contatos` : ''}</div>`
+    $('#jobBox').innerHTML = j?.rodando ? `<div class="alert alert-info py-2 small"><span class="spinner-border spinner-border-sm"></span> ${esc(j.etapa)} ${j.candidatas ? `· ${j.candidatas} obras com resultado` : ''}${j.lidas ? ` · ${j.lidas} lidas · ${j.novos} empresas novas` : ''}${j.atas ? ` · ${j.atas} atas lidas (${j.desclassificados} desclassificadas/inabilitadas)` : ''}${j.contatos ? ` · ${j.contatos} contatos` : ''}</div>`
       : j?.erro ? `<div class="alert alert-danger py-2 small">A última busca falhou: ${esc(j.erro)}</div>`
       : j?.fim ? `<div class="small text-muted mb-2">Última busca: ${fmtData(j.fim)} · ${j.novos} empresa(s) nova(s). O agente procura sozinho uma vez por dia.</div>` : '';
   };
   const carregar = async () => {
-    dados = await api('/api/prospeccao?' + new URLSearchParams({ status, q: $('#qLead')?.value || '' }));
+    dados = await api('/api/prospeccao?' + new URLSearchParams({ status, tipo, q: $('#qLead')?.value || '' }));
     if (!viva()) return;
+    for (const t of ['vencedor', 'desclassificado']) { const el = document.querySelector(`[data-tipo="${t}"]`); if (el) el.textContent = dados.porTipo?.[t] || ''; }
     for (const [k] of Object.entries(STATUS_LEAD)) { const el = document.querySelector(`[data-cont="${k}"]`); if (el) el.textContent = dados.contagem[k] || ''; }
     desenharJob(dados.job);
     $('#listaLeads').innerHTML = dados.leads.length ? dados.leads.map(cartaoLead).join('')
-      : vazio('bi-send', status === 'novo' ? 'Nenhuma oportunidade nova. Clique em "Procurar agora" — a busca leva de 3 a 10 minutos.' : 'Nada aqui ainda.');
+      : vazio('bi-send', status === 'novo' ? 'Nenhuma oportunidade nova. Clique em "Procurar agora" — a busca leva de 5 a 20 minutos (lê as atas das sessões).' : 'Nada aqui ainda.');
     if (dados.job?.rodando) setTimeout(() => viva() && carregar(), 4000);
   };
   const cartaoLead = (l) => {
@@ -1424,19 +1434,24 @@ async function pgProspeccao(params) {
           <div class="small mt-2">${esc(String(lic.objeto || '').replace(/^\[[^\]]+\]\s*-\s*/, '').slice(0, 220))}</div>
           <div class="small text-muted">${esc(lic.modalidade || '')} · ${esc(lic.orgao)} · ${esc(lic.municipio)}/${esc(lic.uf)} · <a href="${esc(lic.linkPncp)}" target="_blank" rel="noopener">PNCP</a></div>
         </div>
-        <div class="text-end small ms-auto" style="min-width:170px">
+        ${l.tipo === 'vencedor' ? `<div class="text-end small ms-auto" style="min-width:170px">
           <div class="fw-bold fs-6" style="color:var(--ink)">${fmtR(l.valorHomologado)}</div>
           ${l.desconto != null ? `<div class="${l.desconto >= 15 ? 'text-success fw-semibold' : 'text-muted'}">${String(l.desconto.toFixed(1)).replace('.', ',')}% de desconto</div>` : ''}
           <div class="text-muted">resultado ${fmtDia(l.dataResultado)}</div>
           ${l.contratoAssinado ? '<span class="chip">contrato assinado</span>' : '<span class="chip chip-amber">contrato pendente</span>'}
-        </div>
+        </div>` : `<div class="text-end small ms-auto" style="min-width:170px">
+          <span class="badge ${l.tipo === 'inabilitada' ? 'text-bg-warning' : 'text-bg-danger'}">${l.tipo === 'inabilitada' ? 'Inabilitada' : 'Desclassificada'}</span>
+          <div class="text-muted mt-1">${fmtDia(l.dataResultado)}</div>
+          ${l.ataUrl ? `<a href="${esc(l.ataUrl)}" target="_blank" rel="noopener">ver a ata</a>` : ''}
+        </div>`}
       </div>
+      ${l.tipo !== 'vencedor' ? `<div class="small mt-2 p-2 rounded-2" style="background:var(--bg)"><b>Motivo:</b> ${l.motivo ? esc(l.motivo.slice(0, 500)) + (l.motivo.length > 500 ? '…' : '') : '<span class="text-muted">não registrado na ata — veja o documento</span>'}</div>` : ''}
       <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
         ${c.telefones?.length ? `<span><i class="bi bi-telephone"></i> ${c.telefones.map(fmtTel).join(' · ')}</span>` : '<span class="text-muted">sem telefone</span>'}
         ${c.email ? `<span><i class="bi bi-envelope"></i> ${esc(c.email)}</span>` : ''}
         ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
-          <button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>
+          ${l.tipo !== 'vencedor' ? '' : `<button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>`}
           <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
           <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
         </span>
