@@ -424,6 +424,12 @@ await teste('mercado: mais comprados e busca de desertas', async () => {
   espera(d.status === 202 && d.data.id, `desertas: HTTP ${d.status}`);
   return `${r.data.produtos.length} produtos em SP (itens de ${r.data.cobertura}% das abertas)`;
 });
+await teste('prospecção: só o administrador acessa; descadastro com link inválido', async () => {
+  espera((await req('GET', '/api/prospeccao')).status === 403, 'usuário comum acessou a prospecção');
+  espera((await req('POST', '/api/prospeccao/procurar', {})).status === 403, 'usuário comum disparou a busca');
+  const r = await fetch(`${BASE}/api/descadastrar?t=123.abc`);
+  espera(r.ok && /inválido/i.test(await r.text()), `descadastro: HTTP ${r.status}`);
+});
 await teste('dados da empresa salvos na conta', async () => {
   const r = await req('PUT', '/api/me', { empresa: { razao: 'Empresa Teste Ltda', cnpj: '00.000.000/0001-00', validade: '60' } });
   espera(r.data.empresa?.razao === 'Empresa Teste Ltda', JSON.stringify(r.data.empresa));

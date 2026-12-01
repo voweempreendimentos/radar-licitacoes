@@ -9,7 +9,7 @@ if (fs.existsSync('.env')) {
   }
 }
 
-const { db, DATA_DIR } = await import('./lib/db.js');
+const { db, DATA_DIR, getConfig, setConfig } = await import('./lib/db.js');
 const pncp = await import('./lib/pncp.js');
 const lic = await import('./lib/licitacoes.js');
 const auth = await import('./lib/auth.js');
@@ -24,6 +24,7 @@ const sinapi = await import('./lib/sinapi.js');
 const edital = await import('./lib/edital.js');
 const pacote = await import('./lib/pacote.js');
 const historico = await import('./lib/historico.js');
+const prospeccao = await import('./lib/prospeccao.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -312,6 +313,39 @@ app.post('/api/admin/usuarios/:id/link-senha', auth.exigirAdmin, (req, res) => {
 app.get('/api/admin/sync', auth.exigirAdmin, (req, res) => res.json({ ...lic.sync, ultimaSync: lic.ultimaSync(), abertas: lic.totalAbertas(), itens: itensIdx.progresso(), historico: historico.resumo() }));
 app.post('/api/admin/sync', auth.exigirAdmin, (req, res) => { lic.sincronizar(); res.json({ ok: true }); });
 
+/* ---------- Agente de prospecção (só administrador) ---------- */
+const urlBase = (req) => process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
+const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
+app.get('/api/prospeccao', ...admin((req, res) => res.json(prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || '') }))));
+app.post('/api/prospeccao/procurar', ...admin((req, res) => { prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message)); res.status(202).json(prospeccao.job); }));
+app.get('/api/prospeccao/oferta', ...admin((req, res) => res.json(prospeccao.oferta())));
+app.put('/api/prospeccao/oferta', ...admin((req, res) => res.json(prospeccao.salvarOferta(req.body || {}))));
+app.put('/api/prospeccao/:id', ...admin((req, res) => res.json(prospeccao.atualizarLead(req.params.id, req.body || {}))));
+app.get('/api/prospeccao/:id/mensagem', ...admin((req, res) => res.json(prospeccao.mensagem(req.params.id, urlBase(req)))));
+app.post('/api/prospeccao/:id/enviar', auth.limitarPedidos(60, 60), ...admin(async (req, res) => res.json(await prospeccao.enviar(req.params.id, urlBase(req), req.body || {}))));
+app.post('/api/prospeccao/:id/whatsapp', ...admin((req, res) => res.json(prospeccao.registrarWhatsApp(req.params.id))));
+// Prévia: baixa o edital do PNCP, lê o pacote e monta a proposta readequada no valor vencedor
+app.post('/api/prospeccao/:id/previa', ...admin(async (req, res) => {
+  const lead = prospeccao.obterLead(req.params.id);
+  if (lead.orcamentoId && db.prepare('SELECT 1 FROM orcamentos WHERE id = ? AND usuario_id = ?').get(lead.orcamentoId, req.usuario.id)) return res.json({ ...(lead.previa || {}), orcamentoId: lead.orcamentoId, jaExistia: true });
+  const { buffer, arquivos } = await prospeccao.arquivosDoEdital(lead.licitacao);
+  const r = await pacote.lerPacote('edital.zip', buffer);
+  if (!r.itens.length) throw new Error(`Baixei ${arquivos} arquivo(s) do edital, mas não encontrei a planilha orçamentária (pode ser PDF digitalizado ou planilha em outro formato).`);
+  const o = orcamento.criar(req.usuario, { titulo: 'Novo orçamento', licitacao: lead.licitacao });
+  orcamento.aplicarPacote(req.usuario.id, o.id, r);
+  orcamento.atualizar(req.usuario.id, o.id, { proposta: { modo: 'valor', valorFinal: lead.valorHomologado, metodo: 'linear' } });
+  const info = { orcamentoId: o.id, arquivos, ...prospeccao.qualidadePrevia(r.itens, lead.valorEstimado), composicoes: r.anexos?.composicoes?.length || 0,
+    cronograma: !!r.anexos?.cronograma, bdi: !!r.anexos?.bdi, avisos: (r.anexos?.avisos || []).slice(0, 5) };
+  prospeccao.salvarPrevia(lead.id, info);
+  res.json(info);
+}));
+app.get('/api/descadastrar', (req, res) => {
+  const ok = prospeccao.descadastrar(String(req.query.t || ''));
+  res.type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Descadastro</title>
+    <div style="font-family:Arial,sans-serif;max-width:520px;margin:15vh auto;padding:0 16px;color:#1f2937"><h2>${ok ? 'Pronto, você não receberá mais mensagens nossas.' : 'Link inválido.'}</h2>
+    <p style="color:#6b7280">${ok ? 'Seu CNPJ e e-mail foram removidos da nossa lista de contatos.' : 'Se quiser deixar de receber mensagens, responda o e-mail pedindo a remoção.'}</p></div>`);
+});
+
 /* ---------- Início ---------- */
 lic.aoSincronizar((info) => alertas.verificarTodos(info));
 // Depois de cada atualização, baixa os itens das licitações novas (sem bloquear)
@@ -339,6 +373,16 @@ app.listen(PORT, () => {
     try { await historico.processar(); await alertas.verificarDesertas(); } catch (e) { console.error('[historico]', e.message); }
   };
   setTimeout(rodarHistorico, 4 * 60_000);
+  // Agente de prospecção: uma busca por dia (confere de hora em hora), fora da carga principal
+  const rodarProspeccao = () => {
+    if (lic.sync.rodando || process.env.PROSPECCAO_DESLIGADA) return;
+    const ultima = Number(getConfig('prospeccao_ultima') || 0);
+    if (Date.now() - ultima < 20 * 3600_000) return;
+    setConfig('prospeccao_ultima', String(Date.now()));
+    prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message));
+  };
+  setTimeout(rodarProspeccao, 15 * 60_000);
+  setInterval(rodarProspeccao, 3600_000);
   setInterval(rodarHistorico, 10 * 60_000);
   // Compacta o arquivo de transações do banco para não crescer sem limite
   setInterval(() => { try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch (e) { console.error('[db]', e.message); } }, 10 * 60_000);

@@ -42,6 +42,7 @@ async function carregarUsuario() {
 function renderUserArea() {
   $('#favCount').textContent = USUARIO ? FAVS.size : '';
   $('#menuAdmin').classList.toggle('d-none', !USUARIO?.admin);
+  $('#menuProsp')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#userArea').innerHTML = USUARIO
     ? `<div class="dropdown">
         <button class="user-btn" data-bs-toggle="dropdown" aria-label="Menu da conta"><span class="avatar">${esc(USUARIO.nome.trim()[0]?.toUpperCase() || '?')}</span>
@@ -1355,6 +1356,158 @@ const fmtDoc = (d) => {
   return d || '';
 };
 
+/* ---------- Prospecção (agente que oferece a proposta readequada para quem venceu obras) ---------- */
+const STATUS_LEAD = { novo: ['Novos', 'secondary'], contatado: ['Contatados', 'primary'], respondeu: ['Responderam', 'info'], cliente: ['Clientes', 'success'], descartado: ['Descartados', 'light'] };
+const QUALIDADE = { boa: ['Prévia pronta', 'success', 'A soma dos itens confere com o valor do edital.'], revisar: ['Prévia: revisar', 'warning', 'Parte da planilha pode não ter sido lida. Confira antes de mandar.'], ruim: ['Prévia: leitura errada', 'danger', 'As colunas do PDF foram lidas errado. Monte a planilha manualmente.'] };
+const fmtTel = (t) => (t ? String(t).replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '');
+
+async function pgProspeccao(params) {
+  view.innerHTML = `${cabecalho('Prospecção', 'Empresas que acabaram de vencer obras e precisam da proposta readequada. O agente encontra, você aprova e envia.')}<div id="corpo"></div>`;
+  if (!USUARIO?.admin) { $('#corpo').innerHTML = vazio('bi-lock', 'Área restrita ao administrador.'); return; }
+  const status = STATUS_LEAD[params.status] ? params.status : 'novo';
+  const viva = paginaViva();
+  $('#corpo').innerHTML = `
+    <details class="panel p-3 mb-3" id="boxOferta"><summary class="fw-semibold" style="color:var(--ink);cursor:pointer"><i class="bi bi-sliders"></i> Sua oferta e filtros do agente</summary><div id="formOferta" class="mt-3">${loading(60)}</div></details>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <ul class="nav nav-pills p-1 rounded-3 d-inline-flex flex-wrap" style="background:#fff;border:1px solid var(--line)" id="abasLead">
+        ${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<li class="nav-item"><a class="nav-link ${k === status ? 'active' : ''}" href="#prospeccao?status=${k}">${t} <span class="badge text-bg-light" data-cont="${k}"></span></a></li>`).join('')}
+      </ul>
+      <input class="form-control form-control-sm" style="max-width:220px" id="qLead" placeholder="Filtrar empresa, cidade…" value="${esc(params.q || '')}">
+      <button class="btn btn-primary btn-sm ms-auto" id="btnProcurar"><i class="bi bi-search"></i> Procurar agora</button>
+    </div>
+    <div id="jobBox"></div><div id="listaLeads">${loading(120)}</div>`;
+
+  // oferta
+  const of = await api('/api/prospeccao/oferta');
+  if (!viva()) return;
+  const campo = (n, rot, tipo = 'text', extra = '') => `<div class="col-md-${tipo === 'textarea' ? 12 : 4}"><label class="form-label small text-muted mb-1">${rot}</label>${tipo === 'textarea'
+    ? `<textarea class="form-control form-control-sm" rows="2" name="${n}">${esc(of[n] ?? '')}</textarea>` : `<input class="form-control form-control-sm" type="${tipo}" name="${n}" value="${esc(Array.isArray(of[n]) ? of[n].join(' ') : of[n] ?? '')}" ${extra}>`}</div>`;
+  $('#formOferta').innerHTML = `<form id="fOferta" class="row g-2">
+      ${campo('servico', 'O que você oferece (vai na mensagem)', 'textarea')}
+      ${campo('prazo', 'Prazo (ex.: Entrega em até 24 horas.)')}${campo('preco', 'Preço (opcional, ex.: A partir de R$ 800.)')}${campo('telefone', 'Seu WhatsApp para resposta')}
+      ${campo('assinatura', 'Assinatura (nome, empresa, CREA/CAU)', 'textarea')}
+      ${campo('emailResposta', 'E-mail para respostas', 'email')}${campo('valorMinimo', 'Valor mínimo da obra (R$)', 'number', 'min="0" step="1000"')}${campo('descontoMinimo', 'Desconto mínimo (%)', 'number', 'min="0" max="90" step="0.5"')}
+      ${campo('ufs', 'Estados (vazio = Brasil todo; ex.: SC RS PR)')}${campo('dias', 'Licitações dos últimos (dias)', 'number', 'min="7" max="180"')}${campo('limiteDia', 'Máximo de e-mails por dia', 'number', 'min="1" max="200"')}
+      <div class="col-12 d-flex flex-wrap align-items-center gap-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="incluirAssinados" id="cAssin" ${of.incluirAssinados ? 'checked' : ''}>
+        <label class="form-check-label small" for="cAssin">Incluir obras com contrato já assinado (oferecer planilha de medição/aditivo)</label></div>
+        <button class="btn btn-sm btn-primary ms-auto">Salvar</button><span id="msgOferta" class="small"></span></div></form>`;
+  $('#fOferta').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target, body = Object.fromEntries(new FormData(f)); body.incluirAssinados = f.incluirAssinados.checked;
+    try { await api('/api/prospeccao/oferta', { method: 'PUT', body }); $('#msgOferta').innerHTML = '<span class="text-success">Salvo</span>'; } catch (err) { $('#msgOferta').innerHTML = `<span class="text-danger">${esc(err.message)}</span>`; }
+  });
+  if (!of.assinatura || !of.telefone) $('#boxOferta').open = true;
+
+  let dados;
+  const desenharJob = (j) => {
+    $('#btnProcurar').disabled = !!j?.rodando;
+    $('#jobBox').innerHTML = j?.rodando ? `<div class="alert alert-info py-2 small"><span class="spinner-border spinner-border-sm"></span> ${esc(j.etapa)} ${j.candidatas ? `· ${j.candidatas} obras com resultado` : ''}${j.lidas ? ` · ${j.lidas} lidas · ${j.novos} empresas novas` : ''}${j.contatos ? ` · ${j.contatos} contatos` : ''}</div>`
+      : j?.erro ? `<div class="alert alert-danger py-2 small">A última busca falhou: ${esc(j.erro)}</div>`
+      : j?.fim ? `<div class="small text-muted mb-2">Última busca: ${fmtData(j.fim)} · ${j.novos} empresa(s) nova(s). O agente procura sozinho uma vez por dia.</div>` : '';
+  };
+  const carregar = async () => {
+    dados = await api('/api/prospeccao?' + new URLSearchParams({ status, q: $('#qLead')?.value || '' }));
+    if (!viva()) return;
+    for (const [k] of Object.entries(STATUS_LEAD)) { const el = document.querySelector(`[data-cont="${k}"]`); if (el) el.textContent = dados.contagem[k] || ''; }
+    desenharJob(dados.job);
+    $('#listaLeads').innerHTML = dados.leads.length ? dados.leads.map(cartaoLead).join('')
+      : vazio('bi-send', status === 'novo' ? 'Nenhuma oportunidade nova. Clique em "Procurar agora" — a busca leva de 3 a 10 minutos.' : 'Nada aqui ainda.');
+    if (dados.job?.rodando) setTimeout(() => viva() && carregar(), 4000);
+  };
+  const cartaoLead = (l) => {
+    const lic = l.licitacao, c = l.contato || {}, pv = l.previa, q = pv && QUALIDADE[pv.qualidade];
+    return `<div class="panel p-3 mb-2" data-lead="${l.id}">
+      <div class="d-flex flex-wrap gap-3">
+        <div class="flex-grow-1" style="min-width:260px">
+          <div class="fw-semibold" style="color:var(--ink)">${esc(c.fantasia || l.empresa)} ${l.porte ? `<span class="chip">${esc(l.porte)}</span>` : ''}</div>
+          <div class="small text-muted">${esc(l.empresa)} · CNPJ ${esc(fmtDoc(l.cnpj))}${c.cidade ? ` · ${esc(c.cidade)}/${esc(c.uf)}` : ''}</div>
+          <div class="small mt-2">${esc(String(lic.objeto || '').replace(/^\[[^\]]+\]\s*-\s*/, '').slice(0, 220))}</div>
+          <div class="small text-muted">${esc(lic.modalidade || '')} · ${esc(lic.orgao)} · ${esc(lic.municipio)}/${esc(lic.uf)} · <a href="${esc(lic.linkPncp)}" target="_blank" rel="noopener">PNCP</a></div>
+        </div>
+        <div class="text-end small ms-auto" style="min-width:170px">
+          <div class="fw-bold fs-6" style="color:var(--ink)">${fmtR(l.valorHomologado)}</div>
+          ${l.desconto != null ? `<div class="${l.desconto >= 15 ? 'text-success fw-semibold' : 'text-muted'}">${String(l.desconto.toFixed(1)).replace('.', ',')}% de desconto</div>` : ''}
+          <div class="text-muted">resultado ${fmtDia(l.dataResultado)}</div>
+          ${l.contratoAssinado ? '<span class="chip">contrato assinado</span>' : '<span class="chip chip-amber">contrato pendente</span>'}
+        </div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
+        ${c.telefones?.length ? `<span><i class="bi bi-telephone"></i> ${c.telefones.map(fmtTel).join(' · ')}</span>` : '<span class="text-muted">sem telefone</span>'}
+        ${c.email ? `<span><i class="bi bi-envelope"></i> ${esc(c.email)}</span>` : ''}
+        ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
+        <span class="ms-auto d-flex flex-wrap gap-2">
+          <button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>
+          <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
+          <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
+        </span>
+      </div>
+      <div data-painel></div></div>`;
+  };
+
+  const abrirMensagem = async (card, id) => {
+    const painel = card.querySelector('[data-painel]');
+    if (painel.innerHTML) { painel.innerHTML = ''; return; }
+    painel.innerHTML = loading(80);
+    const m = await api(`/api/prospeccao/${id}/mensagem`);
+    painel.innerHTML = `<div class="row g-3 mt-1">
+      <div class="col-lg-6"><div class="small fw-semibold mb-1"><i class="bi bi-whatsapp text-success"></i> WhatsApp</div>
+        <div class="input-group input-group-sm mb-2"><span class="input-group-text">Telefone</span><input class="form-control" data-campo="telefone" value="${esc(m.telefone)}" placeholder="DDD + número"></div>
+        <textarea class="form-control form-control-sm" rows="9" data-campo="wa">${esc(m.textoWhatsApp)}</textarea>
+        <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-success" data-acao="wa"><i class="bi bi-whatsapp"></i> Abrir no WhatsApp</button>
+          <button class="btn btn-sm btn-ghost" data-acao="copiar" data-alvo="wa"><i class="bi bi-clipboard"></i> Copiar</button></div>
+        <div class="form-text">Abre o WhatsApp com a mensagem pronta; você confere e envia. Telefone do cadastro do CNPJ (pode ser fixo).</div></div>
+      <div class="col-lg-6"><div class="small fw-semibold mb-1"><i class="bi bi-envelope"></i> E-mail</div>
+        <div class="input-group input-group-sm mb-2"><span class="input-group-text">Para</span><input class="form-control" data-campo="email" value="${esc(m.para)}" placeholder="O cadastro público não traz e-mail: procure no site da empresa"></div>
+        <input class="form-control form-control-sm mb-2" data-campo="assunto" value="${esc(m.assunto)}">
+        <textarea class="form-control form-control-sm" rows="7" data-campo="texto">${esc(m.texto.split('\n\n—\n')[0])}</textarea>
+        <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-primary" data-acao="email" ${dados.emailConfigurado ? '' : 'disabled title="Configure o SMTP no Railway"'}><i class="bi bi-send"></i> Enviar e-mail</button>
+          <button class="btn btn-sm btn-ghost" data-acao="copiar" data-alvo="texto"><i class="bi bi-clipboard"></i> Copiar</button>
+          <span class="small text-muted align-self-center">${dados.enviadosHoje}/${dados.limiteDia} hoje · rodapé com link de descadastro</span></div></div>
+      <div class="col-12" data-msg></div></div>`;
+  };
+
+  $('#listaLeads').addEventListener('change', async (e) => {
+    const sel = e.target.closest('[data-acao="status"]'); if (!sel) return;
+    const id = sel.closest('[data-lead]').dataset.lead;
+    await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { status: sel.value } }); carregar();
+  });
+  $('#listaLeads').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-acao]'); if (!b || b.tagName === 'SELECT') return;
+    const card = b.closest('[data-lead]'), id = card.dataset.lead, l = dados.leads.find((x) => String(x.id) === id);
+    const msg = (h) => { const el = card.querySelector('[data-msg]'); if (el) el.innerHTML = h; };
+    const val = (c) => card.querySelector(`[data-campo="${c}"]`)?.value ?? '';
+    try {
+      if (b.dataset.acao === 'msg') return abrirMensagem(card, id);
+      if (b.dataset.acao === 'previa') {
+        if (l.previa?.orcamentoId) { location.hash = `orcamento?id=${l.previa.orcamentoId}`; return; }
+        b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Baixando o edital…';
+        const r = await api(`/api/prospeccao/${id}/previa`, { method: 'POST', body: {} });
+        alert(`${QUALIDADE[r.qualidade]?.[0] || 'Prévia'}: ${r.itens} itens lidos de ${r.arquivos} arquivo(s). ${QUALIDADE[r.qualidade]?.[2] || ''}`);
+        return carregar();
+      }
+      if (b.dataset.acao === 'copiar') { await navigator.clipboard.writeText(val(b.dataset.alvo)); b.innerHTML = '<i class="bi bi-check2"></i> Copiado'; return; }
+      if (b.dataset.acao === 'wa') {
+        const tel = val('telefone').replace(/\D/g, '');
+        if (tel.length < 10) return msg(erro('Informe o telefone com DDD.'));
+        if (tel !== (l.contato?.telefones || [])[0]) await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { telefone: tel } });
+        window.open(`https://wa.me/55${tel.replace(/^55(?=\d{10,11}$)/, '')}?text=${encodeURIComponent(val('wa'))}`, '_blank', 'noopener');
+        await api(`/api/prospeccao/${id}/whatsapp`, { method: 'POST', body: {} });
+        return msg('<div class="alert alert-success py-2 small mb-0">Marcado como contatado. Quando a empresa responder, mude o status para "Respondeu".</div>');
+      }
+      if (b.dataset.acao === 'email') {
+        const para = val('email').trim();
+        if (para !== (l.contato?.email || '')) await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { email: para } });
+        b.disabled = true;
+        await api(`/api/prospeccao/${id}/enviar`, { method: 'POST', body: { assunto: val('assunto'), texto: val('texto') } });
+        msg('<div class="alert alert-success py-2 small mb-0">E-mail enviado.</div>'); setTimeout(carregar, 1500);
+      }
+    } catch (err) { msg(erro(err.message)); if (b.dataset.acao === 'previa') { alert(err.message); carregar(); } b.disabled = false; }
+  });
+  $('#btnProcurar').addEventListener('click', async () => { desenharJob(await api('/api/prospeccao/procurar', { method: 'POST', body: {} })); setTimeout(carregar, 1500); });
+  let t; $('#qLead').addEventListener('input', () => { clearTimeout(t); t = setTimeout(carregar, 350); });
+  carregar().catch((e) => { $('#listaLeads').innerHTML = erro(e.message); });
+}
+
 /* ---------- Página de apresentação ---------- */
 function pgInicio() {
   const recursos = [
@@ -2066,7 +2219,7 @@ async function pgOrcamento(params) {
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
-  conta: pgConta, planos: pgPlanos, admin: pgAdmin, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
 let navId = 0; // muda a cada troca de página: respostas atrasadas de uma página antiga são descartadas
 function router() {
