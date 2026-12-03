@@ -96,6 +96,14 @@ de habilitação em dia e calcular lances.
   separado (sem WhatsApp). E-mail de contabilidade é marcado. O WhatsApp abre no app do computador
   (`whatsapp://`), no WhatsApp Web ou em wa.me (escolha guardada no navegador). Contatos pendentes são atualizados
   de hora em hora; ao abrir a mensagem, um contato antigo é atualizado na hora.
+  **Envio automático de e-mail** (`envioAutomatico`, desligado por padrão; liga em "Sua oferta"): de hora em hora,
+  em dias úteis das 8h às 18h (Brasília), manda uma fração do limite diário para leads "novos" com e-mail
+  (vencedores e/ou desclassificadas), 20–60 s entre e-mails, nunca repete, respeita descadastro e pula e-mail de
+  contabilidade (opcional). Precisa de SMTP; sem ele, fica esperando e avisa na tela.
+  **WhatsApp em sequência**: botão na Prospecção que percorre os leads "novos" um a um, abre a conversa com a
+  mensagem pronta (app do computador/Web/celular), marca como contatado e passa para o próximo; pula sozinho
+  quem não tem celular. O envio continua sendo feito pelo usuário (envio automático pelo WhatsApp viola as regras
+  do WhatsApp e arrisca o número).
   **Desclassificadas e inabilitadas** (`lib/atas.js`): na mesma busca diária, o agente baixa as atas de sessão que
   as plataformas anexam no PNCP (Portal de Compras Públicas, Digifred, BLL, Licitar Digital e outras — ~6% dos
   pregões/concorrências; o PNCP e a API do Compras.gov.br não publicam desclassificados) e extrai empresa, CNPJ,

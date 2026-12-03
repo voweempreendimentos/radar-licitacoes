@@ -1411,8 +1411,10 @@ async function pgProspeccao(params) {
         ${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<li class="nav-item"><a class="nav-link ${k === status ? 'active' : ''}" href="#prospeccao?tipo=${tipo}&status=${k}">${t} <span class="badge text-bg-light" data-cont="${k}"></span></a></li>`).join('')}
       </ul>
       <input class="form-control form-control-sm" style="max-width:220px" id="qLead" placeholder="Filtrar empresa, cidade…" value="${esc(params.q || '')}">
-      <button class="btn btn-primary btn-sm ms-auto" id="btnProcurar"><i class="bi bi-search"></i> Procurar agora</button>
+      <button class="btn btn-success btn-sm ms-auto" id="btnSeq" title="Uma empresa por vez: abre o WhatsApp com a mensagem pronta e já passa para a próxima"><i class="bi bi-whatsapp"></i> WhatsApp em sequência</button>
+      <button class="btn btn-primary btn-sm" id="btnProcurar"><i class="bi bi-search"></i> Procurar agora</button>
     </div>
+    <div id="seqBox"></div>
     <div id="jobBox"></div><div id="listaLeads">${loading(120)}</div>`;
 
   // oferta
@@ -1427,6 +1429,15 @@ async function pgProspeccao(params) {
       ${campo('assinatura', 'Assinatura (nome, empresa, CREA/CAU)', 'textarea')}
       ${campo('emailResposta', 'E-mail para respostas', 'email')}${campo('valorMinimo', 'Valor mínimo da obra (R$)', 'number', 'min="0" step="1000"')}${campo('descontoMinimo', 'Desconto mínimo (%)', 'number', 'min="0" max="90" step="0.5"')}
       ${campo('ufs', 'Estados (vazio = Brasil todo; ex.: SC RS PR)')}${campo('dias', 'Licitações dos últimos (dias)', 'number', 'min="7" max="180"')}${campo('limiteDia', 'Máximo de e-mails por dia', 'number', 'min="1" max="200"')}
+      <div class="col-12"><div class="p-3 rounded-3" style="background:var(--bg)">
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" name="envioAutomatico" id="cAuto" ${of.envioAutomatico ? 'checked' : ''}>
+            <label class="form-check-label fw-semibold" for="cAuto">Envio automático de e-mail</label></div>
+          <select class="form-select form-select-sm" style="width:auto" name="envioTipos">${opts({ ambos: 'Vencedores e desclassificadas', vencedor: 'Só vencedores', desclassificado: 'Só desclassificadas' }, of.envioTipos, '').replace('<option value=""></option>', '')}</select>
+          <div class="form-check m-0"><input class="form-check-input" type="checkbox" name="envioContabilidade" id="cContab" ${of.envioContabilidade ? 'checked' : ''}><label class="form-check-label small" for="cContab">Mandar também para e-mails de contabilidade</label></div>
+        </div>
+        <div class="small text-muted mt-2">De segunda a sexta, das 8h às 18h, o sistema manda sozinho para as empresas <b>novas</b> que têm e-mail, espalhando os envios ao longo do dia até o "máximo de e-mails por dia". Nunca manda duas vezes para a mesma empresa; quem se descadastrar não recebe mais. As empresas enviadas passam para "Contatados".</div>
+        <div class="small mt-1" id="autoStatus"></div></div></div>
       <div class="col-12 d-flex flex-wrap align-items-center gap-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="incluirAssinados" id="cAssin" ${of.incluirAssinados ? 'checked' : ''}>
         <label class="form-check-label small" for="cAssin">Incluir obras com contrato já assinado (oferecer planilha de medição/aditivo)</label></div>
         <div class="form-check"><input class="form-check-input" type="checkbox" name="desclassificadosEngenharia" id="cDesEng" ${of.desclassificadosEngenharia ? 'checked' : ''}>
@@ -1435,6 +1446,9 @@ async function pgProspeccao(params) {
   $('#fOferta').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target, body = Object.fromEntries(new FormData(f)); body.incluirAssinados = f.incluirAssinados.checked; body.desclassificadosEngenharia = f.desclassificadosEngenharia.checked;
+    body.envioAutomatico = f.envioAutomatico.checked; body.envioContabilidade = f.envioContabilidade.checked;
+    if (body.envioAutomatico && !of.envioAutomatico && !confirm(`Ligar o envio automático? Até ${body.limiteDia || of.limiteDia} e-mails por dia serão enviados sozinhos para empresas novas.`)) { f.envioAutomatico.checked = false; body.envioAutomatico = false; }
+    of.envioAutomatico = body.envioAutomatico;
     try { await api('/api/prospeccao/oferta', { method: 'PUT', body }); $('#msgOferta').innerHTML = '<span class="text-success">Salvo</span>'; } catch (err) { $('#msgOferta').innerHTML = `<span class="text-danger">${esc(err.message)}</span>`; }
   });
   if (!of.assinatura || !of.telefone) $('#boxOferta').open = true;
@@ -1452,6 +1466,10 @@ async function pgProspeccao(params) {
     for (const t of ['vencedor', 'desclassificado']) { const el = document.querySelector(`[data-tipo="${t}"]`); if (el) el.textContent = dados.porTipo?.[t] || ''; }
     for (const [k] of Object.entries(STATUS_LEAD)) { const el = document.querySelector(`[data-cont="${k}"]`); if (el) el.textContent = dados.contagem[k] || ''; }
     desenharJob(dados.job);
+    const a = dados.automatico || {};
+    if ($('#autoStatus')) $('#autoStatus').innerHTML = !a.ativo ? '<span class="text-muted">Desligado.</span>'
+      : !dados.emailConfigurado ? '<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> Ligado, mas esperando o SMTP ser configurado no Railway.</span>'
+      : `<span class="text-success"><i class="bi bi-check-circle"></i> Ligado</span> · ${dados.enviadosHoje}/${dados.limiteDia} nas últimas 24 h · ${a.naFila} empresa(s) na fila${a.ultimoEnvio ? ` · último envio ${fmtData(a.ultimoEnvio)}` : ''}${a.erro ? ` · <span class="text-danger">${esc(a.erro)}</span>` : ''}`;
     $('#listaLeads').innerHTML = dados.leads.length ? dados.leads.map(cartaoLead).join('')
       : vazio('bi-send', status === 'novo' ? 'Nenhuma oportunidade nova. Clique em "Procurar agora" — a busca leva de 5 a 20 minutos (lê as atas das sessões).' : 'Nada aqui ainda.');
     if (dados.job?.rodando) setTimeout(() => viva() && carregar(), 4000);
@@ -1557,6 +1575,69 @@ async function pgProspeccao(params) {
       }
     } catch (err) { msg(erro(err.message)); if (b.dataset.acao === 'previa') { alert(err.message); carregar(); } b.disabled = false; }
   });
+  // ---- WhatsApp em sequência: uma empresa por vez ----
+  let seq = null;
+  const desenharSeq = async () => {
+    const box = $('#seqBox');
+    if (!seq) { box.innerHTML = ''; return; }
+    while (seq.i < seq.fila.length) {
+      const l = seq.fila[seq.i];
+      box.innerHTML = `<div class="panel p-3 mb-3 border-success">${loading(40)}</div>`;
+      try { seq.m = await api(`/api/prospeccao/${l.id}/mensagem`); } catch { seq.m = null; }
+      if (seq.m?.telefone) break;
+      seq.semCelular++; seq.i++; // sem celular (só fixo): pula sozinho
+    }
+    if (!seq) return;
+    if (seq.i >= seq.fila.length) {
+      box.innerHTML = `<div class="alert alert-success d-flex align-items-center gap-2"><i class="bi bi-check2-circle fs-5"></i><div class="flex-grow-1">Sequência terminada: <b>${seq.enviados}</b> enviada(s), ${seq.pulados} pulada(s), ${seq.semCelular} sem celular (use o e-mail para essas).</div><button class="btn btn-sm btn-ghost" id="seqFechar">Fechar</button></div>`;
+      $('#seqFechar').onclick = () => { seq = null; desenharSeq(); carregar(); };
+      return;
+    }
+    const l = seq.fila[seq.i], c = l.contato || {}, m = seq.m;
+    box.innerHTML = `<div class="panel p-3 mb-3" style="border:2px solid #25d366">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="fw-semibold" style="color:var(--ink)"><i class="bi bi-whatsapp text-success"></i> Em sequência — ${seq.i + 1} de ${seq.fila.length}</span>
+        <span class="small text-muted">${seq.enviados} enviada(s) · ${seq.pulados} pulada(s) · ${seq.semCelular} sem celular</span>
+        <button class="btn btn-sm btn-ghost ms-auto" data-seq="parar"><i class="bi bi-x-lg"></i> Parar</button></div>
+      <div class="fw-semibold">${esc(c.fantasia || l.empresa)} <span class="small text-muted">· ${esc(l.licitacao.municipio)}/${esc(l.licitacao.uf)}${l.tipo === 'vencedor' ? ` · ${fmtR(l.valorHomologado)}` : ` · ${l.tipo === 'inabilitada' ? 'inabilitada' : 'desclassificada'}`}</span></div>
+      <div class="input-group input-group-sm my-2" style="max-width:460px"><span class="input-group-text">Celular</span><input class="form-control" id="seqTel" value="${esc(fmtTel(m.telefone))}">
+        <select class="form-select" id="seqModo" style="max-width:190px">${Object.entries(ABRIR_WA).map(([k, t]) => `<option value="${k}" ${k === modoWhats() ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <textarea class="form-control form-control-sm" rows="7" id="seqTexto">${esc(m.textoWhatsApp)}</textarea>
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <button class="btn btn-success" data-seq="enviar"><i class="bi bi-whatsapp"></i> Abrir no WhatsApp e ir para a próxima</button>
+        <button class="btn btn-ghost" data-seq="pular">Pular</button>
+        <button class="btn btn-ghost text-danger" data-seq="descartar">Descartar empresa</button></div>
+      <div class="form-text">Depois que a conversa abrir, aperte <b>Enter</b> no WhatsApp para enviar e volte para esta aba: a próxima empresa já estará aqui.</div></div>`;
+    box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  $('#seqBox').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-seq]'); if (!b || !seq) return;
+    const l = seq.fila[seq.i];
+    if (b.dataset.seq === 'parar') { seq = null; desenharSeq(); carregar(); return; }
+    if (b.dataset.seq === 'enviar') {
+      const tel = celularWhats($('#seqTel').value);
+      if (!tel) { alert('Esse número não é de celular. Corrija ou clique em Pular.'); return; }
+      const modo = $('#seqModo').value;
+      try { localStorage.setItem('modoWhats', modo); } catch {}
+      const url = linkWhats(tel, $('#seqTexto').value, modo);
+      if (modo === 'app') location.href = url; else window.open(url, '_blank', 'noopener');
+      if (tel !== seq.m.telefone) api(`/api/prospeccao/${l.id}`, { method: 'PUT', body: { telefone: tel } }).catch(() => {});
+      await api(`/api/prospeccao/${l.id}/whatsapp`, { method: 'POST', body: {} }).catch(() => {});
+      seq.enviados++;
+    } else if (b.dataset.seq === 'descartar') {
+      await api(`/api/prospeccao/${l.id}`, { method: 'PUT', body: { status: 'descartado' } }).catch(() => {});
+      seq.pulados++;
+    } else seq.pulados++;
+    seq.i++;
+    desenharSeq();
+  });
+  $('#btnSeq').addEventListener('click', () => {
+    const fila = (dados?.leads || []).filter((l) => l.status === 'novo');
+    if (!fila.length) { alert('Não há empresas novas nesta aba.'); return; }
+    seq = { fila, i: 0, enviados: 0, pulados: 0, semCelular: 0 };
+    desenharSeq();
+  });
+
   $('#btnProcurar').addEventListener('click', async () => { desenharJob(await api('/api/prospeccao/procurar', { method: 'POST', body: {} })); setTimeout(carregar, 1500); });
   let t; $('#qLead').addEventListener('input', () => { clearTimeout(t); t = setTimeout(carregar, 350); });
   carregar().catch((e) => { $('#listaLeads').innerHTML = erro(e.message); });

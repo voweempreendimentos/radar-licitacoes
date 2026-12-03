@@ -391,6 +391,8 @@ app.listen(PORT, () => {
   const rodarProspeccao = () => {
     if (lic.sync.rodando || process.env.PROSPECCAO_DESLIGADA) return;
     prospeccao.contatosPendentes().catch((e) => console.error('[prospeccao] contatos', e.message));
+    const base = process.env.BASE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : `http://localhost:${process.env.PORT || 3000}`);
+    prospeccao.envioAutomatico(base).catch((e) => console.error('[prospeccao] envio automático', e.message));
     const ultima = Number(getConfig('prospeccao_ultima') || 0);
     if (Date.now() - ultima < 20 * 3600_000) return;
     setConfig('prospeccao_ultima', String(Date.now()));
