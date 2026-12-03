@@ -90,6 +90,12 @@ de habilitação em dia e calcular lances.
   PNCP, lê o pacote e cria um orçamento com a proposta readequada no valor vencedor, com selo de qualidade
   (soma dos itens × valor estimado: boa ≤ 2%, revisar ≤ 15%, ruim). Busca automática 1×/dia (`PROSPECCAO_DESLIGADA` desliga).
   Status: novo → contatado → respondeu → cliente / descartado.
+  **Contato das empresas** (`montarContato`): SICAF (dados abertos do Compras.gov.br, módulo fornecedor — e-mail e
+  telefone; ~90% das empresas que disputam licitação), Receita via BrasilAPI (telefones; e-mail não vem mais) e o
+  que a ata trouxer. Telefones normalizados (`normalizarTelefone`): celular antigo de 8 dígitos ganha o 9, fixo é
+  separado (sem WhatsApp). E-mail de contabilidade é marcado. O WhatsApp abre no app do computador
+  (`whatsapp://`), no WhatsApp Web ou em wa.me (escolha guardada no navegador). Contatos pendentes são atualizados
+  de hora em hora; ao abrir a mensagem, um contato antigo é atualizado na hora.
   **Desclassificadas e inabilitadas** (`lib/atas.js`): na mesma busca diária, o agente baixa as atas de sessão que
   as plataformas anexam no PNCP (Portal de Compras Públicas, Digifred, BLL, Licitar Digital e outras — ~6% dos
   pregões/concorrências; o PNCP e a API do Compras.gov.br não publicam desclassificados) e extrai empresa, CNPJ,

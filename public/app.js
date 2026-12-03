@@ -1378,6 +1378,20 @@ const fmtDoc = (d) => {
 const STATUS_LEAD = { novo: ['Novos', 'secondary'], contatado: ['Contatados', 'primary'], respondeu: ['Responderam', 'info'], cliente: ['Clientes', 'success'], descartado: ['Descartados', 'light'] };
 const QUALIDADE = { boa: ['Prévia pronta', 'success', 'A soma dos itens confere com o valor do edital.'], revisar: ['Prévia: revisar', 'warning', 'Parte da planilha pode não ter sido lida. Confira antes de mandar.'], ruim: ['Prévia: leitura errada', 'danger', 'As colunas do PDF foram lidas errado. Monte a planilha manualmente.'] };
 const fmtTel = (t) => (t ? String(t).replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '');
+// mesmo critério do servidor: celular antigo de 8 dígitos ganha o 9; fixo não tem WhatsApp
+const celularWhats = (t) => {
+  let d = String(t || '').replace(/\D/g, '').replace(/^0+/, '');
+  if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 11 && d[2] === '9') return d;
+  if (d.length === 10 && '6789'.includes(d[2])) return `${d.slice(0, 2)}9${d.slice(2)}`;
+  return null;
+};
+const ABRIR_WA = { app: 'Aplicativo do computador', web: 'WhatsApp Web', celular: 'Celular / navegador' };
+const linkWhats = (numero, texto, modo) => {
+  const q = `phone=55${numero}&text=${encodeURIComponent(texto)}`;
+  return modo === 'app' ? `whatsapp://send?${q}` : modo === 'web' ? `https://web.whatsapp.com/send?${q}` : `https://wa.me/55${numero}?text=${encodeURIComponent(texto)}`;
+};
+const modoWhats = () => { try { return localStorage.getItem('modoWhats') || 'app'; } catch { return 'app'; } };
 
 async function pgProspeccao(params) {
   view.innerHTML = `${cabecalho('Prospecção', 'Empresas que acabaram de vencer obras e precisam da proposta readequada. O agente encontra, você aprova e envia.')}<div id="corpo"></div>`;
@@ -1465,8 +1479,10 @@ async function pgProspeccao(params) {
       </div>
       ${l.tipo !== 'vencedor' ? `<div class="small mt-2 p-2 rounded-2" style="background:var(--bg)"><b>Motivo:</b> ${l.motivo ? esc(l.motivo.slice(0, 500)) + (l.motivo.length > 500 ? '…' : '') : '<span class="text-muted">não registrado na ata — veja o documento</span>'}</div>` : ''}
       <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
-        ${c.telefones?.length ? `<span><i class="bi bi-telephone"></i> ${c.telefones.map(fmtTel).join(' · ')}</span>` : '<span class="text-muted">sem telefone</span>'}
-        ${c.email ? `<span><i class="bi bi-envelope"></i> ${esc(c.email)}</span>` : ''}
+        ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
+        ${c.fixos?.length ? `<span class="text-muted" title="Telefone fixo — normalmente sem WhatsApp"><i class="bi bi-telephone"></i> ${c.fixos.map(fmtTel).join(' · ')} <span class="chip">fixo</span></span>` : ''}
+        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}
+        ${c.email ? `<span title="${c.emailFonte ? `Fonte: ${esc(c.emailFonte)}` : ''}"><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailContador ? ' <span class="chip chip-amber" title="Parece ser o e-mail do escritório de contabilidade">contabilidade</span>' : ''}</span>` : ''}
         ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
           ${l.tipo !== 'vencedor' ? '' : `<button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>`}
@@ -1484,13 +1500,15 @@ async function pgProspeccao(params) {
     const m = await api(`/api/prospeccao/${id}/mensagem`);
     painel.innerHTML = `<div class="row g-3 mt-1">
       <div class="col-lg-6"><div class="small fw-semibold mb-1"><i class="bi bi-whatsapp text-success"></i> WhatsApp</div>
-        <div class="input-group input-group-sm mb-2"><span class="input-group-text">Telefone</span><input class="form-control" data-campo="telefone" value="${esc(m.telefone)}" placeholder="DDD + número"></div>
+        <div class="input-group input-group-sm mb-2"><span class="input-group-text">Celular</span><input class="form-control" data-campo="telefone" value="${esc(fmtTel(m.telefone))}" placeholder="DDD + número do celular">
+          <select class="form-select" style="max-width:190px" data-campo="modo" title="Onde abrir a conversa">${Object.entries(ABRIR_WA).map(([k, t]) => `<option value="${k}" ${k === modoWhats() ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        ${!m.telefone ? `<div class="alert alert-warning py-2 small">${m.fixos?.length ? `O cadastro da Receita só tem <b>telefone fixo</b>: ${m.fixos.map(fmtTel).join(' · ')}. Fixo normalmente não tem WhatsApp — ligue, ou procure o WhatsApp da empresa no Google/Instagram e digite acima.` : 'Sem celular no cadastro da Receita. Procure o WhatsApp da empresa no Google/Instagram e digite acima.'}</div>` : ''}
         <textarea class="form-control form-control-sm" rows="9" data-campo="wa">${esc(m.textoWhatsApp)}</textarea>
         <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-success" data-acao="wa"><i class="bi bi-whatsapp"></i> Abrir no WhatsApp</button>
           <button class="btn btn-sm btn-ghost" data-acao="copiar" data-alvo="wa"><i class="bi bi-clipboard"></i> Copiar</button></div>
-        <div class="form-text">Abre o WhatsApp com a mensagem pronta; você confere e envia. Telefone do cadastro do CNPJ (pode ser fixo).</div></div>
+        <div class="form-text">Abre a conversa com a mensagem pronta; você confere e aperta Enter. "Aplicativo do computador" abre direto o WhatsApp instalado.</div></div>
       <div class="col-lg-6"><div class="small fw-semibold mb-1"><i class="bi bi-envelope"></i> E-mail</div>
-        <div class="input-group input-group-sm mb-2"><span class="input-group-text">Para</span><input class="form-control" data-campo="email" value="${esc(m.para)}" placeholder="O cadastro público não traz e-mail: procure no site da empresa"></div>
+        <div class="input-group input-group-sm mb-2"><span class="input-group-text">Para</span><input class="form-control" data-campo="email" value="${esc(m.para)}" placeholder="Sem e-mail no SICAF nem na Receita: procure no site da empresa"></div>
         <input class="form-control form-control-sm mb-2" data-campo="assunto" value="${esc(m.assunto)}">
         <textarea class="form-control form-control-sm" rows="7" data-campo="texto">${esc(m.texto.split('\n\n—\n')[0])}</textarea>
         <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-primary" data-acao="email" ${dados.emailConfigurado ? '' : 'disabled title="Configure o SMTP no Railway"'}><i class="bi bi-send"></i> Enviar e-mail</button>
@@ -1520,10 +1538,13 @@ async function pgProspeccao(params) {
       }
       if (b.dataset.acao === 'copiar') { await navigator.clipboard.writeText(val(b.dataset.alvo)); b.innerHTML = '<i class="bi bi-check2"></i> Copiado'; return; }
       if (b.dataset.acao === 'wa') {
-        const tel = val('telefone').replace(/\D/g, '');
-        if (tel.length < 10) return msg(erro('Informe o telefone com DDD.'));
-        if (tel !== (l.contato?.telefones || [])[0]) await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { telefone: tel } });
-        window.open(`https://wa.me/55${tel.replace(/^55(?=\d{10,11}$)/, '')}?text=${encodeURIComponent(val('wa'))}`, '_blank', 'noopener');
+        const tel = celularWhats(val('telefone'));
+        if (!tel) return msg(erro('Esse número não é de celular. Informe o celular/WhatsApp com DDD (ex.: 21 99021-9579).'));
+        const modo = val('modo') || 'app';
+        try { localStorage.setItem('modoWhats', modo); } catch {}
+        if (tel !== (l.contato?.celulares || [])[0]) await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { telefone: tel } });
+        const url = linkWhats(tel, val('wa'), modo);
+        if (modo === 'app') location.href = url; else window.open(url, '_blank', 'noopener');
         await api(`/api/prospeccao/${id}/whatsapp`, { method: 'POST', body: {} });
         return msg('<div class="alert alert-success py-2 small mb-0">Marcado como contatado. Quando a empresa responder, mude o status para "Respondeu".</div>');
       }

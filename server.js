@@ -335,7 +335,7 @@ app.post('/api/prospeccao/procurar', ...admin((req, res) => { prospeccao.procura
 app.get('/api/prospeccao/oferta', ...admin((req, res) => res.json(prospeccao.oferta())));
 app.put('/api/prospeccao/oferta', ...admin((req, res) => res.json(prospeccao.salvarOferta(req.body || {}))));
 app.put('/api/prospeccao/:id', ...admin((req, res) => res.json(prospeccao.atualizarLead(req.params.id, req.body || {}))));
-app.get('/api/prospeccao/:id/mensagem', ...admin((req, res) => res.json(prospeccao.mensagem(req.params.id, urlBase(req)))));
+app.get('/api/prospeccao/:id/mensagem', ...admin(async (req, res) => { await prospeccao.garantirContato(req.params.id); res.json(prospeccao.mensagem(req.params.id, urlBase(req))); }));
 app.post('/api/prospeccao/:id/enviar', auth.limitarPedidos(60, 60), ...admin(async (req, res) => res.json(await prospeccao.enviar(req.params.id, urlBase(req), req.body || {}))));
 app.post('/api/prospeccao/:id/whatsapp', ...admin((req, res) => res.json(prospeccao.registrarWhatsApp(req.params.id))));
 // Prévia: baixa o edital do PNCP, lê o pacote e monta a proposta readequada no valor vencedor
@@ -390,6 +390,7 @@ app.listen(PORT, () => {
   // Agente de prospecção: uma busca por dia (confere de hora em hora), fora da carga principal
   const rodarProspeccao = () => {
     if (lic.sync.rodando || process.env.PROSPECCAO_DESLIGADA) return;
+    prospeccao.contatosPendentes().catch((e) => console.error('[prospeccao] contatos', e.message));
     const ultima = Number(getConfig('prospeccao_ultima') || 0);
     if (Date.now() - ultima < 20 * 3600_000) return;
     setConfig('prospeccao_ultima', String(Date.now()));
