@@ -34,6 +34,17 @@ app.use('/vendor/bootstrap', express.static('node_modules/bootstrap/dist'));
 app.use('/vendor/bootstrap-icons', express.static('node_modules/bootstrap-icons/font'));
 app.use(auth.carregarUsuario);
 
+// Modo privado (padrão): só quem já tem conta entra; novas contas ficam bloqueadas e toda a API exige login.
+// O administrador liga/desliga em Administração. CADASTRO_ABERTO=1 força o modo aberto (testes locais).
+const modoPrivado = () => process.env.CADASTRO_ABERTO !== '1' && getConfig('modo_privado') !== '0'
+  && !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get(); // sem nenhum usuário, o primeiro cadastro (administrador) é permitido
+const LIVRES_SEM_LOGIN = new Set(['/api/meta', '/api/health', '/api/login', '/api/logout', '/api/me', '/api/cadastro',
+  '/api/senha/esqueci', '/api/senha/redefinir', '/api/descadastrar']);
+app.use((req, res, next) => {
+  if (req.usuario || !req.path.startsWith('/api/') || LIVRES_SEM_LOGIN.has(req.path) || !modoPrivado()) return next();
+  res.status(401).json({ erro: 'Entre na sua conta para continuar.', privado: true });
+});
+
 // Proteção simples contra CSRF: requisições que alteram dados precisam ser JSON
 // (o envio de arquivos usa um cabeçalho próprio, que outro site não consegue mandar sem permissão)
 app.use((req, res, next) => {
@@ -69,7 +80,7 @@ app.get('/api/health', (req, res) => {
 app.get('/api/meta', (req, res) => res.json({
   ufs: pncp.UFS, modalidades: pncp.MODALIDADES, planos: auth.PLANOS, contato: process.env.CONTATO_EMAIL || '',
   empresa: { nome: process.env.EMPRESA_NOME || 'Radar Licitações', cnpj: process.env.EMPRESA_CNPJ || '', cidade: process.env.EMPRESA_CIDADE || '' },
-  versaoTermos: auth.VERSAO_TERMOS,
+  versaoTermos: auth.VERSAO_TERMOS, privado: modoPrivado(),
 }));
 app.post('/api/me/aceite', auth.exigirLogin, (req, res) => { auth.registrarAceite(req.usuario.id, req.ip); res.json(auth.usuarioPublico(req.usuario)); });
 app.get('/api/estatisticas', (req, res) => res.json(lic.estatisticas()));
@@ -118,6 +129,7 @@ app.get('/api/compra/:cnpj/:ano/:seq/arquivos', wrap(async (req, res) => {
 /* ---------- Conta ---------- */
 app.get('/api/me', (req, res) => res.json(auth.usuarioPublico(req.usuario)));
 app.post('/api/cadastro', auth.limitarTentativas, erro400((req, res) => {
+  if (modoPrivado()) return res.status(403).json({ erro: 'O cadastro de novas contas está fechado.' });
   const id = auth.cadastrar(req.body || {});
   auth.registrarAceite(id, req.ip);
   auth.definirCookie(res, auth.criarSessao(id));
@@ -310,6 +322,8 @@ app.post('/api/admin/usuarios/:id/link-senha', auth.exigirAdmin, (req, res) => {
   if (!u) return res.status(404).json({ erro: 'Usuário não encontrado' });
   res.json({ link: linkRedefinicao(req, auth.criarTokenRedefinicao(u.id)), validade: '1 hora' });
 });
+app.get('/api/admin/privado', auth.exigirAdmin, (req, res) => res.json({ privado: modoPrivado(), forcadoAberto: process.env.CADASTRO_ABERTO === '1' }));
+app.put('/api/admin/privado', auth.exigirAdmin, (req, res) => { setConfig('modo_privado', req.body?.privado ? '1' : '0'); res.json({ privado: modoPrivado() }); });
 app.get('/api/admin/sync', auth.exigirAdmin, (req, res) => res.json({ ...lic.sync, ultimaSync: lic.ultimaSync(), abertas: lic.totalAbertas(), itens: itensIdx.progresso(), historico: historico.resumo() }));
 app.post('/api/admin/sync', auth.exigirAdmin, (req, res) => { lic.sincronizar(); res.json({ ok: true }); });
 

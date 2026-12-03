@@ -30,6 +30,29 @@ const email = `teste-${Date.now()}@exemplo.com`;
 const senha = 'senha-teste-123';
 let primeira;
 
+// Site em modo privado: só confere que ele está fechado (as contas de teste não podem ser criadas)
+const meta0 = await fetch(`${BASE}/api/meta`).then((r) => r.json()).catch(() => ({}));
+if (meta0.privado) {
+  console.log('Modo privado ativo');
+  await teste('página e saúde no ar', async () => {
+    espera((await fetch(`${BASE}/`)).ok, 'página inicial fora do ar');
+    espera((await fetch(`${BASE}/api/health`).then((r) => r.json())).ok, 'saúde');
+  });
+  await teste('cadastro de novas contas bloqueado', async () => {
+    const r = await fetch(`${BASE}/api/cadastro`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nome: 'X', email, senha, aceite: true }) });
+    espera(r.status === 403, `HTTP ${r.status}`);
+  });
+  await teste('dados exigem login', async () => {
+    for (const p of ['/api/busca?q=papel', '/api/estatisticas', '/api/mercado/mais-comprados']) espera((await fetch(`${BASE}${p}`)).status === 401, `${p} aberto sem login`);
+  });
+  await teste('login continua funcionando (senha errada → 400)', async () => {
+    const r = await fetch(`${BASE}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, senha: 'errada-123' }) });
+    espera(r.status === 400, `HTTP ${r.status}`);
+  });
+  console.log(`\n${ok} passaram, ${falhas} falharam (modo privado: testes de conta e de dados não executados)`);
+  process.exit(falhas ? 1 : 0);
+}
+
 console.log('Páginas e dados gerais');
 await teste('página inicial e arquivos estáticos', async () => {
   for (const p of ['/', '/app.js', '/style.css', '/vendor/bootstrap/css/bootstrap.min.css', '/vendor/bootstrap/js/bootstrap.bundle.min.js', '/vendor/bootstrap-icons/bootstrap-icons.min.css']) {

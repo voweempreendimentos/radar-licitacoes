@@ -220,6 +220,12 @@ Railway: ver o passo a passo no `README.md` (volume em `/app/data` é obrigatór
 
 ## 6. Segurança e privacidade
 
+- **Modo privado (padrão):** com pelo menos um usuário cadastrado, novos cadastros são bloqueados (403) e toda a
+  API exige login (401), exceto login, recuperação de senha, `/api/meta`, `/api/health` e descadastro. O administrador
+  liga/desliga em Administração (`config.modo_privado`). `CADASTRO_ABERTO=1` força o modo aberto (testes locais).
+  Os testes de fumaça detectam o modo privado e só conferem o bloqueio.
+
+
 - Senhas com `scrypt` + sal; sessão em cookie `HttpOnly`, `SameSite=Lax` (`Secure` com `COOKIE_SECURE=true`).
 - Proteção contra CSRF: escritas exigem JSON; o upload de documentos exige o cabeçalho `X-Radar-Upload`.
 - Limite de 10 tentativas **erradas** de login/cadastro por IP a cada 15 min; limites separados para

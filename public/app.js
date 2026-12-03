@@ -55,6 +55,7 @@ function renderUserArea() {
           <li><hr class="dropdown-divider"></li>
           <li><button class="dropdown-item" id="btnSair"><i class="bi bi-box-arrow-right"></i> Sair</button></li>
         </ul></div>`
+    : META?.privado ? '<a class="btn btn-sm btn-primary" href="#entrar">Entrar</a>'
     : '<a class="btn btn-sm btn-ghost me-1 d-none d-sm-inline-block" href="#entrar">Entrar</a><a class="btn btn-sm btn-primary" href="#entrar?aba=cadastro">Criar conta</a>';
   $('#btnSair')?.addEventListener('click', async () => {
     await api('/api/logout', { method: 'POST', body: {} });
@@ -455,11 +456,11 @@ const logoGrande = `<img src="logo.svg" width="44" height="44" alt="" class="mb-
 
 function pgEntrar(params) {
   if (USUARIO) { location.hash = params.volta || 'painel'; return; }
-  const cad = params.aba === 'cadastro';
+  const cad = params.aba === 'cadastro' && !META?.privado;
   view.innerHTML = `<div class="auth-wrap"><div class="auth-card">
       <div class="text-center">${logoGrande}<h1 class="page-title fs-4">${cad ? 'Crie sua conta grátis' : 'Bem-vindo de volta'}</h1>
       <p class="page-sub mb-4">${cad ? 'Comece a receber alertas de licitações em minutos.' : 'Entre para ver seus alertas e favoritos.'}</p></div>
-      <ul class="nav nav-pills nav-fill mb-4 p-1 rounded-3" style="background:var(--bg)" role="tablist">
+      <ul class="nav nav-pills nav-fill mb-4 p-1 rounded-3 ${META?.privado ? 'd-none' : ''}" style="background:var(--bg)" role="tablist">
         <li class="nav-item"><button class="nav-link ${cad ? '' : 'active'}" data-bs-toggle="pill" data-bs-target="#tLogin">Entrar</button></li>
         <li class="nav-item"><button class="nav-link ${cad ? 'active' : ''}" data-bs-toggle="pill" data-bs-target="#tCad">Criar conta</button></li>
       </ul>
@@ -621,10 +622,27 @@ function pgPlanos() {
 async function pgAdmin() {
   view.innerHTML = `${cabecalho('Administração')}<div id="corpo"></div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Acesso restrito ao administrador.'); return; }
-  $('#corpo').innerHTML = `<div class="panel p-3 p-md-4 mb-4" id="syncBox">${loading(40)}</div>
+  $('#corpo').innerHTML = `<div class="panel p-3 p-md-4 mb-4" id="privBox">${loading(30)}</div>
+    <div class="panel p-3 p-md-4 mb-4" id="syncBox">${loading(40)}</div>
     <h2 class="section-title">Base SINAPI</h2><div id="sinapiBox">${loading(60)}</div>
     <h2 class="section-title">Usuários</h2><div id="usuarios">${loading(100)}</div>`;
   const viva = paginaViva();
+  const carregarPriv = async () => {
+    const pv = await api('/api/admin/privado');
+    if (!viva()) return;
+    $('#privBox').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-3">
+      <span class="ico tone-brand rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi ${pv.privado ? 'bi-lock' : 'bi-unlock'}"></i></span>
+      <div class="flex-grow-1"><div class="fw-semibold" style="color:var(--ink)">${pv.privado ? 'Modo privado: só você e as contas que já existem entram' : 'Site aberto: qualquer pessoa pode criar conta'}</div>
+        <div class="small text-muted">${pv.privado ? 'Novos cadastros bloqueados e todas as páginas exigem login.' : 'A página de apresentação e o cadastro estão públicos.'}${pv.forcadoAberto ? ' (aberto à força pela variável CADASTRO_ABERTO)' : ''}</div></div>
+      <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" id="swPriv" ${pv.privado ? 'checked' : ''} ${pv.forcadoAberto ? 'disabled' : ''}>
+        <label class="form-check-label small" for="swPriv">Modo privado</label></div></div>`;
+    $('#swPriv').addEventListener('change', async (e) => {
+      if (!e.target.checked && !confirm('Abrir o site? Qualquer pessoa poderá criar uma conta e usar o sistema.')) { e.target.checked = true; return; }
+      await api('/api/admin/privado', { method: 'PUT', body: { privado: e.target.checked } });
+      META = await api('/api/meta'); carregarPriv();
+    });
+  };
+  carregarPriv().catch((e) => { $('#privBox').innerHTML = erro(e.message); });
   const carregarSync = async () => {
     const s = await api('/api/admin/sync');
     if (!viva()) return;
@@ -2241,7 +2259,11 @@ function router() {
   navId++;
   clearTimeout(statsTimer);
   clearTimeout(mercadoTimer);
-  const [rota, qs] = (location.hash.slice(1) || (USUARIO ? 'painel' : 'inicio')).split('?');
+  let [rota, qs] = (location.hash.slice(1) || (USUARIO ? 'painel' : META?.privado ? 'entrar' : 'inicio')).split('?');
+  if (!USUARIO && META?.privado && !['entrar', 'esqueci', 'redefinir', 'termos', 'privacidade'].includes(rota)) {
+    if (rota && rota !== 'inicio' && rota !== 'painel') qs = new URLSearchParams({ volta: location.hash.slice(1) }).toString();
+    rota = 'entrar';
+  }
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos' }[rota] || rota)));
   bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
