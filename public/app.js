@@ -1401,6 +1401,7 @@ async function pgProspeccao(params) {
   const viva = paginaViva();
   $('#corpo').innerHTML = `
     <details class="panel p-3 mb-3" id="boxOferta"><summary class="fw-semibold" style="color:var(--ink);cursor:pointer"><i class="bi bi-sliders"></i> Sua oferta e filtros do agente</summary><div id="formOferta" class="mt-3">${loading(60)}</div></details>
+    <div id="painelResultados" class="mb-3"></div>
     <div class="btn-group mb-2" role="group">
       <a class="btn btn-sm ${tipo === 'vencedor' ? 'btn-primary' : 'btn-ghost'}" href="#prospeccao?tipo=vencedor"><i class="bi bi-trophy"></i> Venceram obras <span class="badge text-bg-light" data-tipo="vencedor"></span></a>
       <a class="btn btn-sm ${tipo === 'desclassificado' ? 'btn-primary' : 'btn-ghost'}" href="#prospeccao?tipo=desclassificado"><i class="bi bi-x-octagon"></i> Desclassificadas e inabilitadas <span class="badge text-bg-light" data-tipo="desclassificado"></span></a>
@@ -1460,9 +1461,29 @@ async function pgProspeccao(params) {
       : j?.erro ? `<div class="alert alert-danger py-2 small">A última busca falhou: ${esc(j.erro)}</div>`
       : j?.fim ? `<div class="small text-muted mb-2">Última busca: ${fmtData(j.fim)} · ${j.novos} empresa(s) nova(s). O agente procura sozinho uma vez por dia.</div>` : '';
   };
+  // painel de resultados: funil de contatos, respostas e clientes do tipo que está na tela
+  const desenharResultados = (r) => {
+    const g = r.grupos[tipo], pct = (v) => (v == null ? '—' : `${v}%`);
+    const card = (rot, valor, sub) => `<div class="col-6 col-md"><div class="panel p-3 h-100"><div class="small text-muted">${rot}</div><div class="fs-4 fw-semibold" style="color:var(--ink)">${valor}</div><div class="small text-muted">${sub}</div></div></div>`;
+    const lista = r.recentes.filter((x) => x.tipo === tipo);
+    $('#painelResultados').innerHTML = `<div class="row g-2 mb-2">
+        ${card('Contatados', g.contatados, `${g.novos} ainda sem contato`)}
+        ${card('Responderam', g.responderam, `${pct(g.taxaResposta)} dos contatados`)}
+        ${card('Clientes', g.clientes, `${pct(g.taxaCliente)} dos contatados`)}
+        ${card('Sem resposta', g.semResposta, `há mais de ${r.semRespostaDias} dias`)}
+        ${card('E-mails enviados', r.porCanal.email.envios, `${r.porCanal.email.empresas} empresa(s) · WhatsApp: ${r.porCanal.whatsapp.empresas}`)}
+      </div>
+      ${lista.length ? `<div class="panel p-3"><div class="fw-semibold mb-2" style="color:var(--ink)">Últimas respostas e clientes</div>
+        <ul class="list-group list-group-flush">${lista.map((x) => `<li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-2">
+          <span><a class="fw-semibold" href="#prospeccao?tipo=${tipo}&status=${x.status}">${esc(x.empresa)}</a> <span class="small text-muted">${esc(x.municipio)}${x.uf ? `/${esc(x.uf)}` : ''} — ${esc(String(x.objeto).slice(0, 120))}</span></span>
+          <span class="badge ${x.status === 'cliente' ? 'text-bg-success' : 'text-bg-info'}">${x.status === 'cliente' ? 'Cliente' : 'Respondeu'}</span></li>`).join('')}</ul></div>`
+        : `<div class="small text-muted">Ainda não há respostas nem clientes nesta lista. Quando uma empresa responder, marque o status dela como "Respondeu" ou "Cliente" para aparecer aqui.</div>`}`;
+  };
   const carregar = async () => {
-    dados = await api('/api/prospeccao?' + new URLSearchParams({ status, tipo, q: $('#qLead')?.value || '' }));
+    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
+    dados = d;
     if (!viva()) return;
+    desenharResultados(r);
     for (const t of ['vencedor', 'desclassificado']) { const el = document.querySelector(`[data-tipo="${t}"]`); if (el) el.textContent = dados.porTipo?.[t] || ''; }
     for (const [k] of Object.entries(STATUS_LEAD)) { const el = document.querySelector(`[data-cont="${k}"]`); if (el) el.textContent = dados.contagem[k] || ''; }
     desenharJob(dados.job);
