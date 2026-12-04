@@ -373,7 +373,11 @@ app.listen(PORT, () => {
   const intervalo = Number(process.env.SYNC_INTERVAL_MIN || 180) * 60_000;
   const ultima = lic.ultimaSync();
   if (!ultima || Date.now() - new Date(ultima).getTime() > intervalo) lic.sincronizar();
-  setInterval(() => lic.sincronizar(), intervalo);
+  // confere a cada 10 min se já passou o intervalo desde a última carga (reiniciar o servidor não atrasa a atualização)
+  setInterval(() => {
+    const u = lic.ultimaSync();
+    if (!lic.sync.rodando && (!u || Date.now() - new Date(u).getTime() > intervalo)) lic.sincronizar();
+  }, 10 * 60_000);
   // Lembretes de sessão (a cada 5 min) e avisos de documentos vencendo (a cada 6 h)
   const seguro = (fn) => () => fn().catch((e) => console.error(e));
   setInterval(seguro(lances.enviarLembretes), 5 * 60_000);
