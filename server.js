@@ -407,6 +407,13 @@ app.listen(PORT, () => {
     prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message));
   };
   setTimeout(rodarProspeccao, 15 * 60_000);
+  // Atas de sessão (desclassificadas): rodada extra a cada 6 horas
+  setInterval(() => {
+    if (lic.sync.rodando || process.env.PROSPECCAO_DESLIGADA) return;
+    if (Date.now() - Number(getConfig('prospeccao_atas_ultima') || 0) < 6 * 3600_000) return;
+    setConfig('prospeccao_atas_ultima', String(Date.now()));
+    prospeccao.procurarAtas().catch((e) => console.error('[prospeccao] atas', e.message));
+  }, 30 * 60_000);
   // Caixa de entrada (só leitura): respostas, e-mails que voltaram e pedidos de SAIR, a cada 15 min
   const rodarCaixa = () => { if (emailConfigurado()) caixa.lerCaixa().catch((e) => console.error('[caixa]', e.message)); };
   setTimeout(rodarCaixa, 3 * 60_000);

@@ -109,7 +109,11 @@ de habilitação em dia e calcular lances.
   pregões/concorrências; o PNCP e a API do Compras.gov.br não publicam desclassificados) e extrai empresa, CNPJ,
   desclassificada/inabilitada e o motivo (seções DESCLASSIFICADOS/INABILITADOS, registros "O fornecedor X foi
   inabilitado… Motivo:", "X desclassificado. Motivo:", pareceres "INABILITADA TECNICAMENTE"). Só entra quem tem CNPJ.
-  Mensagem própria (oferta de revisão de documentação e proposta). `ATAS_MAX_COMPRAS` (padrão 400) limita cada rodada.
+  Mensagem própria (oferta de revisão de documentação e proposta). Volume: até `ATAS_MAX_COMPRAS` (1500) licitações
+  por rodada, `ATAS_PAGINAS` (25) páginas da busca por modalidade (pregão e concorrência, eletrônicos e presenciais),
+  janela de `ATAS_DIAS` (180) dias; pula Compras.gov.br (nunca anexa a ata) e lê primeiro as plataformas que anexam
+  (Portal de Compras Públicas, BLL, Licitar Digital, Digifred…). Além da busca diária, há uma rodada só de atas a
+  cada 6 horas (`procurarAtas`). PDFs escaneados (foto) não têm texto e são ignorados (sem OCR).
   **Serviços por tipo de problema** (`SERVICOS`, `classificar`): o motivo da ata é classificado em Documentação,
   Preço/proposta, Técnico, Prazo ou Outros, e cada empresa recebe o serviço que resolve aquilo (assessoria em
   habilitação, elaboração de propostas, análise de edital, acompanhamento de sessões, planilhas de engenharia para
