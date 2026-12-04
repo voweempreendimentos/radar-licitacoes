@@ -118,6 +118,11 @@ de habilitação em dia e calcular lances.
   um; empresas de serviço desmarcado ficam fora do envio automático. A mensagem usa um "gancho" ligado ao motivo
   + o texto do serviço; o serviço pode ser trocado por empresa (coluna `leads.servico`). Lista com filtro por
   serviço e painel de resultados com taxa de resposta por serviço.
+  **Setores** (`setorDe`): cada licitação é classificada pelo objeto em Obras e engenharia, Serviços, Saúde,
+  Alimentação, Informática, Veículos/combustível, Móveis e equipamentos, Outros materiais ou Outros (compra →
+  setor do produto; contratação → obra/serviço do setor). Em "Sua oferta" o usuário marca os setores das
+  desclassificadas (`setoresDesclassificados`, vazio = todos): os desmarcados não são buscados nem entram no
+  envio automático. A lista tem filtro por setor e cada cartão mostra o setor.
   **Caixa de entrada** (`lib/caixa.js`, IMAP com o mesmo usuário/senha de app do SMTP; Gmail → imap.gmail.com;
   `IMAP_HOST/IMAP_USER/IMAP_PASS` opcionais): a cada 15 min abre o INBOX **somente leitura** e lê as mensagens novas
   (guarda o último UID). Identifica a empresa pelo `In-Reply-To/References` (id de cada envio em
