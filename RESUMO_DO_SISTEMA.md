@@ -110,6 +110,14 @@ de habilitação em dia e calcular lances.
   desclassificada/inabilitada e o motivo (seções DESCLASSIFICADOS/INABILITADOS, registros "O fornecedor X foi
   inabilitado… Motivo:", "X desclassificado. Motivo:", pareceres "INABILITADA TECNICAMENTE"). Só entra quem tem CNPJ.
   Mensagem própria (oferta de revisão de documentação e proposta). `ATAS_MAX_COMPRAS` (padrão 400) limita cada rodada.
+  **Serviços por tipo de problema** (`SERVICOS`, `classificar`): o motivo da ata é classificado em Documentação,
+  Preço/proposta, Técnico, Prazo ou Outros, e cada empresa recebe o serviço que resolve aquilo (assessoria em
+  habilitação, elaboração de propostas, análise de edital, acompanhamento de sessões, planilhas de engenharia para
+  obras, assessoria geral; vencedores: proposta readequada). Desclassificadas de todas as áreas entram (a opção
+  "só obras" continua). Em "Sua oferta" o usuário marca quais serviços oferece e edita texto, prazo e preço de cada
+  um; empresas de serviço desmarcado ficam fora do envio automático. A mensagem usa um "gancho" ligado ao motivo
+  + o texto do serviço; o serviço pode ser trocado por empresa (coluna `leads.servico`). Lista com filtro por
+  serviço e painel de resultados com taxa de resposta por serviço.
 - **Planos** Grátis / Pro (limites em `lib/auth.js`), troca manual pelo administrador.
 - **Administração**: usuários, troca de plano, link de redefinição de senha, status da base e do índice.
 - **Página de apresentação**, **Termos de Uso** e **Política de Privacidade (LGPD)**.

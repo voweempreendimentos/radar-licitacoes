@@ -1398,6 +1398,7 @@ async function pgProspeccao(params) {
   if (!USUARIO?.admin) { $('#corpo').innerHTML = vazio('bi-lock', 'Área restrita ao administrador.'); return; }
   const status = STATUS_LEAD[params.status] ? params.status : 'novo';
   const tipo = params.tipo === 'desclassificado' ? 'desclassificado' : 'vencedor';
+  const servicoFiltro = params.servico || '';
   const viva = paginaViva();
   $('#corpo').innerHTML = `
     <details class="panel p-3 mb-3" id="boxOferta"><summary class="fw-semibold" style="color:var(--ink);cursor:pointer"><i class="bi bi-sliders"></i> Sua oferta e filtros do agente</summary><div id="formOferta" class="mt-3">${loading(60)}</div></details>
@@ -1407,9 +1408,10 @@ async function pgProspeccao(params) {
       <a class="btn btn-sm ${tipo === 'desclassificado' ? 'btn-primary' : 'btn-ghost'}" href="#prospeccao?tipo=desclassificado"><i class="bi bi-x-octagon"></i> Desclassificadas e inabilitadas <span class="badge text-bg-light" data-tipo="desclassificado"></span></a>
     </div>
     <div class="small text-muted mb-2">${tipo === 'vencedor' ? 'Empresas que acabaram de vencer obras e precisam da proposta readequada.' : 'Empresas que perderam pregões e concorrências por documentação, proposta ou planilha — lidas das atas de sessão publicadas no PNCP.'}</div>
+    <div class="d-flex flex-wrap gap-1 mb-2" id="filtroServicos"></div>
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
       <ul class="nav nav-pills p-1 rounded-3 d-inline-flex flex-wrap" style="background:#fff;border:1px solid var(--line)" id="abasLead">
-        ${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<li class="nav-item"><a class="nav-link ${k === status ? 'active' : ''}" href="#prospeccao?tipo=${tipo}&status=${k}">${t} <span class="badge text-bg-light" data-cont="${k}"></span></a></li>`).join('')}
+        ${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<li class="nav-item"><a class="nav-link ${k === status ? 'active' : ''}" href="#prospeccao?tipo=${tipo}&status=${k}${servicoFiltro ? `&servico=${servicoFiltro}` : ''}">${t} <span class="badge text-bg-light" data-cont="${k}"></span></a></li>`).join('')}
       </ul>
       <input class="form-control form-control-sm" style="max-width:220px" id="qLead" placeholder="Filtrar empresa, cidade…" value="${esc(params.q || '')}">
       <button class="btn btn-success btn-sm ms-auto" id="btnSeq" title="Uma empresa por vez: abre o WhatsApp com a mensagem pronta e já passa para a próxima"><i class="bi bi-whatsapp"></i> WhatsApp em sequência</button>
@@ -1424,9 +1426,15 @@ async function pgProspeccao(params) {
   const campo = (n, rot, tipo = 'text', extra = '') => `<div class="col-md-${tipo === 'textarea' ? 12 : 4}"><label class="form-label small text-muted mb-1">${rot}</label>${tipo === 'textarea'
     ? `<textarea class="form-control form-control-sm" rows="2" name="${n}">${esc(of[n] ?? '')}</textarea>` : `<input class="form-control form-control-sm" type="${tipo}" name="${n}" value="${esc(Array.isArray(of[n]) ? of[n].join(' ') : of[n] ?? '')}" ${extra}>`}</div>`;
   $('#formOferta').innerHTML = `<form id="fOferta" class="row g-2">
-      ${campo('servico', 'O que você oferece para quem VENCEU (vai na mensagem)', 'textarea')}
-      ${campo('servicoDesclassificados', 'O que você oferece para quem foi DESCLASSIFICADO/INABILITADO', 'textarea')}
-      ${campo('prazo', 'Prazo (ex.: Entrega em até 24 horas.)')}${campo('preco', 'Preço (opcional, ex.: A partir de R$ 800.)')}${campo('telefone', 'Seu WhatsApp para resposta')}
+      <div class="col-12"><div class="fw-semibold small mb-1" style="color:var(--ink)">Serviços que você oferece</div>
+        <div class="small text-muted mb-2">Cada empresa recebe o serviço que resolve o problema dela (o sistema escolhe pelo motivo da desclassificação; você pode trocar na hora de mandar). Desmarque o que você não faz: essas empresas não entram no envio automático.</div>
+        ${Object.entries(of.catalogo || {}).map(([k, sv]) => `<div class="border rounded-3 p-2 mb-2" data-servico="${k}">
+          <div class="d-flex flex-wrap align-items-center gap-2"><div class="form-check m-0"><input class="form-check-input" type="checkbox" id="sv_${k}" data-sv="ativo" ${sv.ativo ? 'checked' : ''}>
+            <label class="form-check-label fw-semibold small" for="sv_${k}">${esc(sv.nome)}</label></div><span class="small text-muted">para: ${esc(sv.publico)}</span></div>
+          <textarea class="form-control form-control-sm mt-1" rows="2" data-sv="texto">${esc(sv.texto)}</textarea>
+          <div class="row g-1 mt-1"><div class="col-md-6"><input class="form-control form-control-sm" data-sv="prazo" value="${esc(sv.prazo || '')}" placeholder="Prazo deste serviço (vazio = o prazo geral)"></div>
+            <div class="col-md-6"><input class="form-control form-control-sm" data-sv="preco" value="${esc(sv.preco || '')}" placeholder="Preço deste serviço (vazio = o preço geral)"></div></div></div>`).join('')}</div>
+      ${campo('prazo', 'Prazo geral (ex.: Entrega em até 24 horas.)')}${campo('preco', 'Preço geral (opcional, ex.: A partir de R$ 800.)')}${campo('telefone', 'Seu WhatsApp para resposta')}
       ${campo('assinatura', 'Assinatura (nome, empresa, CREA/CAU)', 'textarea')}
       ${campo('emailResposta', 'E-mail para respostas', 'email')}${campo('valorMinimo', 'Valor mínimo da obra (R$)', 'number', 'min="0" step="1000"')}${campo('descontoMinimo', 'Desconto mínimo (%)', 'number', 'min="0" max="90" step="0.5"')}
       ${campo('ufs', 'Estados (vazio = Brasil todo; ex.: SC RS PR)')}${campo('dias', 'Licitações dos últimos (dias)', 'number', 'min="7" max="180"')}${campo('limiteDia', 'Máximo de e-mails por dia', 'number', 'min="1" max="200"')}
@@ -1446,7 +1454,10 @@ async function pgProspeccao(params) {
         <button class="btn btn-sm btn-primary ms-auto">Salvar</button><span id="msgOferta" class="small"></span></div></form>`;
   $('#fOferta').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = e.target, body = Object.fromEntries(new FormData(f)); body.incluirAssinados = f.incluirAssinados.checked; body.desclassificadosEngenharia = f.desclassificadosEngenharia.checked;
+    const f = e.target, body = Object.fromEntries(new FormData(f));
+    body.servicos = Object.fromEntries([...f.querySelectorAll('[data-servico]')].map((el) => [el.dataset.servico, {
+      ativo: el.querySelector('[data-sv="ativo"]').checked, texto: el.querySelector('[data-sv="texto"]').value,
+      prazo: el.querySelector('[data-sv="prazo"]').value, preco: el.querySelector('[data-sv="preco"]').value }])); body.incluirAssinados = f.incluirAssinados.checked; body.desclassificadosEngenharia = f.desclassificadosEngenharia.checked;
     body.envioAutomatico = f.envioAutomatico.checked; body.envioContabilidade = f.envioContabilidade.checked;
     if (body.envioAutomatico && !of.envioAutomatico && !confirm(`Ligar o envio automático? Até ${body.limiteDia || of.limiteDia} e-mails por dia serão enviados sozinhos para empresas novas.`)) { f.envioAutomatico.checked = false; body.envioAutomatico = false; }
     of.envioAutomatico = body.envioAutomatico;
@@ -1466,6 +1477,7 @@ async function pgProspeccao(params) {
     const g = r.grupos[tipo], pct = (v) => (v == null ? '—' : `${v}%`);
     const card = (rot, valor, sub) => `<div class="col-6 col-md"><div class="panel p-3 h-100"><div class="small text-muted">${rot}</div><div class="fs-4 fw-semibold" style="color:var(--ink)">${valor}</div><div class="small text-muted">${sub}</div></div></div>`;
     const lista = r.recentes.filter((x) => x.tipo === tipo);
+    const servs = Object.entries(r.porServico || {}).filter(([k, v]) => v.total && (tipo === 'vencedor' ? k === 'readequada' : k !== 'readequada'));
     $('#painelResultados').innerHTML = `<div class="row g-2 mb-2">
         ${card('Contatados', g.contatados, `${g.novos} ainda sem contato`)}
         ${card('Responderam', g.responderam, `${pct(g.taxaResposta)} dos contatados`)}
@@ -1473,6 +1485,9 @@ async function pgProspeccao(params) {
         ${card('Sem resposta', g.semResposta, `há mais de ${r.semRespostaDias} dias`)}
         ${card('E-mails enviados', r.porCanal.email.envios, `${r.porCanal.email.empresas} empresa(s) · WhatsApp: ${r.porCanal.whatsapp.empresas}`)}
       </div>
+      ${tipo !== 'vencedor' && servs.length ? `<div class="panel p-3 mb-2"><div class="fw-semibold mb-2" style="color:var(--ink)">Por serviço oferecido</div>
+        <div class="table-responsive"><table class="table table-sm small mb-0"><thead><tr class="text-muted"><th class="fw-medium">Serviço</th><th class="fw-medium text-end">Empresas</th><th class="fw-medium text-end">Contatadas</th><th class="fw-medium text-end">Responderam</th><th class="fw-medium text-end">Clientes</th><th class="fw-medium text-end">Resposta</th></tr></thead>
+        <tbody>${servs.sort((a, b) => b[1].total - a[1].total).map(([k, v]) => `<tr><td><a href="#prospeccao?tipo=${tipo}&servico=${k}">${esc(v.nome)}</a></td><td class="text-end">${v.total}</td><td class="text-end">${v.contatados}</td><td class="text-end">${v.responderam}</td><td class="text-end">${v.clientes}</td><td class="text-end">${pct(v.taxaResposta)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
       ${lista.length ? `<div class="panel p-3"><div class="fw-semibold mb-2" style="color:var(--ink)">Últimas respostas e clientes</div>
         <ul class="list-group list-group-flush">${lista.map((x) => `<li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-2">
           <span><a class="fw-semibold" href="#prospeccao?tipo=${tipo}&status=${x.status}">${esc(x.empresa)}</a> <span class="small text-muted">${esc(x.municipio)}${x.uf ? `/${esc(x.uf)}` : ''} — ${esc(String(x.objeto).slice(0, 120))}</span></span>
@@ -1480,13 +1495,17 @@ async function pgProspeccao(params) {
         : `<div class="small text-muted">Ainda não há respostas nem clientes nesta lista. Quando uma empresa responder, marque o status dela como "Respondeu" ou "Cliente" para aparecer aqui.</div>`}`;
   };
   const carregar = async () => {
-    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
+    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
     dados = d;
     if (!viva()) return;
     desenharResultados(r);
     for (const t of ['vencedor', 'desclassificado']) { const el = document.querySelector(`[data-tipo="${t}"]`); if (el) el.textContent = dados.porTipo?.[t] || ''; }
     for (const [k] of Object.entries(STATUS_LEAD)) { const el = document.querySelector(`[data-cont="${k}"]`); if (el) el.textContent = dados.contagem[k] || ''; }
     desenharJob(dados.job);
+    const ps = Object.entries(dados.porServico || {});
+    $('#filtroServicos').innerHTML = tipo === 'vencedor' || ps.length < 2 ? '' : `<span class="small text-muted align-self-center me-1">Serviço:</span>
+      <a class="chip text-decoration-none ${!servicoFiltro ? 'chip-amber' : ''}" href="#prospeccao?tipo=${tipo}&status=${status}">Todos</a>
+      ${ps.sort((x, y) => y[1] - x[1]).map(([k, n]) => `<a class="chip text-decoration-none ${servicoFiltro === k ? 'chip-amber' : ''}" href="#prospeccao?tipo=${tipo}&status=${status}&servico=${k}">${esc(dados.servicos[k]?.nome || k)} <b>${n}</b>${dados.servicos[k]?.ativo === false ? ' <span title="Você marcou que não oferece">⊘</span>' : ''}</a>`).join('')}`;
     const a = dados.automatico || {};
     if ($('#autoStatus')) $('#autoStatus').innerHTML = !a.ativo ? '<span class="text-muted">Desligado.</span>'
       : !dados.emailConfigurado ? '<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> Ligado, mas esperando o SMTP ser configurado no Railway.</span>'
@@ -1516,6 +1535,7 @@ async function pgProspeccao(params) {
           ${l.ataUrl ? `<a href="${esc(l.ataUrl)}" target="_blank" rel="noopener">ver a ata</a>` : ''}
         </div>`}
       </div>
+      ${l.tipo !== 'vencedor' ? `<div class="small mt-2"><span class="chip">${esc(dados.categorias?.[l.categoria] || '')}</span> → <span class="chip chip-amber">${esc(dados.servicos?.[l.servico]?.nome || '')}</span>${dados.servicos?.[l.servico]?.ativo === false ? ' <span class="text-danger small">(você marcou que não oferece)</span>' : ''}</div>` : ''}
       ${l.tipo !== 'vencedor' ? `<div class="small mt-2 p-2 rounded-2" style="background:var(--bg)"><b>Motivo:</b> ${l.motivo ? esc(l.motivo.slice(0, 500)) + (l.motivo.length > 500 ? '…' : '') : '<span class="text-muted">não registrado na ata — veja o documento</span>'}</div>` : ''}
       <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
         ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
@@ -1537,7 +1557,10 @@ async function pgProspeccao(params) {
     if (painel.innerHTML) { painel.innerHTML = ''; return; }
     painel.innerHTML = loading(80);
     const m = await api(`/api/prospeccao/${id}/mensagem`);
-    painel.innerHTML = `<div class="row g-3 mt-1">
+    const lead = dados.leads.find((x) => String(x.id) === String(id));
+    painel.innerHTML = `${lead && lead.tipo !== 'vencedor' ? `<div class="d-flex flex-wrap align-items-center gap-2 mt-2 small"><span class="text-muted">Serviço oferecido nesta mensagem:</span>
+        <select class="form-select form-select-sm" style="width:auto" data-acao="servico">${Object.entries(dados.servicos).filter(([k]) => k !== 'readequada').map(([k, sv]) => `<option value="${k}" ${k === lead.servico ? 'selected' : ''}>${esc(sv.nome)}${k === lead.servicoSugerido ? ' (sugerido)' : ''}</option>`).join('')}</select></div>` : ''}
+      <div class="row g-3 mt-1">
       <div class="col-lg-6"><div class="small fw-semibold mb-1"><i class="bi bi-whatsapp text-success"></i> WhatsApp</div>
         <div class="input-group input-group-sm mb-2"><span class="input-group-text">Celular</span><input class="form-control" data-campo="telefone" value="${esc(fmtTel(m.telefone))}" placeholder="DDD + número do celular">
           <select class="form-select" style="max-width:190px" data-campo="modo" title="Onde abrir a conversa">${Object.entries(ABRIR_WA).map(([k, t]) => `<option value="${k}" ${k === modoWhats() ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -1557,6 +1580,14 @@ async function pgProspeccao(params) {
   };
 
   $('#listaLeads').addEventListener('change', async (e) => {
+    const sv = e.target.closest('[data-acao="servico"]');
+    if (sv) {
+      const card = sv.closest('[data-lead]'), id = card.dataset.lead;
+      await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { servico: sv.value } });
+      const l = dados.leads.find((x) => String(x.id) === id); if (l) l.servico = sv.value;
+      card.querySelector('[data-painel]').innerHTML = '';
+      return abrirMensagem(card, id);
+    }
     const sel = e.target.closest('[data-acao="status"]'); if (!sel) return;
     const id = sel.closest('[data-lead]').dataset.lead;
     await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { status: sel.value } }); carregar();
