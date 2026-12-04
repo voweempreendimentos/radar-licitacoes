@@ -74,7 +74,7 @@ app.get('/api/health', (req, res) => {
     const sf = fs.statfsSync(DATA_DIR);
     disco = { bancoMB: Math.round((tam(base) + tam(`${base}-wal`)) / 1048576), livreMB: Math.round((sf.bavail * sf.bsize) / 1048576) };
   } catch { /* sem informação de disco */ }
-  res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync(), temUsuarios: !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get(), itens: itensIdx.progresso().percentual, ...disco,
+  res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync(), temUsuarios: !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get(), itens: itensIdx.progresso().percentual, ...disco, email: emailConfigurado(),
     historico: (() => { try { const h = historico.resumo(); return { acompanhando: h.acompanhando, precos: h.precos, desertas: h.desertas, pausadoPrecos: h.pausadoPrecos }; } catch { return null; } })() });
 });
 app.get('/api/meta', (req, res) => res.json({
