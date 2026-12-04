@@ -1,0 +1,123 @@
+// Testes dos leitores (sem rede): casos reais encontrados em editais e atas, para nenhuma melhoria futura
+// estragar o que já funciona. Rodar com: npm run test:unit
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'radar-teste-')); // banco vazio só para os testes
+const { sanearItens } = await import('../lib/pacote.js');
+const { itensDeTabela } = await import('../lib/tabela.js');
+const { lerAta } = await import('../lib/atas.js');
+const { classificar, setorDe, normalizarTelefone, qualidadePrevia } = await import('../lib/prospeccao.js');
+
+const soma = (l) => Math.round(l.reduce((t, i) => t + i.quantidade * i.referencia, 0) * 100) / 100;
+
+test('saneamento: coluna "preço" que era o custo sem BDI vira preço com BDI (Santo André/Porto Mauá)', () => {
+  const linhas = Array.from({ length: 8 }, (_, k) => ({ numero: `1.${k + 1}`, codigo: String(9000 + k), descricao: `SERVIÇO ${k}`, unidade: 'M2', quantidade: 10 + k, referencia: 100, total: Math.round((10 + k) * 100 * 1.2187 * 100) / 100 }));
+  const r = sanearItens(linhas, 0);
+  assert.equal(r[0].custo, 100);
+  assert.ok(Math.abs(r[0].referencia - 121.87) < 0.01);
+});
+
+test('saneamento: linhas sem unidade e sem total (lixo de outra tabela) saem; item SINAPI com unidade não reconhecida fica (Araranguá)', () => {
+  const bons = Array.from({ length: 10 }, (_, k) => ({ numero: `2.${k + 1}`, codigo: String(87000 + k), descricao: `ITEM ${k}`, unidade: 'M2', quantidade: 5, referencia: 10, total: 50 }));
+  const chp = { numero: '2.20', codigo: '91692', descricao: 'SERRA CIRCULAR DE BANCADA - CHP DIURNO', unidade: '', quantidade: 20, referencia: 48.23, total: 964.6 };
+  const lixo = { numero: '2.21', codigo: '87905', descricao: 'CHAPISCO APLICADO', unidade: '', quantidade: 2, referencia: 1, total: null };
+  const r = sanearItens([...bons, chp, lixo], 0);
+  assert.ok(r.some((i) => i.numero === '2.20'), 'item CHP de verdade foi removido');
+  assert.ok(!r.some((i) => i.numero === '2.21'), 'lixo continuou');
+});
+
+test('saneamento: cláusulas numeradas do edital não viram item (Vitória)', () => {
+  const r = sanearItens([{ numero: '5.3.1', descricao: 'A CONTRATADA prestará garantia', unidade: '', quantidade: 96, referencia: null, total: null }], 0);
+  assert.equal(r.length, 0);
+});
+
+test('saneamento: linha que já fecha mantém o preço do edital (sem mexer nos centavos)', () => {
+  const r = sanearItens(Array.from({ length: 6 }, (_, k) => ({ numero: String(k), codigo: 'X', descricao: `D${k}`, unidade: 'UN', quantidade: 3, referencia: 614.98, total: 1844.94 })), 0);
+  assert.equal(r[0].referencia, 614.98);
+});
+
+test('saneamento: planilha repetida em outro bloco com outra numeração é removida', () => {
+  const base = Array.from({ length: 20 }, (_, k) => ({ codigo: String(k), descricao: `SERVIÇO NÚMERO ${k}`, unidade: 'M', quantidade: 2, referencia: 10 + k, total: 2 * (10 + k) }));
+  const r = sanearItens([...base.map((i, k) => ({ ...i, numero: `1.${k}` })), ...base.map((i, k) => ({ ...i, numero: `9.${k}` }))], 0);
+  assert.equal(r.length, 20);
+});
+
+test('tabela (Excel): acha o cabeçalho mesmo com títulos mesclados e separa custo e preço com BDI (Monte Belo)', () => {
+  const linhas = [
+    ['PREFEITURA MUNICIPAL DE MONTE BELO/MG', 'PREFEITURA MUNICIPAL DE MONTE BELO/MG', 'PREFEITURA MUNICIPAL DE MONTE BELO/MG'],
+    ['PLANILHA ORÇAMENTÁRIA', 'PLANILHA ORÇAMENTÁRIA', 'PLANILHA ORÇAMENTÁRIA'],
+    ['Item', 'Código', 'Descriminação do ítem', 'Unid.', 'Quant.', 'Valor Unit.', 'Valor Unit. c/ BDI', 'Valor total c/ BDI'],
+    ['1.0 SERVIÇOS PRELIMINARES', '1.0 SERVIÇOS PRELIMINARES', '1.0 SERVIÇOS PRELIMINARES'],
+    ['1.1', 'ED-28427', 'FORNECIMENTO E COLOCAÇÃO DE PLACA DE OBRA', 'm²', 6, 400, 499.44, 2996.64],
+    ['1.2', '93584', 'EXECUÇÃO DE DEPÓSITO EM CANTEIRO', 'm²', '12,5', '1.000,00', '1.248,60', '15.607,50'],
+  ];
+  const r = itensDeTabela(linhas);
+  assert.equal(r.length, 2);
+  assert.equal(r[0].custo, 400);
+  assert.equal(r[0].referencia, 499.44);
+  assert.equal(r[1].quantidade, 12.5);
+  assert.equal(r[1].referencia, 1248.6);
+});
+
+test('tabela: aba que não é orçamento (memória de cálculo) não gera itens', () => {
+  assert.equal(itensDeTabela([['MEMÓRIA DE CÁLCULO'], ['ITEM:', '1.1'], ['Quantidade', 'Quantidade', 1, 'Unidade']]).length, 0);
+});
+
+test('atas: os formatos das plataformas trazem empresa, CNPJ, situação e motivo', () => {
+  const portal = lerAta([
+    '17/12/2024 - 17:29:08 Sistema O fornecedor KANIA COMERCIO DE PRODUTOS HOSPITALARES LTDA foi inabilitado para o item 0024',
+    'pelo pregoeiro.',
+    '17/12/2024 - 17:29:08 Sistema Motivo: Não atendeu as exigências do edital, item 8.24.6',
+    '17/12/2024 - 17:29:08 KANIA COMERCIO DE 41.836.567/0001-80 Item 0024 - Macarrão',
+  ]);
+  assert.equal(portal[0].tipo, 'inabilitada');
+  assert.match(portal[0].motivo, /exig[eê]ncias do edital/);
+  const digifred = lerAta(['DESCLASSIFICADOS', 'Razão Social Num Documento Oferta Inicial Oferta Final Dif.(%) ME',
+    'VL - LOJA DE VARIEDADES 155 35.569.716/0001-99 391,00 111,43 Sim', 'INABILITADOS', 'MOVIMENTOS DO LOTE',
+    '20/10/2026 07:58:50 DESCLASSIFICAÇÃO DE PARTICIPANTE PREGOEIRO', 'VL - LOJA DE VARIEDADES desclassificado. Motivo: A ficha técnica informa garantia de 3 meses.']);
+  assert.equal(digifred[0].cnpj, '35569716000199');
+  assert.match(digifred[0].motivo, /garantia/);
+  const licitar = lerAta(['Fornecedor JL SOLUCOES EM ARQUITETURA E ENERGIA LTDA, CNPJ 52.555.529/0001-75 teve a proposta',
+    'desclassificada, melhor lance: R$ 9.000,0000. Motivo: Considerando o item 1.2 do Edital', '27/11/2026 às 15:47:54 Outra coisa']);
+  assert.equal(licitar[0].cnpj, '52555529000175');
+  assert.match(licitar[0].motivo, /^Considerando/);
+  assert.equal(lerAta(['Propostas cadastradas com valor acima do estimado serão desclassificadas ?']).length, 0);
+});
+
+test('motivo → serviço sugerido', () => {
+  const c = (m, objeto = 'aquisição de material') => classificar({ tipo: 'desclassificada', motivo: m, objeto }).servico;
+  assert.equal(c('Não comprovou acervo profissional nem operacional'), 'habilitacao');
+  assert.equal(c('A ficha técnica apresentada informa garantia de 3 meses'), 'edital');
+  assert.equal(c('preço manifestamente inexequível'), 'propostas');
+  assert.equal(c('proposta superior ao valor estimado', 'obra de reforma da escola'), 'engenharia');
+  assert.equal(c('Em razão da Inércia da Licitante'), 'sessoes');
+  assert.equal(c(''), 'geral');
+  assert.equal(classificar({ tipo: 'vencedor' }).servico, 'readequada');
+});
+
+test('setor pelo objeto (compra × contratação)', () => {
+  assert.equal(setorDe('Aquisição de veículos para a Secretaria Municipal de Saúde'), 'veiculos');
+  assert.equal(setorDe('[LICITANET] - CONTRATAÇÃO DE EMPRESA PARA EXECUÇÃO DE OBRAS E SERVIÇOS COMUNS DE ENGENHARIA, COM FORNECIMENTO DE MATERIAL'), 'obras');
+  assert.equal(setorDe('Prestação de serviço de limpeza predial com fornecimento de materiais e equipamentos'), 'servicos');
+  assert.equal(setorDe('RP - AQUISIÇÃO DE CORRELATOS (FIOS)'), 'material');
+  assert.equal(setorDe('Credenciamento de interessados em fornecer refeições prontas.'), 'alimentacao');
+  assert.equal(setorDe('Aquisição de notebooks para as escolas'), 'ti');
+});
+
+test('telefone: celular antigo de 8 dígitos ganha o 9; fixo é separado', () => {
+  assert.deepEqual(normalizarTelefone('2190219579'), { numero: '21990219579', tipo: 'celular', corrigido: true });
+  assert.equal(normalizarTelefone('4834341010').tipo, 'fixo');
+  assert.equal(normalizarTelefone('000000000000'), null);
+});
+
+test('qualidade da prévia: capa/valor global não conta como planilha', () => {
+  assert.equal(qualidadePrevia([{ quantidade: 1, referencia: 100 }], 100).qualidade, 'resumo');
+  const itens = Array.from({ length: 10 }, () => ({ quantidade: 1, referencia: 10 }));
+  assert.equal(qualidadePrevia(itens, 100).qualidade, 'boa');
+  assert.equal(qualidadePrevia(itens, 200).qualidade, 'ruim');
+  assert.equal(qualidadePrevia(itens, 100, { resumo: true }).qualidade, 'resumo');
+});

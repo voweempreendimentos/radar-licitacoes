@@ -45,6 +45,15 @@ de habilitação em dia e calcular lances.
   valor estimado, BDI, garantia, capital mínimo, documentos de habilitação (comparados com a pasta Documentos) e a
   planilha orçamentária — lida pela posição das colunas (descrições em várias linhas, tabelas em várias páginas).
   PDF digitalizado (imagem) não tem texto: não há OCR.
+  **Leitura da planilha (melhorias da prévia):** `sanearItens` limpa as linhas antes de escolher a fonte (descarta
+  cláusulas e lixo de outras tabelas, detecta quando a coluna "preço" é o custo sem BDI, confere qtd × preço = total
+  e escolhe, nas linhas que não batem, a leitura que deixa a soma mais perto do estimado, remove linhas impossíveis
+  e cópias repetidas da planilha). Cada bloco de páginas seguidas de um PDF vira uma fonte candidata. Excel e
+  tabelas do Word passam por `lib/tabela.js` (todas as abas, cabeçalho por colunas típicas, custo × preço c/ BDI,
+  resultado das fórmulas). `.docx`/`.xlsx` sem extensão são reconhecidos pelo conteúdo. Na prévia, o valor
+  estimado do PNCP é usado para escolher a fonte; a "capa" do PNCP conta como "só o valor global".
+  Bancada com 24 editais reais: de ~3 para 8 prévias boas e 4 perto (até 4%); Araranguá continua exato.
+  Testes sem rede: `npm run test:unit` (`test/leitores.test.mjs`).
   **Pacote do edital** (`lib/pacote.js`): o usuário solta o PDF ou ZIP inteiro; o sistema escolhe o PDF do edital,
   a planilha orçamentária (custo sem BDI e preço com BDI), e lê os anexos (`lib/anexos.js`): **composição do BDI**
   (inclusive o "BDI adotado", que prevalece sobre a fórmula), **composições de custo unitário** (fonte, código,

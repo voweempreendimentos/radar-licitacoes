@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",
-    "test": "node test/smoke.mjs"
+    "test": "node test/smoke.mjs",
+    "test:unit": "node --disable-warning=ExperimentalWarning --test test/leitores.test.mjs"
   },
   "engines": {
     "node": ">=22.5"

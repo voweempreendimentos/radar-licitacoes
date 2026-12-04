@@ -351,12 +351,12 @@ app.post('/api/prospeccao/:id/previa', ...admin(async (req, res) => {
   const lead = prospeccao.obterLead(req.params.id);
   if (lead.orcamentoId && db.prepare('SELECT 1 FROM orcamentos WHERE id = ? AND usuario_id = ?').get(lead.orcamentoId, req.usuario.id)) return res.json({ ...(lead.previa || {}), orcamentoId: lead.orcamentoId, jaExistia: true });
   const { buffer, arquivos } = await prospeccao.arquivosDoEdital(lead.licitacao);
-  const r = await pacote.lerPacote('edital.zip', buffer);
+  const r = await pacote.lerPacote('edital.zip', buffer, { valorEstimado: lead.valorEstimado });
   if (!r.itens.length) throw new Error(`Baixei ${arquivos} arquivo(s) do edital, mas não encontrei a planilha orçamentária (pode ser PDF digitalizado ou planilha em outro formato).`);
   const o = orcamento.criar(req.usuario, { titulo: 'Novo orçamento', licitacao: lead.licitacao });
   orcamento.aplicarPacote(req.usuario.id, o.id, r);
   orcamento.atualizar(req.usuario.id, o.id, { proposta: { modo: 'valor', valorFinal: lead.valorHomologado, metodo: 'linear' } });
-  const info = { orcamentoId: o.id, arquivos, ...prospeccao.qualidadePrevia(r.itens, lead.valorEstimado), composicoes: r.anexos?.composicoes?.length || 0,
+  const info = { orcamentoId: o.id, arquivos, ...prospeccao.qualidadePrevia(r.itens, lead.valorEstimado, { resumo: r.resumo }), composicoes: r.anexos?.composicoes?.length || 0,
     cronograma: !!r.anexos?.cronograma, bdi: !!r.anexos?.bdi, avisos: (r.anexos?.avisos || []).slice(0, 5) };
   prospeccao.salvarPrevia(lead.id, info);
   res.json(info);

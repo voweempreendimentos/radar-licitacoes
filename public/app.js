@@ -1376,7 +1376,8 @@ const fmtDoc = (d) => {
 
 /* ---------- Prospecção (agente que oferece a proposta readequada para quem venceu obras) ---------- */
 const STATUS_LEAD = { novo: ['Novos', 'secondary'], contatado: ['Contatados', 'primary'], respondeu: ['Responderam', 'info'], cliente: ['Clientes', 'success'], descartado: ['Descartados', 'light'] };
-const QUALIDADE = { boa: ['Prévia pronta', 'success', 'A soma dos itens confere com o valor do edital.'], revisar: ['Prévia: revisar', 'warning', 'Parte da planilha pode não ter sido lida. Confira antes de mandar.'], ruim: ['Prévia: leitura errada', 'danger', 'As colunas do PDF foram lidas errado. Monte a planilha manualmente.'] };
+const QUALIDADE = { boa: ['Prévia pronta', 'success', 'A soma dos itens confere com o valor do edital.'], revisar: ['Prévia: revisar', 'warning', 'Parte da planilha pode não ter sido lida. Confira antes de mandar.'], ruim: ['Prévia: leitura errada', 'danger', 'As colunas do PDF foram lidas errado. Monte a planilha manualmente.'],
+  resumo: ['Prévia: só o valor global', 'secondary', 'O órgão não publicou a planilha orçamentária no PNCP (só a capa ou os lotes). Peça a planilha ao vencedor quando ele responder.'] };
 const fmtTel = (t) => (t ? String(t).replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : '');
 // mesmo critério do servidor: celular antigo de 8 dígitos ganha o 9; fixo não tem WhatsApp
 const celularWhats = (t) => {
