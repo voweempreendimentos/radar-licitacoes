@@ -136,6 +136,11 @@ de habilitação em dia e calcular lances.
   **Follow-up** (opcional): um segundo e-mail na mesma conversa (Re:, In-Reply-To) após N dias sem resposta,
   com texto editável ({empresa} {data} {licitacao} {servico} {assinatura} {whatsapp}); entra no mesmo horário e
   limite diário do envio automático, com prioridade sobre os novos.
+  **Resumo diário** (`lib/resumo.js`): todo dia, a partir do horário escolhido (padrão 7h, Brasília), um e-mail para o
+  administrador (ou o endereço configurado) com as respostas das últimas 24 h (com o trecho), pedidos de sair,
+  e-mails que voltaram, empresas novas, envios, a fila e uma lista de problemas (SMTP, envio automático, caixa de
+  entrada, busca, disco < 600 MB, licitações sem atualizar há 8 h, falhas de e-mail). Versão curta no WhatsApp se o
+  CallMeBot estiver configurado. Prévia em `/api/prospeccao/resumo` e botão "Enviar agora" em Sua oferta.
 - **Planos** Grátis / Pro (limites em `lib/auth.js`), troca manual pelo administrador.
 - **Administração**: usuários, troca de plano, link de redefinição de senha, status da base e do índice.
 - **Página de apresentação**, **Termos de Uso** e **Política de Privacidade (LGPD)**.

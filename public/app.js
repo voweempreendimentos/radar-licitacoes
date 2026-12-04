@@ -1459,6 +1459,17 @@ async function pgProspeccao(params) {
         <div class="small mt-1" id="caixaStatus"></div>
         <hr class="my-2">
         <div class="d-flex flex-wrap align-items-center gap-2">
+          <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" name="resumoAtivo" id="cResumo" ${of.resumoAtivo !== false ? 'checked' : ''}>
+            <label class="form-check-label fw-semibold" for="cResumo">Resumo diário</label></div>
+          <span class="small">às</span><select class="form-select form-select-sm" style="width:auto" name="resumoHora">${[5, 6, 7, 8, 9, 10, 11, 12].map((h) => `<option value="${h}" ${Number(of.resumoHora ?? 7) === h ? 'selected' : ''}>${h}h</option>`).join('')}</select>
+          <span class="small">para</span><input class="form-control form-control-sm" style="max-width:240px" type="email" name="resumoEmail" value="${esc(of.resumoEmail || '')}" placeholder="${esc(USUARIO.email)}">
+          <div class="form-check m-0"><input class="form-check-input" type="checkbox" name="resumoWhatsApp" id="cResumoWpp" ${of.resumoWhatsApp !== false ? 'checked' : ''} ${USUARIO.whatsappConfigurado ? '' : 'disabled'}>
+            <label class="form-check-label small" for="cResumoWpp">também no WhatsApp${USUARIO.whatsappConfigurado ? '' : ' (<a href="#conta">configurar</a>)'}</label></div>
+          <a class="btn btn-sm btn-ghost" href="/api/prospeccao/resumo" target="_blank" rel="noopener"><i class="bi bi-eye"></i> Ver prévia</a>
+          <button type="button" class="btn btn-sm btn-ghost" id="btnResumo"><i class="bi bi-send"></i> Enviar agora</button><span class="small" id="msgResumo"></span></div>
+        <div class="small text-muted mt-1">Todo dia, no horário escolhido: quem respondeu (com o trecho), empresas novas, e-mails enviados, a fila e qualquer problema que precise da sua atenção.</div>
+        <hr class="my-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
           <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" name="followup" id="cFollow" ${of.followup ? 'checked' : ''}>
             <label class="form-check-label fw-semibold" for="cFollow">Follow-up automático</label></div>
           <span class="small">para quem não respondeu em</span><input class="form-control form-control-sm" style="width:70px" type="number" min="2" max="30" name="followupDias" value="${esc(of.followupDias || 5)}"><span class="small">dias</span></div>
@@ -1473,6 +1484,12 @@ async function pgProspeccao(params) {
         <label class="form-check-label small" for="cAssin">Incluir obras com contrato já assinado (oferecer planilha de medição/aditivo)</label></div>
         <button class="btn btn-sm btn-primary ms-auto">Salvar</button><span id="msgOferta" class="small"></span></div></form>`;
   $('#stTodos')?.addEventListener('click', () => document.querySelectorAll('#setoresDes [data-setor]').forEach((x) => { x.checked = true; }));
+  $('#btnResumo')?.addEventListener('click', async (e) => {
+    e.target.disabled = true; $('#msgResumo').innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    try { const r = await api('/api/prospeccao/resumo', { method: 'POST', body: {} }); $('#msgResumo').innerHTML = `<span class="text-success">Enviado para ${esc(r.enviadoPara.join(' e '))}</span>`; }
+    catch (err) { $('#msgResumo').innerHTML = `<span class="text-danger">${esc(err.message)}</span>`; }
+    e.target.disabled = false;
+  });
   $('#btnCaixa')?.addEventListener('click', async (e) => {
     e.target.disabled = true; $('#caixaStatus').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo a caixa…';
     try { await api('/api/prospeccao/caixa', { method: 'POST', body: {} }); } catch (err) { $('#caixaStatus').innerHTML = erro(err.message); }
@@ -1487,6 +1504,7 @@ async function pgProspeccao(params) {
     if (!body.setoresDesclassificados.length) { $('#msgOferta').innerHTML = '<span class="text-danger">Marque ao menos um setor.</span>'; return; }
     body.envioAutomatico = f.envioAutomatico.checked; body.envioContabilidade = f.envioContabilidade.checked;
     body.lerCaixa = f.lerCaixa.checked; body.followup = f.followup.checked;
+    body.resumoAtivo = f.resumoAtivo.checked; body.resumoWhatsApp = f.resumoWhatsApp.checked;
     if (body.envioAutomatico && !of.envioAutomatico && !confirm(`Ligar o envio automático? Até ${body.limiteDia || of.limiteDia} e-mails por dia serão enviados sozinhos para empresas novas.`)) { f.envioAutomatico.checked = false; body.envioAutomatico = false; }
     of.envioAutomatico = body.envioAutomatico;
     try { await api('/api/prospeccao/oferta', { method: 'PUT', body }); $('#msgOferta').innerHTML = '<span class="text-success">Salvo</span>'; } catch (err) { $('#msgOferta').innerHTML = `<span class="text-danger">${esc(err.message)}</span>`; }
