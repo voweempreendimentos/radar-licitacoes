@@ -27,6 +27,7 @@ const historico = await import('./lib/historico.js');
 const prospeccao = await import('./lib/prospeccao.js');
 const caixa = await import('./lib/caixa.js');
 const resumo = await import('./lib/resumo.js');
+const clientes = await import('./lib/clientes.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -50,7 +51,7 @@ app.use((req, res, next) => {
 // Proteção simples contra CSRF: requisições que alteram dados precisam ser JSON
 // (o envio de arquivos usa um cabeçalho próprio, que outro site não consegue mandar sem permissão)
 app.use((req, res, next) => {
-  const upload = req.method === 'POST' && (['/api/documentos', '/api/orcamentos/ler-planilha', '/api/orcamentos/ler-edital', '/api/sinapi/importar'].includes(req.path) || /^\/api\/orcamentos\/\d+\/pacote$/.test(req.path)) && req.get('X-Radar-Upload') === '1';
+  const upload = req.method === 'POST' && (['/api/documentos', '/api/orcamentos/ler-planilha', '/api/orcamentos/ler-edital', '/api/sinapi/importar'].includes(req.path) || /^\/api\/orcamentos\/\d+\/pacote$/.test(req.path) || /^\/api\/clientes\/\d+\/documentos$/.test(req.path)) && req.get('X-Radar-Upload') === '1';
   if (['POST', 'PUT', 'PATCH'].includes(req.method) && !upload && !req.is('application/json')) {
     return res.status(415).json({ erro: 'Envie JSON' });
   }
@@ -329,6 +330,36 @@ app.put('/api/admin/privado', auth.exigirAdmin, (req, res) => { setConfig('modo_
 app.get('/api/admin/sync', auth.exigirAdmin, (req, res) => res.json({ ...lic.sync, ultimaSync: lic.ultimaSync(), abertas: lic.totalAbertas(), itens: itensIdx.progresso(), historico: historico.resumo() }));
 app.post('/api/admin/sync', auth.exigirAdmin, (req, res) => { lic.sincronizar(); res.json({ ok: true }); });
 
+/* ---------- Área de clientes ---------- */
+const meu = (fn) => [auth.exigirLogin, (req, res) => { try { fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
+app.get('/api/clientes', ...meu((req, res) => res.json(clientes.listar(req.usuario.id))));
+app.post('/api/clientes', ...meu((req, res) => res.status(201).json(clientes.criar(req.usuario.id, req.body || {}))));
+app.get('/api/clientes/:id', ...meu((req, res) => res.json(clientes.obter(req.usuario.id, req.params.id))));
+app.put('/api/clientes/:id', ...meu((req, res) => res.json(clientes.atualizar(req.usuario.id, req.params.id, req.body || {}))));
+app.delete('/api/clientes/:id', ...meu((req, res) => { clientes.remover(req.usuario.id, req.params.id); res.status(204).end(); }));
+app.post('/api/clientes/:id/notas', ...meu((req, res) => res.json(clientes.anotar(req.usuario.id, req.params.id, req.body?.texto))));
+app.post('/api/clientes/:id/trabalhos', ...meu((req, res) => res.json(clientes.salvarTrabalho(req.usuario.id, req.params.id, req.body || {}))));
+app.put('/api/clientes/:id/trabalhos/:tid', ...meu((req, res) => res.json(clientes.salvarTrabalho(req.usuario.id, req.params.id, req.body || {}, req.params.tid))));
+app.delete('/api/clientes/:id/trabalhos/:tid', ...meu((req, res) => res.json(clientes.removerTrabalho(req.usuario.id, req.params.id, req.params.tid))));
+app.post('/api/clientes/:id/documentos', auth.exigirLogin, express.raw({ type: () => true, limit: clientes.TAMANHO_MAX + 1024 }), (req, res) => {
+  try {
+    const mime = String(req.get('Content-Type') || '').split(';')[0].trim();
+    const corpo = Buffer.isBuffer(req.body) ? req.body : null;
+    res.status(201).json(clientes.salvarDocumento(req.usuario.id, req.params.id, req.query, req.query.nome, mime, corpo));
+  } catch (e) { res.status(e.status || 400).json({ erro: e.message }); }
+});
+app.put('/api/clientes/:id/documentos/:did', ...meu((req, res) => res.json(clientes.atualizarDocumento(req.usuario.id, req.params.id, req.params.did, req.body || {}))));
+app.delete('/api/clientes/:id/documentos/:did', ...meu((req, res) => res.json(clientes.removerDocumento(req.usuario.id, req.params.id, req.params.did))));
+app.get('/api/clientes/:id/documentos/:did/arquivo', ...meu((req, res) => {
+  const a = clientes.arquivoDocumento(req.usuario.id, req.params.id, req.params.did);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; object-src 'self'");
+  res.setHeader('Content-Type', a.mime);
+  const inline = req.query.ver === '1' && (a.mime === 'application/pdf' || a.mime.startsWith('image/'));
+  res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(a.nome)}`);
+  res.sendFile(a.caminho);
+}));
+
 /* ---------- Agente de prospecção (só administrador) ---------- */
 const urlBase = (req) => process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
 const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
@@ -342,7 +373,12 @@ app.get('/api/prospeccao/resultados', ...admin((req, res) => res.json(prospeccao
 app.post('/api/prospeccao/procurar', ...admin((req, res) => { prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message)); res.status(202).json(prospeccao.job); }));
 app.get('/api/prospeccao/oferta', ...admin((req, res) => res.json({ ...prospeccao.oferta(), setores: prospeccao.SETORES, catalogo: Object.fromEntries(Object.keys(prospeccao.SERVICOS).map((k) => [k, { ...prospeccao.servicoDe(k), publico: prospeccao.SERVICOS[k].publico }])) })));
 app.put('/api/prospeccao/oferta', ...admin((req, res) => res.json(prospeccao.salvarOferta(req.body || {}))));
-app.put('/api/prospeccao/:id', ...admin((req, res) => res.json(prospeccao.atualizarLead(req.params.id, req.body || {}))));
+app.put('/api/prospeccao/:id', ...admin((req, res) => {
+  const lead = prospeccao.atualizarLead(req.params.id, req.body || {});
+  // virou cliente: cria a ficha na área de clientes (ou reaproveita a que já existe)
+  const cliente = req.body?.status === 'cliente' ? clientes.deLead(req.usuario.id, lead) : null;
+  res.json({ ...lead, clienteId: cliente?.id || null });
+}));
 app.get('/api/prospeccao/:id/mensagem', ...admin(async (req, res) => { await prospeccao.garantirContato(req.params.id); res.json(prospeccao.mensagem(req.params.id, urlBase(req))); }));
 app.post('/api/prospeccao/:id/enviar', auth.limitarPedidos(60, 60), ...admin(async (req, res) => res.json(await prospeccao.enviar(req.params.id, urlBase(req), req.body || {}))));
 app.post('/api/prospeccao/:id/whatsapp', ...admin((req, res) => res.json(prospeccao.registrarWhatsApp(req.params.id))));

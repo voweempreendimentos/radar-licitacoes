@@ -1650,7 +1650,9 @@ async function pgProspeccao(params) {
     }
     const sel = e.target.closest('[data-acao="status"]'); if (!sel) return;
     const id = sel.closest('[data-lead]').dataset.lead;
-    await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { status: sel.value } }); carregar();
+    const r = await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { status: sel.value } });
+    if (r.clienteId && confirm('Ficha do cliente criada na área de Clientes. Abrir agora?')) { location.hash = `cliente?id=${r.clienteId}`; return; }
+    carregar();
   });
   $('#listaLeads').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-acao]'); if (!b || b.tagName === 'SELECT') return;
@@ -1753,6 +1755,189 @@ async function pgProspeccao(params) {
   $('#btnProcurar').addEventListener('click', async () => { desenharJob(await api('/api/prospeccao/procurar', { method: 'POST', body: {} })); setTimeout(carregar, 1500); });
   let t; $('#qLead').addEventListener('input', () => { clearTimeout(t); t = setTimeout(carregar, 350); });
   carregar().catch((e) => { $('#listaLeads').innerHTML = erro(e.message); });
+}
+
+/* ---------- Área de clientes ---------- */
+const STATUS_CLI = { ativo: ['Ativo', 'success'], pausado: ['Pausado', 'warning'], encerrado: ['Encerrado', 'secondary'] };
+const STATUS_TRAB = { orcado: ['Orçado', 'secondary'], andamento: ['Em andamento', 'primary'], entregue: ['Entregue (a receber)', 'warning'], pago: ['Pago', 'success'], cancelado: ['Cancelado', 'light'] };
+const linkWhatsCliente = (tel) => { const t = celularWhats(tel); return t ? `https://wa.me/55${t}` : null; };
+const formCliente = (c = {}) => `<form class="row g-2" data-form-cliente>
+    <div class="col-md-6"><label class="form-label small text-muted mb-1">Nome da empresa *</label><input class="form-control form-control-sm" name="nome" required value="${esc(c.nome || '')}"></div>
+    <div class="col-md-3"><label class="form-label small text-muted mb-1">CNPJ</label><input class="form-control form-control-sm" name="cnpj" value="${esc(c.cnpj ? fmtDoc(c.cnpj) : '')}"></div>
+    <div class="col-md-3"><label class="form-label small text-muted mb-1">Status</label><select class="form-select form-select-sm" name="status">${Object.entries(STATUS_CLI).map(([k, [t]]) => `<option value="${k}" ${k === (c.status || 'ativo') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="col-md-4"><label class="form-label small text-muted mb-1">Contato (nome)</label><input class="form-control form-control-sm" name="contatoNome" value="${esc(c.contatoNome || '')}"></div>
+    <div class="col-md-4"><label class="form-label small text-muted mb-1">Telefone / WhatsApp</label><input class="form-control form-control-sm" name="telefone" value="${esc(c.telefone ? fmtTel(c.telefone) : '')}"></div>
+    <div class="col-md-4"><label class="form-label small text-muted mb-1">E-mail</label><input class="form-control form-control-sm" type="email" name="email" value="${esc(c.email || '')}"></div>
+    <div class="col-md-4"><label class="form-label small text-muted mb-1">Cidade</label><input class="form-control form-control-sm" name="cidade" value="${esc(c.cidade || '')}"></div>
+    <div class="col-md-2"><label class="form-label small text-muted mb-1">UF</label><input class="form-control form-control-sm" name="uf" maxlength="2" value="${esc(c.uf || '')}"></div>
+    <div class="col-md-2"><label class="form-label small text-muted mb-1">Plano</label><select class="form-select form-select-sm" name="plano"><option value="avulso" ${c.plano !== 'mensal' ? 'selected' : ''}>Avulso</option><option value="mensal" ${c.plano === 'mensal' ? 'selected' : ''}>Mensal</option></select></div>
+    <div class="col-md-2"><label class="form-label small text-muted mb-1">Mensalidade (R$)</label><input class="form-control form-control-sm" name="mensalidade" value="${esc(c.mensalidade ? String(c.mensalidade).replace('.', ',') : '')}"></div>
+    <div class="col-md-2"><label class="form-label small text-muted mb-1">Dia da cobrança</label><input class="form-control form-control-sm" type="number" min="1" max="28" name="diaCobranca" value="${esc(c.diaCobranca || '')}"></div>
+    <div class="col-md-8"><label class="form-label small text-muted mb-1">O que o cliente vende (para achar licitações para ele — separe por vírgula)</label><input class="form-control form-control-sm" name="palavras" value="${esc(c.palavras || '')}" placeholder="ex.: pavimentação, reforma de escola, drenagem"></div>
+    <div class="col-md-4"><label class="form-label small text-muted mb-1">Estados onde ele atende</label><input class="form-control form-control-sm" name="ufs" value="${esc(c.ufs || '')}" placeholder="ex.: SC RS (vazio = todos)"></div>
+    <div class="col-12"><label class="form-label small text-muted mb-1">Anotações</label><textarea class="form-control form-control-sm" rows="2" name="notas">${esc(c.notas || '')}</textarea></div>
+    <div class="col-12 d-flex align-items-center gap-2"><button class="btn btn-sm btn-primary">${c.id ? 'Salvar' : 'Cadastrar cliente'}</button><span class="small" data-msg-cliente></span></div></form>`;
+const dadosForm = (f) => Object.fromEntries(new FormData(f));
+
+async function pgClientes(params) {
+  view.innerHTML = `${cabecalho('Clientes', 'As empresas que contrataram você: mensalidades, trabalhos, documentos dos clientes e licitações para levar a eles.')}<div id="corpo"></div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para ver seus clientes.'); return; }
+  const filtro = ['ativo', 'pausado', 'encerrado'].includes(params.status) ? params.status : params.status === 'todos' ? 'todos' : 'ativo';
+  const viva = paginaViva();
+  $('#corpo').innerHTML = loading(160);
+  const d = await api('/api/clientes');
+  if (!viva()) return;
+  const p = d.painel;
+  const card = (rot, valor, sub) => `<div class="col-6 col-md"><div class="panel p-3 h-100"><div class="small text-muted">${rot}</div><div class="fs-4 fw-semibold" style="color:var(--ink)">${valor}</div><div class="small text-muted">${sub}</div></div></div>`;
+  const lista = d.clientes.filter((c) => filtro === 'todos' || c.status === filtro);
+  $('#corpo').innerHTML = `<div class="row g-2 mb-3">
+      ${card('Clientes ativos', p.ativos, `${d.clientes.length} no total`)}
+      ${card('Mensalidades', fmtR(p.mensalidades), 'receita recorrente por mês')}
+      ${card('A receber', fmtR(p.aReceber), 'trabalhos entregues e não pagos')}
+      ${card('Cobranças', p.cobrancasSemana, 'nos próximos 7 dias')}
+      ${card('Documentos', p.docsVencendo, 'vencidos ou vencendo (15 dias)')}</div>
+    <details class="panel p-3 mb-3" ${d.clientes.length ? '' : 'open'}><summary class="fw-semibold" style="cursor:pointer;color:var(--ink)"><i class="bi bi-person-plus"></i> Novo cliente</summary><div class="mt-3">${formCliente()}</div>
+      <div class="small text-muted mt-2">Dica: na Prospecção, ao mudar o status de uma empresa para "Cliente", a ficha é criada sozinha com os dados dela.</div></details>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <ul class="nav nav-pills p-1 rounded-3 d-inline-flex flex-wrap" style="background:#fff;border:1px solid var(--line)">
+        ${[['ativo', 'Ativos'], ['pausado', 'Pausados'], ['encerrado', 'Encerrados'], ['todos', 'Todos']].map(([k, t]) => `<li class="nav-item"><a class="nav-link ${k === filtro ? 'active' : ''}" href="#clientes?status=${k}">${t} <span class="badge text-bg-light">${k === 'todos' ? d.clientes.length : d.clientes.filter((c) => c.status === k).length}</span></a></li>`).join('')}
+      </ul><input class="form-control form-control-sm" style="max-width:240px" id="qCli" placeholder="Filtrar por nome ou cidade…"></div>
+    <div id="listaCli">${lista.length ? lista.map((c) => `<a class="panel p-3 mb-2 d-block text-decoration-none" href="#cliente?id=${c.id}" data-nome="${esc((c.nome + ' ' + (c.cidade || '')).toLowerCase())}">
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <div class="flex-grow-1" style="min-width:220px"><div class="fw-semibold" style="color:var(--ink)">${esc(c.nome)} <span class="badge text-bg-${STATUS_CLI[c.status][1]}">${STATUS_CLI[c.status][0]}</span></div>
+            <div class="small text-muted">${[c.cnpj && fmtDoc(c.cnpj), c.cidade && `${esc(c.cidade)}${c.uf ? `/${esc(c.uf)}` : ''}`, c.contatoNome && esc(c.contatoNome)].filter(Boolean).join(' · ')}</div></div>
+          <div class="small text-end" style="min-width:170px">${c.plano === 'mensal' ? `<b style="color:var(--ink)">${fmtR(c.mensalidade)}/mês</b>${c.proximaCobranca ? `<div class="text-muted">cobrar em ${fmtDia(c.proximaCobranca)}</div>` : ''}` : '<span class="text-muted">avulso</span>'}</div>
+          <div class="small d-flex flex-wrap gap-1" style="min-width:160px">
+            ${c.aReceber ? `<span class="chip chip-amber">a receber ${fmtR(c.aReceber)}</span>` : ''}
+            ${c.emAndamento ? `<span class="chip">${c.emAndamento} trabalho(s) aberto(s)</span>` : ''}
+            ${c.docsVencidos ? `<span class="badge text-bg-danger">${c.docsVencidos} doc. vencido(s)</span>` : ''}${c.docsVencendo ? `<span class="badge text-bg-warning">${c.docsVencendo} vencendo</span>` : ''}</div>
+        </div></a>`).join('') : vazio('bi-people', d.clientes.length ? 'Nenhum cliente neste filtro.' : 'Nenhum cliente ainda. Cadastre acima ou marque uma empresa como "Cliente" na Prospecção.')}</div>`;
+  $('#qCli').addEventListener('input', (e) => { const q = e.target.value.toLowerCase(); document.querySelectorAll('#listaCli [data-nome]').forEach((el) => { el.style.display = el.dataset.nome.includes(q) ? '' : 'none'; }); });
+  document.querySelector('[data-form-cliente]').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { const c = await api('/api/clientes', { method: 'POST', body: dadosForm(e.target) }); location.hash = `cliente?id=${c.id}`; }
+    catch (err) { e.target.querySelector('[data-msg-cliente]').innerHTML = `<span class="text-danger">${esc(err.message)}</span>`; }
+  });
+}
+
+async function pgCliente(params) {
+  view.innerHTML = `<div id="corpo">${loading(200)}</div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para ver seus clientes.'); return; }
+  const viva = paginaViva();
+  let c, tipos;
+  try { [c, tipos] = await Promise.all([api(`/api/clientes/${Number(params.id)}`), api('/api/clientes')]); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
+  let aba = ['trabalhos', 'documentos', 'licitacoes', 'historico', 'dados'].includes(params.aba) ? params.aba : 'trabalhos';
+  const wpp = linkWhatsCliente(c.telefone);
+  const desenhar = () => {
+    $('#corpo').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><a class="btn btn-sm btn-ghost" href="#clientes"><i class="bi bi-arrow-left"></i></a>
+        <h1 class="page-title mb-0 flex-grow-1">${esc(c.nome)} <span class="badge text-bg-${STATUS_CLI[c.status][1]} align-middle" style="font-size:.8rem">${STATUS_CLI[c.status][0]}</span></h1>
+        ${wpp ? `<a class="btn btn-sm btn-success" href="${wpp}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : ''}
+        ${c.email ? `<a class="btn btn-sm btn-ghost" href="mailto:${esc(c.email)}"><i class="bi bi-envelope"></i> E-mail</a>` : ''}
+        ${c.telefone ? `<a class="btn btn-sm btn-ghost" href="tel:+55${esc(String(c.telefone).replace(/\D/g, ''))}"><i class="bi bi-telephone"></i> Ligar</a>` : ''}</div>
+      <div class="small text-muted mb-3">${[c.cnpj && `CNPJ ${fmtDoc(c.cnpj)}`, c.contatoNome && esc(c.contatoNome), c.telefone && fmtTel(c.telefone), c.email && esc(c.email), c.cidade && `${esc(c.cidade)}${c.uf ? `/${esc(c.uf)}` : ''}`].filter(Boolean).join(' · ')}
+        ${c.plano === 'mensal' ? ` · <b>${fmtR(c.mensalidade)}/mês</b>${c.proximaCobranca ? `, próxima cobrança ${fmtDia(c.proximaCobranca)}` : ''}` : ''}</div>
+      ${c.origem ? `<div class="panel p-2 px-3 mb-3 small"><i class="bi bi-send"></i> Veio da Prospecção: ${c.origem.tipo === 'vencedor' ? 'venceu' : `foi ${esc(c.origem.tipo)} em`} ${esc(c.origem.licitacao.modalidade || 'licitação')} de ${esc(c.origem.licitacao.municipio || '')}/${esc(c.origem.licitacao.uf || '')}${c.origem.motivo ? ` — motivo: ${esc(c.origem.motivo.slice(0, 160))}` : ''}${c.origem.licitacao.linkPncp ? ` · <a href="${esc(c.origem.licitacao.linkPncp)}" target="_blank" rel="noopener">PNCP</a>` : ''}</div>` : ''}
+      <ul class="nav nav-pills mb-3 p-1 rounded-3 d-inline-flex flex-wrap" style="background:#fff;border:1px solid var(--line)" id="abasCli">
+        ${[['trabalhos', 'bi-briefcase', `Trabalhos (${c.trabalhos.length})`], ['documentos', 'bi-folder2', `Documentos (${c.documentos.length})${c.docsVencidos + c.docsVencendo ? ' ⚠️' : ''}`], ['licitacoes', 'bi-search', `Licitações para ele (${c.oportunidades.itens.length})`], ['historico', 'bi-clock-history', 'Histórico'], ['dados', 'bi-pencil', 'Dados']]
+          .map(([k, i, t]) => `<li class="nav-item"><button class="nav-link ${k === aba ? 'active' : ''}" data-aba="${k}"><i class="bi ${i}"></i> ${t}</button></li>`).join('')}
+      </ul><div id="abaCli"></div>`;
+    $('#abasCli').addEventListener('click', (e) => { const b = e.target.closest('[data-aba]'); if (b) { aba = b.dataset.aba; desenhar(); } });
+    desenharAba();
+  };
+  const atualizar = (novo) => { c = novo; desenhar(); };
+  const desenharAba = () => {
+    const el = $('#abaCli');
+    if (aba === 'dados') {
+      el.innerHTML = `<div class="panel p-3">${formCliente(c)}</div><div class="mt-3"><button class="btn btn-sm btn-ghost text-danger" id="excluirCli"><i class="bi bi-trash"></i> Excluir cliente</button></div>`;
+      el.querySelector('[data-form-cliente]').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try { atualizar(await api(`/api/clientes/${c.id}`, { method: 'PUT', body: dadosForm(e.target) })); } catch (err) { e.target.querySelector('[data-msg-cliente]').innerHTML = `<span class="text-danger">${esc(err.message)}</span>`; }
+      });
+      $('#excluirCli').onclick = async () => { if (confirm(`Excluir ${c.nome}, com trabalhos, documentos e histórico? Não dá para desfazer.`)) { await api(`/api/clientes/${c.id}`, { method: 'DELETE' }); location.hash = 'clientes'; } };
+    }
+    if (aba === 'trabalhos') {
+      const tt = tipos.tiposTrabalho;
+      el.innerHTML = `<form class="panel p-3 mb-3 row g-2 align-items-end" id="fTrab">
+          <div class="col-md-3"><label class="form-label small text-muted mb-1">Serviço</label><select class="form-select form-select-sm" name="tipo">${Object.entries(tt).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
+          <div class="col-md-4"><label class="form-label small text-muted mb-1">Descrição</label><input class="form-control form-control-sm" name="descricao" placeholder="ex.: Concorrência 10/2026 de Tapiraí"></div>
+          <div class="col-md-2"><label class="form-label small text-muted mb-1">Valor (R$)</label><input class="form-control form-control-sm" name="valor"></div>
+          <div class="col-md-2"><label class="form-label small text-muted mb-1">Prazo</label><input class="form-control form-control-sm" type="date" name="prazo"></div>
+          <div class="col-md-1 d-grid"><button class="btn btn-sm btn-primary">Adicionar</button></div></form>
+        ${c.trabalhos.length ? `<div class="panel table-responsive"><table class="table table-sm small align-middle mb-0"><thead><tr class="text-muted"><th class="fw-medium ps-3">Serviço</th><th class="fw-medium">Valor</th><th class="fw-medium">Prazo</th><th class="fw-medium">Situação</th><th class="fw-medium pe-3"></th></tr></thead><tbody>
+          ${c.trabalhos.map((x) => `<tr data-trab="${x.id}"><td class="ps-3"><b>${esc(x.tipoNome)}</b><div class="text-muted">${esc(x.descricao || '')}${x.orcamentoId ? ` · <a href="#orcamento?id=${x.orcamentoId}">orçamento</a>` : ''}</div></td>
+            <td class="text-nowrap">${fmtR(x.valor)}</td><td class="text-nowrap">${fmtDia(x.prazo)}</td>
+            <td><select class="form-select form-select-sm" style="width:auto" data-status-trab>${Object.entries(STATUS_TRAB).map(([k, [t]]) => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${t}</option>`).join('')}</select>
+              <div class="text-muted" style="font-size:.75rem">${x.pagoEm ? `pago em ${fmtDia(x.pagoEm)}` : x.entregueEm ? `entregue em ${fmtDia(x.entregueEm)}` : ''}</div></td>
+            <td class="pe-3 text-end"><button class="btn btn-sm btn-ghost text-danger" data-del-trab title="Excluir"><i class="bi bi-trash"></i></button></td></tr>`).join('')}</tbody></table></div>
+          <div class="small text-muted mt-2">Recebido: <b>${fmtR(c.recebido)}</b> · A receber: <b>${fmtR(c.aReceber)}</b></div>` : vazio('bi-briefcase', 'Nenhum trabalho ainda. Adicione o primeiro acima.')}`;
+      $('#fTrab').addEventListener('submit', async (e) => { e.preventDefault(); atualizar(await api(`/api/clientes/${c.id}/trabalhos`, { method: 'POST', body: dadosForm(e.target) })); });
+      el.addEventListener('change', async (e) => {
+        const s = e.target.closest('[data-status-trab]'); if (!s) return;
+        const x = c.trabalhos.find((t) => String(t.id) === s.closest('[data-trab]').dataset.trab);
+        atualizar(await api(`/api/clientes/${c.id}/trabalhos/${x.id}`, { method: 'PUT', body: { ...x, status: s.value } }));
+      });
+      el.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-del-trab]'); if (!b || !confirm('Excluir este trabalho?')) return;
+        atualizar(await api(`/api/clientes/${c.id}/trabalhos/${b.closest('[data-trab]').dataset.trab}`, { method: 'DELETE' }));
+      });
+    }
+    if (aba === 'documentos') {
+      const td = tipos.tiposDocumento;
+      const corDoc = { vencido: 'danger', vencendo: 'warning', em_dia: 'success', sem_validade: 'light' };
+      el.innerHTML = `<form class="panel p-3 mb-3 row g-2 align-items-end" id="fDocCli">
+          <div class="col-md-3"><label class="form-label small text-muted mb-1">Documento</label><select class="form-select form-select-sm" name="tipo">${Object.entries(td).map(([k, t]) => `<option value="${k}" data-dias="${t.dias || ''}">${esc(t.nome)}</option>`).join('')}</select></div>
+          <div class="col-md-3"><label class="form-label small text-muted mb-1">Descrição</label><input class="form-control form-control-sm" name="descricao"></div>
+          <div class="col-md-2"><label class="form-label small text-muted mb-1">Validade</label><input class="form-control form-control-sm" type="date" name="validade"></div>
+          <div class="col-md-3"><label class="form-label small text-muted mb-1">Arquivo (opcional)</label><input class="form-control form-control-sm" type="file" name="arquivo"></div>
+          <div class="col-md-1 d-grid"><button class="btn btn-sm btn-primary">Salvar</button></div>
+          <div class="col-12 small text-muted">Guarde as certidões e os atestados do cliente com a validade: o resumo diário avisa antes de vencer, e você renova antes da próxima licitação dele.</div></form>
+        ${c.documentos.length ? `<div class="panel">${c.documentos.map((x, i) => `<div class="d-flex flex-wrap align-items-center gap-2 p-3 ${i ? 'border-top' : ''}" data-doc="${x.id}">
+            <div class="flex-grow-1"><b>${esc(x.tipoNome)}</b> ${x.descricao ? `<span class="text-muted small">· ${esc(x.descricao)}</span>` : ''}
+              ${x.temArquivo ? `<div class="small"><a href="/api/clientes/${c.id}/documentos/${x.id}/arquivo?ver=1" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> ${esc(x.nomeOriginal || 'arquivo')}</a></div>` : ''}</div>
+            <input class="form-control form-control-sm" style="width:auto" type="date" value="${esc(x.validade || '')}" data-validade>
+            <span class="badge text-bg-${corDoc[x.status]}">${x.status === 'vencido' ? `vencido há ${-x.dias} dia(s)` : x.status === 'vencendo' ? `vence em ${x.dias} dia(s)` : x.status === 'em_dia' ? 'em dia' : 'sem validade'}</span>
+            <button class="btn btn-sm btn-ghost text-danger" data-del-doc title="Excluir"><i class="bi bi-trash"></i></button></div>`).join('')}</div>` : vazio('bi-folder2', 'Nenhum documento do cliente ainda.')}`;
+      const f = $('#fDocCli');
+      f.tipo.addEventListener('change', () => { const dias = Number(f.tipo.selectedOptions[0].dataset.dias); if (dias && !f.validade.value) f.validade.value = new Date(Date.now() + dias * 86400_000).toISOString().slice(0, 10); });
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const arq = f.arquivo.files[0];
+        if (arq && arq.size > 15 * 1024 * 1024) { alert('Arquivo maior que 15 MB'); return; }
+        const qs = new URLSearchParams({ tipo: f.tipo.value, descricao: f.descricao.value, validade: f.validade.value, nome: arq?.name || '' });
+        const r = await fetch(`/api/clientes/${c.id}/documentos?${qs}`, { method: 'POST', headers: { 'Content-Type': arq?.type || 'application/octet-stream', 'X-Radar-Upload': '1' }, body: arq || new Blob([]) });
+        const d = await r.json();
+        if (!r.ok) { alert(d.erro || 'Não foi possível salvar'); return; }
+        atualizar(d);
+      });
+      el.addEventListener('change', async (e) => {
+        const v = e.target.closest('[data-validade]'); if (!v) return;
+        atualizar(await api(`/api/clientes/${c.id}/documentos/${v.closest('[data-doc]').dataset.doc}`, { method: 'PUT', body: { validade: v.value } }));
+      });
+      el.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-del-doc]'); if (!b || !confirm('Excluir este documento?')) return;
+        atualizar(await api(`/api/clientes/${c.id}/documentos/${b.closest('[data-doc]').dataset.doc}`, { method: 'DELETE' }));
+      });
+    }
+    if (aba === 'licitacoes') {
+      const o = c.oportunidades;
+      el.innerHTML = !o.palavras.length ? `<div class="panel p-3">${vazio('bi-search', 'Diga o que o cliente vende (aba <b>Dados</b>, campo "O que o cliente vende") e os estados onde ele atende: aqui aparecem as licitações abertas para você levar a ele.')}</div>`
+        : `<div class="small text-muted mb-2">Licitações abertas com ${o.palavras.map((x) => `"${esc(x)}"`).join(', ')}${c.ufs ? ` em ${esc(c.ufs)}` : ''}, as que encerram primeiro no topo.</div>
+          ${o.itens.length ? `<div class="panel">${o.itens.map((l, i) => `<div class="p-3 ${i ? 'border-top' : ''}">
+            <div class="d-flex flex-wrap gap-2"><a class="fw-semibold flex-grow-1" href="#licitacao?id=${encodeURIComponent(l.id)}">${esc(l.titulo || '')}</a><span class="small text-nowrap">${l.encerramentoPropostas ? `até <b>${fmtData(l.encerramentoPropostas)}</b>` : ''}</span></div>
+            <div class="small">${esc(String(l.objeto || '').slice(0, 220))}</div>
+            <div class="small text-muted">${esc(l.orgao || '')} · ${esc(l.municipio || '')}/${esc(l.uf || '')} · ${fmtR(l.valor)} · <span class="chip">${esc(l.palavra)}</span>${l.linkPncp ? ` · <a href="${esc(l.linkPncp)}" target="_blank" rel="noopener">PNCP</a>` : ''}</div></div>`).join('')}</div>`
+            : vazio('bi-search', 'Nenhuma licitação aberta com essas palavras agora. Tente palavras mais simples.')}`;
+    }
+    if (aba === 'historico') {
+      const icone = { nota: 'bi-chat-left-text', sistema: 'bi-gear', trabalho: 'bi-briefcase', envio: 'bi-send', resposta: 'bi-reply' };
+      el.innerHTML = `<form class="panel p-3 mb-3 d-flex gap-2" id="fNota"><textarea class="form-control form-control-sm" rows="2" name="texto" placeholder="Anotar uma conversa, um combinado, um retorno…"></textarea><button class="btn btn-sm btn-primary align-self-end">Anotar</button></form>
+        ${c.historico.length ? `<div class="panel">${c.historico.map((h, i) => `<div class="d-flex gap-2 p-3 small ${i ? 'border-top' : ''}"><i class="bi ${icone[h.tipo] || 'bi-dot'} text-muted"></i>
+          <div class="flex-grow-1" style="white-space:pre-line">${esc(h.texto)}</div><span class="text-muted text-nowrap">${fmtData(String(h.data).includes('T') ? h.data : `${String(h.data).replace(' ', 'T')}Z`)}</span></div>`).join('')}</div>` : vazio('bi-clock-history', 'Sem histórico ainda.')}`;
+      $('#fNota').addEventListener('submit', async (e) => { e.preventDefault(); atualizar(await api(`/api/clientes/${c.id}/notas`, { method: 'POST', body: { texto: e.target.texto.value } })); });
+    }
+  };
+  desenhar();
 }
 
 /* ---------- Página de apresentação ---------- */
@@ -2466,7 +2651,7 @@ async function pgOrcamento(params) {
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
-  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, clientes: pgClientes, cliente: pgCliente, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
 let navId = 0; // muda a cada troca de página: respostas atrasadas de uma página antiga são descartadas
 function router() {
@@ -2479,7 +2664,7 @@ function router() {
     rota = 'entrar';
   }
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
-  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos' }[rota] || rota)));
+  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: 'clientes' }[rota] || rota)));
   bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
   bootstrap.Modal.getInstance('#detalheModal')?.hide();
   window.scrollTo(0, 0);

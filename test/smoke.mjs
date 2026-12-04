@@ -453,6 +453,17 @@ await teste('prospecção: só o administrador acessa; descadastro com link inv�
   const r = await fetch(`${BASE}/api/descadastrar?t=123.abc`);
   espera(r.ok && /inválido/i.test(await r.text()), `descadastro: HTTP ${r.status}`);
 });
+await teste('área de clientes: cadastro, trabalho, documento e painel', async () => {
+  const c = await req('POST', '/api/clientes', { nome: 'Cliente Teste Ltda', plano: 'mensal', mensalidade: '300', diaCobranca: 5, palavras: 'pavimentação' });
+  espera(c.status === 201 && c.data.id, JSON.stringify(c.data).slice(0, 150));
+  const t = await req('POST', `/api/clientes/${c.data.id}/trabalhos`, { tipo: 'readequada', valor: '1500', status: 'entregue' });
+  espera(t.data.trabalhos?.length === 1 && t.data.aReceber === 1500, 'trabalho: ' + JSON.stringify(t.data).slice(0, 150));
+  const d = await fetch(`${BASE}/api/clientes/${c.data.id}/documentos?tipo=fgts&validade=2099-01-01`, { method: 'POST', body: '', headers: { Cookie: cookie, 'Content-Type': 'application/octet-stream', 'X-Radar-Upload': '1' } });
+  espera(d.status === 201 && (await d.json()).documentos?.length === 1, `documento: HTTP ${d.status}`);
+  const l = await req('GET', '/api/clientes');
+  espera(l.data.painel.mensalidades === 300 && l.data.painel.aReceber === 1500, 'painel: ' + JSON.stringify(l.data.painel));
+  espera((await req('DELETE', `/api/clientes/${c.data.id}`)).status === 204, 'não excluiu');
+});
 await teste('dados da empresa salvos na conta', async () => {
   const r = await req('PUT', '/api/me', { empresa: { razao: 'Empresa Teste Ltda', cnpj: '00.000.000/0001-00', validade: '60' } });
   espera(r.data.empresa?.razao === 'Empresa Teste Ltda', JSON.stringify(r.data.empresa));

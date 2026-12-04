@@ -150,6 +150,14 @@ de habilitação em dia e calcular lances.
   e-mails que voltaram, empresas novas, envios, a fila e uma lista de problemas (SMTP, envio automático, caixa de
   entrada, busca, disco < 600 MB, licitações sem atualizar há 8 h, falhas de e-mail). Versão curta no WhatsApp se o
   CallMeBot estiver configurado. Prévia em `/api/prospeccao/resumo` e botão "Enviar agora" em Sua oferta.
+- **Área de clientes** (`lib/clientes.js`, menu "Clientes", cada usuário vê só os seus): painel (clientes ativos,
+  receita mensal recorrente, a receber, cobranças da semana, documentos vencendo) e ficha do cliente com contato
+  (WhatsApp/e-mail/ligar), plano avulso ou mensal (mensalidade e dia de cobrança), **trabalhos** (serviço, valor,
+  prazo e status orçado → em andamento → entregue → pago; datas de entrega e pagamento registradas), **documentos
+  do cliente** com validade e arquivo (sugestão de validade pelo tipo; arquivos em `DATA_DIR/clientes/<id>`),
+  **licitações abertas para ele** (palavras e estados da ficha, base local) e **histórico** (anotações, mudanças,
+  envios e respostas da prospecção). Na Prospecção, status "Cliente" cria a ficha com o primeiro trabalho. O resumo
+  diário lista cobranças (3 dias), prazos de trabalhos (3 dias) e documentos de clientes vencendo (15 dias).
 - **Planos** Grátis / Pro (limites em `lib/auth.js`), troca manual pelo administrador.
 - **Administração**: usuários, troca de plano, link de redefinição de senha, status da base e do índice.
 - **Página de apresentação**, **Termos de Uso** e **Política de Privacidade (LGPD)**.
@@ -186,6 +194,10 @@ lib/sinapi.js        Base SINAPI importada pelo administrador
 lib/historico.js     Histórico de resultados: fila das encerradas, desertas e preços pagos
 lib/prospeccao.js    Agente de prospecção: vencedores de obras, contato do CNPJ, mensagens e prévia
 lib/atas.js          Leitor de atas de sessão: empresas desclassificadas/inabilitadas e o motivo
+lib/clientes.js      Área de clientes: ficha, trabalhos, documentos, licitações para o cliente, histórico
+lib/tabela.js        Leitor de planilha orçamentária em tabela (Excel e Word)
+lib/caixa.js         Leitura da caixa de entrada (IMAP, só leitura): respostas, SAIR, e-mails que voltaram
+lib/resumo.js        Resumo diário por e-mail/WhatsApp para o administrador
 lib/municipios.json  Coordenadas dos 5.571 municípios (kelvins/municipios-brasileiros, licença MIT)
 public/              Interface (index.html, app.js, style.css, logo.svg)
 test/smoke.mjs       Testes de ponta a ponta da API
