@@ -25,6 +25,7 @@ const edital = await import('./lib/edital.js');
 const pacote = await import('./lib/pacote.js');
 const historico = await import('./lib/historico.js');
 const prospeccao = await import('./lib/prospeccao.js');
+const caixa = await import('./lib/caixa.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -330,7 +331,9 @@ app.post('/api/admin/sync', auth.exigirAdmin, (req, res) => { lic.sincronizar();
 /* ---------- Agente de prospecção (só administrador) ---------- */
 const urlBase = (req) => process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
 const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
-app.get('/api/prospeccao', ...admin((req, res) => res.json(prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || '') }))));
+app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || '') }) })));
+app.post('/api/prospeccao/caixa', ...admin(async (req, res) => res.json(await caixa.lerCaixa())));
+app.get('/api/prospeccao/:id/respostas', ...admin((req, res) => res.json(prospeccao.respostasDe(req.params.id))));
 app.get('/api/prospeccao/resultados', ...admin((req, res) => res.json(prospeccao.resultados())));
 app.post('/api/prospeccao/procurar', ...admin((req, res) => { prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message)); res.status(202).json(prospeccao.job); }));
 app.get('/api/prospeccao/oferta', ...admin((req, res) => res.json({ ...prospeccao.oferta(), catalogo: Object.fromEntries(Object.keys(prospeccao.SERVICOS).map((k) => [k, { ...prospeccao.servicoDe(k), publico: prospeccao.SERVICOS[k].publico }])) })));
@@ -404,6 +407,10 @@ app.listen(PORT, () => {
     prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message));
   };
   setTimeout(rodarProspeccao, 15 * 60_000);
+  // Caixa de entrada (só leitura): respostas, e-mails que voltaram e pedidos de SAIR, a cada 15 min
+  const rodarCaixa = () => { if (emailConfigurado()) caixa.lerCaixa().catch((e) => console.error('[caixa]', e.message)); };
+  setTimeout(rodarCaixa, 3 * 60_000);
+  setInterval(rodarCaixa, 15 * 60_000);
   setInterval(rodarProspeccao, 3600_000);
   setInterval(rodarHistorico, 10 * 60_000);
   // Compacta o arquivo de transações do banco para não crescer sem limite

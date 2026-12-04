@@ -118,6 +118,15 @@ de habilitação em dia e calcular lances.
   um; empresas de serviço desmarcado ficam fora do envio automático. A mensagem usa um "gancho" ligado ao motivo
   + o texto do serviço; o serviço pode ser trocado por empresa (coluna `leads.servico`). Lista com filtro por
   serviço e painel de resultados com taxa de resposta por serviço.
+  **Caixa de entrada** (`lib/caixa.js`, IMAP com o mesmo usuário/senha de app do SMTP; Gmail → imap.gmail.com;
+  `IMAP_HOST/IMAP_USER/IMAP_PASS` opcionais): a cada 15 min abre o INBOX **somente leitura** e lê as mensagens novas
+  (guarda o último UID). Identifica a empresa pelo `In-Reply-To/References` (id de cada envio em
+  `leads_envios.msg_id`), pelo endereço ou pelo domínio (exceto provedores públicos). Resposta → status
+  "respondeu" e trecho em `leads_respostas`; "SAIR/não tenho interesse" → bloqueio + descartado; e-mail que voltou
+  (mailer-daemon) → `contato.emailInvalido` e sai da fila; respostas automáticas são ignoradas.
+  **Follow-up** (opcional): um segundo e-mail na mesma conversa (Re:, In-Reply-To) após N dias sem resposta,
+  com texto editável ({empresa} {data} {licitacao} {servico} {assinatura} {whatsapp}); entra no mesmo horário e
+  limite diário do envio automático, com prioridade sobre os novos.
 - **Planos** Grátis / Pro (limites em `lib/auth.js`), troca manual pelo administrador.
 - **Administração**: usuários, troca de plano, link de redefinição de senha, status da base e do índice.
 - **Página de apresentação**, **Termos de Uso** e **Política de Privacidade (LGPD)**.

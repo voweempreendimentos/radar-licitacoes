@@ -1446,12 +1446,31 @@ async function pgProspeccao(params) {
           <div class="form-check m-0"><input class="form-check-input" type="checkbox" name="envioContabilidade" id="cContab" ${of.envioContabilidade ? 'checked' : ''}><label class="form-check-label small" for="cContab">Mandar também para e-mails de contabilidade</label></div>
         </div>
         <div class="small text-muted mt-2">De segunda a sexta, das 8h às 18h, o sistema manda sozinho para as empresas <b>novas</b> que têm e-mail, espalhando os envios ao longo do dia até o "máximo de e-mails por dia". Nunca manda duas vezes para a mesma empresa; quem se descadastrar não recebe mais. As empresas enviadas passam para "Contatados".</div>
-        <div class="small mt-1" id="autoStatus"></div></div></div>
+        <div class="small mt-1" id="autoStatus"></div>
+        <hr class="my-2">
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" name="lerCaixa" id="cCaixa" ${of.lerCaixa !== false ? 'checked' : ''}>
+            <label class="form-check-label fw-semibold" for="cCaixa">Ler a caixa de entrada</label></div>
+          <button type="button" class="btn btn-sm btn-ghost" id="btnCaixa"><i class="bi bi-inbox"></i> Ler agora</button></div>
+        <div class="small text-muted mt-1">A cada 15 minutos o sistema olha o seu Gmail (só leitura: não marca como lido, não move e não apaga nada) e encontra quem <b>respondeu</b> (a empresa vai para "Responderam"), quem pediu para <b>sair</b> (não recebe mais nada) e os e-mails que <b>voltaram</b> (endereço errado sai da fila).</div>
+        <div class="small mt-1" id="caixaStatus"></div>
+        <hr class="my-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" name="followup" id="cFollow" ${of.followup ? 'checked' : ''}>
+            <label class="form-check-label fw-semibold" for="cFollow">Follow-up automático</label></div>
+          <span class="small">para quem não respondeu em</span><input class="form-control form-control-sm" style="width:70px" type="number" min="2" max="30" name="followupDias" value="${esc(of.followupDias || 5)}"><span class="small">dias</span></div>
+        <div class="small text-muted mt-1">Um segundo e-mail, curto, na mesma conversa do primeiro (só um por empresa, no mesmo horário e dentro do mesmo limite diário). Pode usar: {empresa} {data} {licitacao} {servico} {assinatura} {whatsapp}.</div>
+        <textarea class="form-control form-control-sm mt-1" rows="4" name="followupTexto">${esc(of.followupTexto || '')}</textarea></div></div>
       <div class="col-12 d-flex flex-wrap align-items-center gap-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="incluirAssinados" id="cAssin" ${of.incluirAssinados ? 'checked' : ''}>
         <label class="form-check-label small" for="cAssin">Incluir obras com contrato já assinado (oferecer planilha de medição/aditivo)</label></div>
         <div class="form-check"><input class="form-check-input" type="checkbox" name="desclassificadosEngenharia" id="cDesEng" ${of.desclassificadosEngenharia ? 'checked' : ''}>
         <label class="form-check-label small" for="cDesEng">Desclassificadas: só obras e engenharia</label></div>
         <button class="btn btn-sm btn-primary ms-auto">Salvar</button><span id="msgOferta" class="small"></span></div></form>`;
+  $('#btnCaixa')?.addEventListener('click', async (e) => {
+    e.target.disabled = true; $('#caixaStatus').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo a caixa…';
+    try { await api('/api/prospeccao/caixa', { method: 'POST', body: {} }); } catch (err) { $('#caixaStatus').innerHTML = erro(err.message); }
+    e.target.disabled = false; carregar();
+  });
   $('#fOferta').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target, body = Object.fromEntries(new FormData(f));
@@ -1459,6 +1478,7 @@ async function pgProspeccao(params) {
       ativo: el.querySelector('[data-sv="ativo"]').checked, texto: el.querySelector('[data-sv="texto"]').value,
       prazo: el.querySelector('[data-sv="prazo"]').value, preco: el.querySelector('[data-sv="preco"]').value }])); body.incluirAssinados = f.incluirAssinados.checked; body.desclassificadosEngenharia = f.desclassificadosEngenharia.checked;
     body.envioAutomatico = f.envioAutomatico.checked; body.envioContabilidade = f.envioContabilidade.checked;
+    body.lerCaixa = f.lerCaixa.checked; body.followup = f.followup.checked;
     if (body.envioAutomatico && !of.envioAutomatico && !confirm(`Ligar o envio automático? Até ${body.limiteDia || of.limiteDia} e-mails por dia serão enviados sozinhos para empresas novas.`)) { f.envioAutomatico.checked = false; body.envioAutomatico = false; }
     of.envioAutomatico = body.envioAutomatico;
     try { await api('/api/prospeccao/oferta', { method: 'PUT', body }); $('#msgOferta').innerHTML = '<span class="text-success">Salvo</span>'; } catch (err) { $('#msgOferta').innerHTML = `<span class="text-danger">${esc(err.message)}</span>`; }
@@ -1506,6 +1526,12 @@ async function pgProspeccao(params) {
     $('#filtroServicos').innerHTML = tipo === 'vencedor' || ps.length < 2 ? '' : `<span class="small text-muted align-self-center me-1">Serviço:</span>
       <a class="chip text-decoration-none ${!servicoFiltro ? 'chip-amber' : ''}" href="#prospeccao?tipo=${tipo}&status=${status}">Todos</a>
       ${ps.sort((x, y) => y[1] - x[1]).map(([k, n]) => `<a class="chip text-decoration-none ${servicoFiltro === k ? 'chip-amber' : ''}" href="#prospeccao?tipo=${tipo}&status=${status}&servico=${k}">${esc(dados.servicos[k]?.nome || k)} <b>${n}</b>${dados.servicos[k]?.ativo === false ? ' <span title="Você marcou que não oferece">⊘</span>' : ''}</a>`).join('')}`;
+    const cx = dados.caixa || {};
+    if ($('#caixaStatus')) $('#caixaStatus').innerHTML = !cx.configurada ? '<span class="text-muted">Precisa do e-mail (SMTP) configurado no Railway.</span>'
+      : cx.erro ? `<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> ${esc(cx.erro)}</span>`
+      : cx.rodando ? '<span class="text-muted"><span class="spinner-border spinner-border-sm"></span> Lendo a caixa…</span>'
+      : cx.ultima ? `<span class="text-success"><i class="bi bi-check-circle"></i> Última leitura ${fmtData(cx.ultima)}</span> · ${cx.lidas} e-mail(s) lidos desde que o site iniciou: ${cx.respostas} resposta(s), ${cx.sair} pedido(s) para sair, ${cx.voltaram} e-mail(s) que voltaram`
+      : '<span class="text-muted">Primeira leitura em alguns minutos.</span>';
     const a = dados.automatico || {};
     if ($('#autoStatus')) $('#autoStatus').innerHTML = !a.ativo ? '<span class="text-muted">Desligado.</span>'
       : !dados.emailConfigurado ? '<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> Ligado, mas esperando o SMTP ser configurado no Railway.</span>'
@@ -1535,13 +1561,16 @@ async function pgProspeccao(params) {
           ${l.ataUrl ? `<a href="${esc(l.ataUrl)}" target="_blank" rel="noopener">ver a ata</a>` : ''}
         </div>`}
       </div>
+      ${l.resposta && l.resposta.tipo !== 'voltou' ? `<div class="small mt-2 p-2 rounded-2 ${l.resposta.tipo === 'sair' ? 'text-muted' : ''}" style="background:${l.resposta.tipo === 'sair' ? 'var(--bg)' : '#e8f7ee'}">
+        <b>${l.resposta.tipo === 'sair' ? '<i class="bi bi-slash-circle"></i> Pediu para não receber mais' : '<i class="bi bi-reply"></i> Respondeu'}</b> ${fmtData(l.resposta.data)} · ${esc(l.resposta.de || '')}
+        ${l.resposta.trecho && l.resposta.tipo !== 'sair' ? `<div class="mt-1" style="white-space:pre-line">${esc(l.resposta.trecho.slice(0, 400))}${l.resposta.trecho.length > 400 ? '…' : ''}</div>` : ''}</div>` : ''}
       ${l.tipo !== 'vencedor' ? `<div class="small mt-2"><span class="chip">${esc(dados.categorias?.[l.categoria] || '')}</span> → <span class="chip chip-amber">${esc(dados.servicos?.[l.servico]?.nome || '')}</span>${dados.servicos?.[l.servico]?.ativo === false ? ' <span class="text-danger small">(você marcou que não oferece)</span>' : ''}</div>` : ''}
       ${l.tipo !== 'vencedor' ? `<div class="small mt-2 p-2 rounded-2" style="background:var(--bg)"><b>Motivo:</b> ${l.motivo ? esc(l.motivo.slice(0, 500)) + (l.motivo.length > 500 ? '…' : '') : '<span class="text-muted">não registrado na ata — veja o documento</span>'}</div>` : ''}
       <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
         ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
         ${c.fixos?.length ? `<span class="text-muted" title="Telefone fixo — normalmente sem WhatsApp"><i class="bi bi-telephone"></i> ${c.fixos.map(fmtTel).join(' · ')} <span class="chip">fixo</span></span>` : ''}
         ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}
-        ${c.email ? `<span title="${c.emailFonte ? `Fonte: ${esc(c.emailFonte)}` : ''}"><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailContador ? ' <span class="chip chip-amber" title="Parece ser o e-mail do escritório de contabilidade">contabilidade</span>' : ''}</span>` : ''}
+        ${c.email ? `<span title="${c.emailFonte ? `Fonte: ${esc(c.emailFonte)}` : ''}"><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailInvalido === c.email ? ' <span class="badge text-bg-danger" title="O e-mail voltou: endereço inválido ou caixa cheia">voltou</span>' : ''}${c.emailContador ? ' <span class="chip chip-amber" title="Parece ser o e-mail do escritório de contabilidade">contabilidade</span>' : ''}</span>` : ''}
         ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
           ${l.tipo !== 'vencedor' ? '' : `<button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>`}
