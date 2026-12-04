@@ -66,6 +66,16 @@ de habilitação em dia e calcular lances.
   com 4 abas (Proposta readequada, BDI, Composições, Cronograma).
   **Base SINAPI** (`lib/sinapi.js`): o administrador envia o .xlsx oficial da Caixa (formato antigo por UF ou o
   nacional de 2025 com abas ISD/ICD/CSD/CCD); o orçamento preenche os custos pelo código, por UF/mês/regime.
+- **Orçamento de produtos e materiais** (`lib/precos.js`, aba "Produtos e materiais" em Orçamento; rota `#produtos?id=`):
+  calculadora de preço de venda para licitação de fornecimento. Configuração da empresa (vira o padrão dos
+  próximos): regime (Simples com alíquota efetiva; Lucro Presumido/Real com PIS, COFINS, IRPJ, CSLL, ICMS, ISS e
+  crédito de ICMS), DIFAL, despesas (administrativas, comissão, outras), custo financeiro pelo prazo de pagamento do
+  órgão (juros compostos), margem e frete (% do custo ou R$/unid.). Por item: custo do fornecedor, IPI, frete e
+  margem próprios, valor de referência. Preço = (custo + frete) ÷ [1 − (impostos + despesas + financeiro + margem)];
+  preço mínimo = o mesmo sem a margem; mostra a margem vendendo pelo valor do edital e marca prejuízo. Itens do
+  PNCP (botão "Calcular preço (produtos)" na licitação) ou colados do Excel. Saídas: proposta de preços em PDF
+  (dados da empresa, valor por extenso, validade, entrega, assinatura), Excel com a formação do preço e envio para
+  o Assistente de lances (preço mínimo e alvo iguais aos da calculadora).
 - **Análise de mercado** (`lib/mercado.js`), 3 abas:
   - **Preços e concorrência**: para um produto, lê licitações encerradas e mostra preços pagos (mediana, faixa
     típica, média sem extremos, desconto sobre o estimado) por unidade, quem compra, quem vence, por UF, preço por
@@ -195,6 +205,7 @@ lib/historico.js     Histórico de resultados: fila das encerradas, desertas e p
 lib/prospeccao.js    Agente de prospecção: vencedores de obras, contato do CNPJ, mensagens e prévia
 lib/atas.js          Leitor de atas de sessão: empresas desclassificadas/inabilitadas e o motivo
 lib/clientes.js      Área de clientes: ficha, trabalhos, documentos, licitações para o cliente, histórico
+lib/precos.js        Orçamento de produtos: calculadora de preço com impostos, PDF da proposta, Excel, lances
 lib/tabela.js        Leitor de planilha orçamentária em tabela (Excel e Word)
 lib/caixa.js         Leitura da caixa de entrada (IMAP, só leitura): respostas, SAIR, e-mails que voltaram
 lib/resumo.js        Resumo diário por e-mail/WhatsApp para o administrador

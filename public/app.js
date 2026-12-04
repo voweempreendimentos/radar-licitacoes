@@ -179,7 +179,8 @@ async function abrirDetalhe(it) {
     <div class="row g-3 mb-3">${info.map(([k, v]) => `<div class="col-6 col-md-4"><div class="small text-muted">${k}</div><div class="fw-medium" style="color:var(--ink)">${esc(v)}</div></div>`).join('')}</div>
     <div class="d-flex flex-wrap gap-2">
       ${it.linkSistemaOrigem ? `<a class="btn btn-primary btn-sm" href="${esc(it.linkSistemaOrigem)}" target="_blank" rel="noopener"><i class="bi bi-send"></i> Participar no sistema de origem</a>` : ''}
-      <button class="btn btn-outline-primary btn-sm" id="btnOrcar"><i class="bi bi-clipboard-data"></i> Montar orçamento</button>
+      <button class="btn btn-outline-primary btn-sm" id="btnOrcar"><i class="bi bi-clipboard-data"></i> Montar orçamento (obra)</button>
+      <button class="btn btn-outline-primary btn-sm" id="btnProdutos"><i class="bi bi-box-seam"></i> Calcular preço (produtos)</button>
       <button class="btn btn-outline-primary btn-sm" id="btnPrecificar"><i class="bi bi-calculator"></i> Precificar lances</button>
     </div>
     <h6 class="section-title">Documentos e edital</h6><div id="detArq">${loading(40)}</div>
@@ -187,6 +188,7 @@ async function abrirDetalhe(it) {
   bootstrap.Modal.getOrCreateInstance('#detalheModal').show();
   $('#btnPrecificar').addEventListener('click', (e) => { e.target.disabled = true; criarPlanilhaDeLicitacao(it); });
   $('#btnOrcar').addEventListener('click', (e) => { e.target.disabled = true; criarOrcamentoDeLicitacao(it); });
+  $('#btnProdutos').addEventListener('click', (e) => { e.target.disabled = true; criarPrecosDeLicitacao(it); });
 
   const base = `/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}`;
   api(`${base}/arquivos`).then((arqs) => {
@@ -1757,6 +1759,144 @@ async function pgProspeccao(params) {
   carregar().catch((e) => { $('#listaLeads').innerHTML = erro(e.message); });
 }
 
+/* ---------- Orçamento de produtos e materiais ---------- */
+const SIT_PROD = { ok: ['Margem boa', 'success'], apertado: ['Margem abaixo da desejada', 'warning'], prejuizo: ['Prejuízo na referência', 'danger'], sem_referencia: ['Sem referência', 'light'], sem_custo: ['Falta o custo', 'secondary'] };
+const fmtPct1 = (n) => (n == null ? '—' : `${String(Number(n).toFixed(1)).replace('.', ',')}%`);
+const numBRi = (v) => { const s = String(v ?? '').trim(); if (!s) return ''; const n = Number(s.replace(/R\$\s*/, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) ? n : ''; };
+
+async function pgProdutos(params) {
+  view.innerHTML = `<div id="corpo">${loading(300)}</div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para montar orçamentos.'); return; }
+  const viva = paginaViva();
+  let O;
+  try { O = await api(`/api/precos/${Number(params.id)}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
+  let timer;
+  const cfgCampo = (k, rot, dica = '') => `<div class="col-6 col-md-3"><label class="form-label small text-muted mb-1" title="${esc(dica)}">${rot}</label><div class="input-group input-group-sm"><input class="form-control" data-cfg="${k}" value="${esc(String(O.config[k] ?? '').replace('.', ','))}"><span class="input-group-text">%</span></div></div>`;
+  const desenhar = () => {
+    const c = O.calculo, cfg = O.config, lic = O.licitacao;
+    $('#corpo').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><a class="btn btn-sm btn-ghost" href="#orcamentos?tipo=produtos"><i class="bi bi-arrow-left"></i></a>
+        <input class="form-control form-control-lg fw-semibold flex-grow-1" style="max-width:720px;border:none;background:transparent;color:var(--ink)" id="pTitulo" value="${esc(O.titulo)}">
+        <span class="small text-muted" id="pStatus">Salvo</span>
+        <a class="btn btn-sm btn-primary" href="/api/precos/${O.id}/pdf"><i class="bi bi-file-earmark-pdf"></i> Proposta de preços (PDF)</a>
+        <a class="btn btn-sm btn-ghost" href="/api/precos/${O.id}/excel"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+        <button class="btn btn-sm btn-ghost" id="pLances" title="Cria a planilha do Assistente de lances com o preço mínimo e o alvo de cada item"><i class="bi bi-hammer"></i> Mandar para os lances</button>
+        <button class="btn btn-sm btn-ghost text-danger" id="pExcluir" title="Excluir"><i class="bi bi-trash"></i></button></div>
+      ${lic ? `<div class="small text-muted mb-3">${esc(lic.modalidade || '')} · ${esc(lic.orgao || '')} · ${esc(lic.municipio || '')}/${esc(lic.uf || '')}${lic.encerramentoPropostas ? ` · propostas até ${fmtData(lic.encerramentoPropostas)}` : ''}${lic.linkPncp ? ` · <a href="${esc(lic.linkPncp)}" target="_blank" rel="noopener">PNCP</a>` : ''}</div>` : ''}
+      <details class="panel p-3 mb-3" id="pCfgBox" ${O.itens.some((i) => i.custo > 0) ? '' : 'open'}><summary class="fw-semibold" style="cursor:pointer;color:var(--ink)"><i class="bi bi-percent"></i> Impostos, despesas e margem da sua empresa
+          <span class="small text-muted fw-normal ms-2" id="pResumoCfg"></span></summary>
+        <div class="row g-2 mt-2">
+          <div class="col-md-3"><label class="form-label small text-muted mb-1">Regime tributário</label><select class="form-select form-select-sm" data-cfg="regime">
+            ${[['simples', 'Simples Nacional'], ['presumido', 'Lucro Presumido'], ['real', 'Lucro Real']].map(([k, t]) => `<option value="${k}" ${cfg.regime === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          ${cfg.regime === 'simples' ? cfgCampo('simples', 'Alíquota efetiva do Simples', 'Veja no seu último DAS ou pergunte ao contador (comércio: em geral de 4% a 12%)')
+            : `${cfgCampo('pis', 'PIS', 'Presumido 0,65% · Real 1,65% (com créditos)')}${cfgCampo('cofins', 'COFINS', 'Presumido 3% · Real 7,6% (com créditos)')}${cfgCampo('irpj', 'IRPJ', 'Presumido comércio: 1,2% da venda')}${cfgCampo('csll', 'CSLL', 'Presumido comércio: 1,08% da venda')}
+               ${cfgCampo('icms', 'ICMS na venda', 'Alíquota do seu estado (ex.: 17% a 20%)')}${cfgCampo('iss', 'ISS (se for serviço)')}${cfgCampo('creditoIcms', 'Crédito de ICMS na compra', '% do custo que você recupera')}`}
+          ${cfgCampo('difal', 'DIFAL (órgão de outro estado)', 'Diferença entre a alíquota interna do estado do órgão e a interestadual (ex.: 18% − 12% = 6%)')}
+          ${cfgCampo('administrativas', 'Despesas administrativas', 'Aluguel, pessoal, contador… rateados nas vendas')}${cfgCampo('comissao', 'Comissão')}${cfgCampo('outras', 'Outras despesas', 'Garantia, seguros, embalagem…')}
+          <div class="col-6 col-md-3"><label class="form-label small text-muted mb-1">O órgão paga em</label><div class="input-group input-group-sm"><input class="form-control" data-cfg="prazoDias" value="${esc(cfg.prazoDias)}"><span class="input-group-text">dias</span></div></div>
+          ${cfgCampo('taxaMes', 'Custo do dinheiro (ao mês)', 'Juros do capital de giro ou o que o dinheiro renderia')}
+          ${cfgCampo('margem', 'Margem de lucro desejada', 'Lucro líquido sobre o preço de venda')}
+          <div class="col-6 col-md-3"><label class="form-label small text-muted mb-1">Frete</label><div class="input-group input-group-sm"><input class="form-control" data-cfg="frete" value="${esc(String(cfg.frete).replace('.', ','))}">
+            <select class="form-select" style="max-width:110px" data-cfg="freteTipo"><option value="percentual" ${cfg.freteTipo === 'percentual' ? 'selected' : ''}>% do custo</option><option value="valor" ${cfg.freteTipo === 'valor' ? 'selected' : ''}>R$/unid.</option></select></div></div>
+        </div>
+        <div class="small text-muted mt-2">Os valores que você ajustar aqui viram o padrão dos próximos orçamentos de produtos. Preço = (custo + frete) ÷ [1 − (impostos + despesas + custo financeiro + margem)].</div></details>
+      <div class="row g-2 mb-2" id="pCards"></div><div id="pAvisos"></div>
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-2"><button class="btn btn-sm btn-ghost" id="pNovoItem"><i class="bi bi-plus-lg"></i> Item</button>
+        <button class="btn btn-sm btn-ghost" id="pColarBtn"><i class="bi bi-clipboard"></i> Colar do Excel</button>
+        <span class="small text-muted">Preencha o <b>custo do fornecedor</b> de cada item; o resto é calculado. Margem, frete e IPI podem ser ajustados por item.</span></div>
+      <div id="pColar" class="panel p-3 mb-2 d-none"><div class="small text-muted mb-1">Copie as colunas do Excel (descrição, unidade, quantidade, custo e, se tiver, valor de referência) e cole abaixo:</div>
+        <textarea class="form-control form-control-sm" rows="5" id="pColarTxt"></textarea><button class="btn btn-sm btn-primary mt-2" id="pColarOk">Adicionar itens</button></div>
+      <div class="panel table-responsive"><table class="table table-sm small align-middle mb-0" id="pTabela"><thead><tr class="text-muted">
+        <th class="ps-3 fw-medium">#</th><th class="fw-medium" style="min-width:220px">Descrição</th><th class="fw-medium">Marca</th><th class="fw-medium">Und</th><th class="fw-medium">Qtd</th>
+        <th class="fw-medium">Custo unit.</th><th class="fw-medium">IPI %</th><th class="fw-medium">Frete unit.</th><th class="fw-medium">Margem %</th><th class="fw-medium">Referência</th>
+        <th class="fw-medium text-end">Preço venda</th><th class="fw-medium text-end">Preço mínimo</th><th class="fw-medium">Na referência</th><th class="pe-3"></th></tr></thead><tbody></tbody></table></div>
+      <div class="panel p-3 mt-3"><div class="fw-semibold small mb-2" style="color:var(--ink)">Dados da proposta (PDF)</div><div class="row g-2">
+        <div class="col-md-2"><label class="form-label small text-muted mb-1">Validade (dias)</label><input class="form-control form-control-sm" data-prop="validade" value="${esc(O.proposta.validade || '60')}"></div>
+        <div class="col-md-4"><label class="form-label small text-muted mb-1">Prazo de entrega</label><input class="form-control form-control-sm" data-prop="entrega" value="${esc(O.proposta.entrega || '')}" placeholder="ex.: até 15 dias após a ordem de fornecimento"></div>
+        <div class="col-md-6"><label class="form-label small text-muted mb-1">Condições (opcional)</label><input class="form-control form-control-sm" data-prop="condicoes" value="${esc(O.proposta.condicoes || '')}"></div></div>
+        <div class="small text-muted mt-1">Razão social, CNPJ, endereço e assinatura vêm de <a href="#conta">Minha conta → Dados da empresa</a>.</div></div>`;
+    desenharLinhas(); desenharCalculo(); ligar();
+  };
+  const linha = (i, k) => `<tr data-i="${k}"><td class="ps-3 text-muted">${esc(i.numero)}</td>
+      <td><textarea class="form-control form-control-sm" rows="1" data-it="descricao" style="min-width:220px">${esc(i.descricao)}</textarea></td>
+      <td><input class="form-control form-control-sm" data-it="marca" value="${esc(i.marca || '')}" style="width:90px"></td>
+      <td><input class="form-control form-control-sm" data-it="unidade" value="${esc(i.unidade || '')}" style="width:60px"></td>
+      <td><input class="form-control form-control-sm" data-it="quantidade" value="${esc(String(i.quantidade).replace('.', ','))}" style="width:70px"></td>
+      <td><input class="form-control form-control-sm ${i.custo > 0 ? '' : 'border-warning'}" data-it="custo" value="${i.custo ? esc(String(i.custo).replace('.', ',')) : ''}" style="width:90px" placeholder="R$"></td>
+      <td><input class="form-control form-control-sm" data-it="ipi" value="${i.ipi ? esc(String(i.ipi).replace('.', ',')) : ''}" style="width:55px"></td>
+      <td><input class="form-control form-control-sm" data-it="frete" value="${i.frete != null ? esc(String(i.frete).replace('.', ',')) : ''}" style="width:75px" data-auto-frete></td>
+      <td><input class="form-control form-control-sm" data-it="margem" value="${i.margem != null ? esc(String(i.margem).replace('.', ',')) : ''}" style="width:60px" placeholder="${esc(String(O.config.margem).replace('.', ','))}"></td>
+      <td><input class="form-control form-control-sm" data-it="referencia" value="${i.referencia != null ? esc(String(i.referencia).replace('.', ',')) : ''}" style="width:90px"></td>
+      <td class="text-end fw-semibold" data-calc="preco" style="color:var(--ink)"></td><td class="text-end" data-calc="minimo"></td><td data-calc="ref"></td>
+      <td class="pe-3"><button class="btn btn-sm btn-ghost text-danger" data-del-item title="Remover"><i class="bi bi-x-lg"></i></button></td></tr>`;
+  const desenharLinhas = () => { $('#pTabela tbody').innerHTML = O.itens.length ? O.itens.map(linha).join('') : `<tr><td colspan="14">${vazio('bi-box-seam', 'Nenhum item. Clique em "Item" ou "Colar do Excel".')}</td></tr>`; };
+  const desenharCalculo = () => {
+    const c = O.calculo, pc = c.percentuais;
+    $('#pResumoCfg').textContent = `impostos ${fmtPct1(pc.impostos)} · despesas ${fmtPct1(pc.despesas)} · financeiro ${fmtPct1(pc.financeiro)} · margem ${fmtPct1(c.config.margem)}`;
+    const card = (rot, valor, sub, cor = '') => `<div class="col-6 col-md"><div class="panel p-3 h-100"><div class="small text-muted">${rot}</div><div class="fs-5 fw-semibold" style="color:${cor || 'var(--ink)'}">${valor}</div><div class="small text-muted">${sub}</div></div></div>`;
+    const t = c.totais;
+    $('#pCards').innerHTML = `${card('Custo total', fmtR(t.custo), 'compra + frete')}${card('Preço de venda', fmtR(t.preco), `lucro de ${fmtR(t.lucro)}`)}
+      ${card('Preço mínimo', fmtR(t.minimo), 'abaixo disso, prejuízo')}${card('Referência do edital', t.referencia ? fmtR(t.referencia) : '—', t.referencia ? 'valor estimado pelo órgão' : 'preencha a referência')}
+      ${t.referencia ? card('Vendendo pela referência', fmtR(t.lucroNaReferencia), t.referencia ? `lucro (${fmtPct1((t.lucroNaReferencia / t.referencia) * 100)})` : '', t.lucroNaReferencia < 0 ? '#b91c1c' : '#15803d') : ''}`;
+    $('#pAvisos').innerHTML = c.avisos.map((a) => `<div class="alert alert-${/PREJU|ABAIXO/i.test(a) ? 'danger' : 'warning'} py-2 small">${esc(a)}</div>`).join('');
+    document.querySelectorAll('#pTabela tbody tr[data-i]').forEach((tr) => {
+      const i = c.itens[Number(tr.dataset.i)]; if (!i) return;
+      tr.querySelector('[data-calc="preco"]').innerHTML = i.preco != null ? `${fmtR(i.preco)}<div class="text-muted fw-normal" style="font-size:.72rem">total ${fmtR(i.total)}</div>` : '—';
+      tr.querySelector('[data-calc="minimo"]').textContent = i.precoMinimo != null ? fmtR(i.precoMinimo) : '—';
+      const s = SIT_PROD[i.situacao];
+      tr.querySelector('[data-calc="ref"]').innerHTML = `<span class="badge text-bg-${s[1]}" title="${esc(s[0])}">${i.margemRef != null ? fmtPct1(i.margemRef) : s[0]}</span>`;
+      const fr = tr.querySelector('[data-auto-frete]'); if (fr && fr.value === '') fr.placeholder = fmtR(i.freteUnit);
+    });
+  };
+  const coletar = () => {
+    const config = { ...O.config };
+    document.querySelectorAll('[data-cfg]').forEach((el) => { config[el.dataset.cfg] = el.tagName === 'SELECT' ? el.value : numBRi(el.value) === '' ? 0 : numBRi(el.value); });
+    const itens = [...document.querySelectorAll('#pTabela tbody tr[data-i]')].map((tr) => {
+      const v = (k) => tr.querySelector(`[data-it="${k}"]`).value;
+      const base = O.itens[Number(tr.dataset.i)] || {};
+      return { ...base, descricao: v('descricao'), marca: v('marca'), unidade: v('unidade'), quantidade: numBRi(v('quantidade')) || 1, custo: numBRi(v('custo')) || 0,
+        ipi: numBRi(v('ipi')) || 0, frete: numBRi(v('frete')), margem: numBRi(v('margem')), referencia: numBRi(v('referencia')) };
+    });
+    const proposta = {}; document.querySelectorAll('[data-prop]').forEach((el) => { proposta[el.dataset.prop] = el.value; });
+    return { titulo: $('#pTitulo').value, config, itens, proposta };
+  };
+  const salvar = (redesenhar = false) => {
+    clearTimeout(timer);
+    $('#pStatus').textContent = 'Salvando…';
+    timer = setTimeout(async () => {
+      try {
+        const regimeAntes = O.config.regime;
+        O = await api(`/api/precos/${O.id}`, { method: 'PUT', body: coletar() });
+        if (!viva()) return;
+        $('#pStatus').textContent = 'Salvo';
+        if (redesenhar || O.config.regime !== regimeAntes) { const aberto = $('#pCfgBox')?.open; desenhar(); if (aberto) $('#pCfgBox').open = true; } else desenharCalculo();
+      } catch (e) { $('#pStatus').textContent = e.message; }
+    }, 500);
+  };
+  const ligar = () => {
+    $('#corpo').addEventListener('input', (e) => { if (e.target.matches('[data-cfg],[data-it],[data-prop],#pTitulo')) salvar(); });
+    $('#corpo').addEventListener('change', (e) => { if (e.target.matches('select[data-cfg]')) salvar(e.target.dataset.cfg === 'regime'); });
+    $('#pNovoItem').onclick = () => { O.itens = [...coletar().itens, { numero: O.itens.length + 1, descricao: 'Novo item', unidade: 'un', quantidade: 1, custo: 0 }]; O.calculo.itens.push({ situacao: 'sem_custo' }); desenharLinhas(); salvar(true); };
+    $('#corpo').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-del-item]'); if (!b) return;
+      const k = Number(b.closest('tr').dataset.i); const atual = coletar().itens; atual.splice(k, 1); O.itens = atual; desenharLinhas(); salvar(true);
+    });
+    $('#pColarBtn').onclick = () => $('#pColar').classList.toggle('d-none');
+    $('#pColarOk').onclick = async () => {
+      const novos = await api('/api/precos/ler-texto', { method: 'POST', body: { texto: $('#pColarTxt').value } });
+      if (!novos.length) { alert('Não reconheci itens no texto colado.'); return; }
+      const atual = coletar().itens.filter((i) => i.descricao !== 'Novo item');
+      O.itens = [...atual, ...novos.map((n, k) => ({ ...n, numero: atual.length + k + 1 }))];
+      desenharLinhas(); salvar(true);
+    };
+    $('#pLances').onclick = async () => {
+      try { const p = await api(`/api/precos/${O.id}/lances`, { method: 'POST', body: {} }); location.hash = `lance?id=${p.id}`; } catch (e) { alert(e.message); }
+    };
+    $('#pExcluir').onclick = async () => { if (confirm('Excluir este orçamento de produtos?')) { await api(`/api/precos/${O.id}`, { method: 'DELETE' }); location.hash = 'orcamentos?tipo=produtos'; } };
+  };
+  desenhar();
+}
+
 /* ---------- Área de clientes ---------- */
 const STATUS_CLI = { ativo: ['Ativo', 'success'], pausado: ['Pausado', 'warning'], encerrado: ['Encerrado', 'secondary'] };
 const STATUS_TRAB = { orcado: ['Orçado', 'secondary'], andamento: ['Em andamento', 'primary'], entregue: ['Entregue (a receber)', 'warning'], pago: ['Pago', 'success'], cancelado: ['Cancelado', 'light'] };
@@ -2128,8 +2268,44 @@ async function criarOrcamentoDeLicitacao(it) {
   } catch (err) { toast(err.message); }
 }
 
-async function pgOrcamentos() {
-  view.innerHTML = `${cabecalho('Orçamento', 'Monte o orçamento com BDI, confira o teto do edital e gere a proposta readequada depois do resultado.')}<div id="corpo"></div>`;
+async function criarPrecosDeLicitacao(it) {
+  if (!USUARIO) { location.hash = 'entrar?volta=orcamentos'; return; }
+  try {
+    let itens = [];
+    try {
+      const lista = await api(`/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}/itens`);
+      itens = (lista || []).map((i) => ({ numero: String(i.numeroItem), descricao: i.descricao, unidade: i.unidadeMedida, quantidade: i.quantidade,
+        referencia: i.orcamentoSigiloso ? null : i.valorUnitarioEstimado, custo: 0 }));
+    } catch { /* sem itens: preenche depois */ }
+    const o = await api('/api/precos', { method: 'POST', body: { titulo: `${it.titulo} — ${it.orgao}`.slice(0, 200), licitacao: it, itens } });
+    bootstrap.Modal.getInstance('#detalheModal')?.hide();
+    location.hash = `produtos?id=${o.id}`;
+  } catch (err) { toast(err.message); }
+}
+
+const abasOrcamento = (ativa) => `<ul class="nav nav-pills mb-3 p-1 rounded-3 d-inline-flex flex-wrap" style="background:#fff;border:1px solid var(--line)">
+  <li class="nav-item"><a class="nav-link ${ativa === 'obras' ? 'active' : ''}" href="#orcamentos"><i class="bi bi-building"></i> Obras e engenharia</a></li>
+  <li class="nav-item"><a class="nav-link ${ativa === 'produtos' ? 'active' : ''}" href="#orcamentos?tipo=produtos"><i class="bi bi-box-seam"></i> Produtos e materiais</a></li></ul>`;
+
+async function pgOrcamentosProdutos() {
+  view.innerHTML = `${cabecalho('Orçamento', 'Produtos e materiais: calcule o preço de venda com impostos, frete, despesas e margem, e saiba o seu preço mínimo em cada item.')}${abasOrcamento('produtos')}<div id="corpo"></div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para montar orçamentos.'); return; }
+  $('#corpo').innerHTML = `<div class="d-flex flex-wrap gap-2 align-items-center mb-3"><button class="btn btn-primary btn-sm" id="novoProd"><i class="bi bi-plus-lg"></i> Novo orçamento de produtos</button>
+      <span class="small text-muted">Dica: nos detalhes de uma licitação, o botão <b>Calcular preço (produtos)</b> já traz os itens e os valores de referência do PNCP.</span></div><div id="listaProd">${loading(120)}</div>`;
+  $('#novoProd').addEventListener('click', async () => { const o = await api('/api/precos', { method: 'POST', body: { titulo: 'Orçamento de produtos' } }); location.hash = `produtos?id=${o.id}`; });
+  const viva = paginaViva();
+  const lista = await api('/api/precos');
+  if (!viva()) return;
+  $('#listaProd').innerHTML = lista.length ? `<div class="panel">${lista.map((o, i) => `<a class="d-flex flex-wrap align-items-center gap-3 p-3 ${i ? 'border-top' : ''}" style="color:inherit" href="#produtos?id=${o.id}">
+      <span class="ico tone-brand rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi bi-box-seam"></i></span>
+      <div class="flex-grow-1" style="min-width:200px"><div class="fw-semibold" style="color:var(--ink)">${esc(o.titulo)}</div><div class="small text-muted">${o.itens} item(ns) · atualizado ${fmtData(o.atualizadoEm + 'Z')}${o.referencia ? ` · referência do edital ${fmtR(o.referencia)}` : ''}</div></div>
+      <span class="fw-semibold" style="color:var(--ink)">${fmtR(o.total)}</span><i class="bi bi-chevron-right text-muted"></i></a>`).join('')}</div>`
+    : vazio('bi-box-seam', 'Nenhum orçamento de produtos ainda.');
+}
+
+async function pgOrcamentos(params = {}) {
+  if (params.tipo === 'produtos') return pgOrcamentosProdutos();
+  view.innerHTML = `${cabecalho('Orçamento', 'Monte o orçamento com BDI, confira o teto do edital e gere a proposta readequada depois do resultado.')}${abasOrcamento('obras')}<div id="corpo"></div>`;
   if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para montar orçamentos.'); return; }
   $('#corpo').innerHTML = `
     <label class="soltar mb-2" id="zonaNovo">
@@ -2651,7 +2827,7 @@ async function pgOrcamento(params) {
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
-  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, clientes: pgClientes, cliente: pgCliente, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, cliente: pgCliente, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
 let navId = 0; // muda a cada troca de página: respostas atrasadas de uma página antiga são descartadas
 function router() {
@@ -2664,7 +2840,7 @@ function router() {
     rota = 'entrar';
   }
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
-  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: 'clientes' }[rota] || rota)));
+  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: 'clientes', produtos: 'orcamentos' }[rota] || rota)));
   bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
   bootstrap.Modal.getInstance('#detalheModal')?.hide();
   window.scrollTo(0, 0);

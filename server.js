@@ -28,6 +28,7 @@ const prospeccao = await import('./lib/prospeccao.js');
 const caixa = await import('./lib/caixa.js');
 const resumo = await import('./lib/resumo.js');
 const clientes = await import('./lib/clientes.js');
+const precos = await import('./lib/precos.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -329,6 +330,31 @@ app.get('/api/admin/privado', auth.exigirAdmin, (req, res) => res.json({ privado
 app.put('/api/admin/privado', auth.exigirAdmin, (req, res) => { setConfig('modo_privado', req.body?.privado ? '1' : '0'); res.json({ privado: modoPrivado() }); });
 app.get('/api/admin/sync', auth.exigirAdmin, (req, res) => res.json({ ...lic.sync, ultimaSync: lic.ultimaSync(), abertas: lic.totalAbertas(), itens: itensIdx.progresso(), historico: historico.resumo() }));
 app.post('/api/admin/sync', auth.exigirAdmin, (req, res) => { lic.sincronizar(); res.json({ ok: true }); });
+
+/* ---------- Orçamento de produtos e materiais (calculadora de preço com impostos) ---------- */
+const meuP = (fn) => [auth.exigirLogin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
+app.get('/api/precos', ...meuP((req, res) => res.json(precos.listar(req.usuario.id))));
+app.post('/api/precos', ...meuP((req, res) => res.status(201).json(precos.criar(req.usuario.id, req.body || {}))));
+app.post('/api/precos/ler-texto', ...meuP((req, res) => res.json(precos.itensDeTexto(req.body?.texto))));
+app.get('/api/precos/:id', ...meuP((req, res) => res.json(precos.obter(req.usuario.id, req.params.id))));
+app.put('/api/precos/:id', ...meuP((req, res) => res.json(precos.atualizar(req.usuario.id, req.params.id, req.body || {}))));
+app.delete('/api/precos/:id', ...meuP((req, res) => { precos.remover(req.usuario.id, req.params.id); res.status(204).end(); }));
+app.get('/api/precos/:id/pdf', ...meuP((req, res) => {
+  const o = precos.obter(req.usuario.id, req.params.id);
+  const doc = precos.gerarPdf(o, auth.usuarioPublico(req.usuario).empresa || {});
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="proposta-de-precos.pdf"; filename*=UTF-8''${encodeURIComponent(`Proposta de precos - ${o.titulo}`.slice(0, 100))}.pdf`);
+  doc.pipe(res);
+}));
+app.get('/api/precos/:id/excel', ...meuP(async (req, res) => {
+  const o = precos.obter(req.usuario.id, req.params.id);
+  const buf = await precos.gerarExcel(o);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="formacao-de-preco.xlsx"; filename*=UTF-8''${encodeURIComponent(`Formacao de preco - ${o.titulo}`.slice(0, 100))}.xlsx`);
+  res.send(Buffer.from(buf));
+}));
+// manda custos e percentuais para o Assistente de lances (preço mínimo e alvo de cada item)
+app.post('/api/precos/:id/lances', ...meuP((req, res) => res.status(201).json(lances.criar(req.usuario, precos.paraLances(precos.obter(req.usuario.id, req.params.id))))));
 
 /* ---------- Área de clientes ---------- */
 const meu = (fn) => [auth.exigirLogin, (req, res) => { try { fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];

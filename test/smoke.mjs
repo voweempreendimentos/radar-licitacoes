@@ -464,6 +464,17 @@ await teste('área de clientes: cadastro, trabalho, documento e painel', async (
   espera(l.data.painel.mensalidades === 300 && l.data.painel.aReceber === 1500, 'painel: ' + JSON.stringify(l.data.painel));
   espera((await req('DELETE', `/api/clientes/${c.data.id}`)).status === 204, 'não excluiu');
 });
+await teste('orçamento de produtos: preço com impostos, mínimo e proposta em PDF', async () => {
+  const o = await req('POST', '/api/precos', { titulo: 'Teste produtos', config: { regime: 'simples', simples: 10, administrativas: 5, comissao: 0, outras: 0, prazoDias: 30, taxaMes: 1.5, margem: 15, freteTipo: 'percentual', frete: 3, difal: 0 },
+    itens: [{ descricao: 'Papel A4', unidade: 'resma', quantidade: 100, custo: 20, referencia: 31 }] });
+  espera(o.status === 201, JSON.stringify(o.data).slice(0, 150));
+  const i = o.data.calculo.itens[0];
+  espera(i.preco === 30.07 && i.precoMinimo === 24.67 && i.situacao === 'ok', `preço ${i.preco} mínimo ${i.precoMinimo} ${i.situacao}`);
+  const pdf = await fetch(`${BASE}/api/precos/${o.data.id}/pdf`, { headers: { Cookie: cookie } });
+  const b = Buffer.from(await pdf.arrayBuffer());
+  espera(pdf.ok && b.subarray(0, 5).toString() === '%PDF-', `PDF HTTP ${pdf.status}`);
+  espera((await req('DELETE', `/api/precos/${o.data.id}`)).status === 204, 'não excluiu');
+});
 await teste('dados da empresa salvos na conta', async () => {
   const r = await req('PUT', '/api/me', { empresa: { razao: 'Empresa Teste Ltda', cnpj: '00.000.000/0001-00', validade: '60' } });
   espera(r.data.empresa?.razao === 'Empresa Teste Ltda', JSON.stringify(r.data.empresa));

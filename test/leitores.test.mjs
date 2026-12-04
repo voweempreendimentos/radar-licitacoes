@@ -11,6 +11,7 @@ const { sanearItens } = await import('../lib/pacote.js');
 const { itensDeTabela } = await import('../lib/tabela.js');
 const { lerAta } = await import('../lib/atas.js');
 const { classificar, setorDe, normalizarTelefone, qualidadePrevia } = await import('../lib/prospeccao.js');
+const { calcular, itensDeTexto } = await import('../lib/precos.js');
 
 const soma = (l) => Math.round(l.reduce((t, i) => t + i.quantidade * i.referencia, 0) * 100) / 100;
 
@@ -120,4 +121,20 @@ test('qualidade da prévia: capa/valor global não conta como planilha', () => {
   assert.equal(qualidadePrevia(itens, 100).qualidade, 'boa');
   assert.equal(qualidadePrevia(itens, 200).qualidade, 'ruim');
   assert.equal(qualidadePrevia(itens, 100, { resumo: true }).qualidade, 'resumo');
+});
+
+test('preço de produtos: markup divisor, preço mínimo e prejuízo na referência', () => {
+  const c = calcular({ config: { regime: 'simples', simples: 10, administrativas: 5, prazoDias: 30, taxaMes: 1.5, margem: 15, freteTipo: 'percentual', frete: 3 },
+    itens: [{ descricao: 'Papel', quantidade: 100, custo: 20, ipi: 0, frete: null, margem: null, referencia: 31 },
+      { descricao: 'Caneta', quantidade: 500, custo: 1, ipi: 0, frete: null, margem: null, referencia: 1.1 }] });
+  assert.deepEqual([c.itens[0].preco, c.itens[0].precoMinimo], [30.07, 24.67]); // (20 + 3%) ÷ (1 − 31,5%) e ÷ (1 − 16,5%)
+  assert.equal(c.itens[1].situacao, 'prejuizo');
+  const lp = calcular({ config: { regime: 'presumido', pis: 0.65, cofins: 3, irpj: 1.2, csll: 1.08, icms: 18, margem: 10, frete: 0 }, itens: [{ descricao: 'X', quantidade: 1, custo: 100, ipi: 10, frete: null, margem: null }] });
+  assert.equal(lp.percentuais.impostos, 23.93);
+  assert.equal(lp.itens[0].base, 110); // IPI entra no custo
+});
+
+test('itens colados do Excel (com cabeçalho e números brasileiros)', () => {
+  const r = itensDeTexto('Descrição\tUnidade\tQuantidade\tCusto\tReferência\nPapel A4\tresma\t1.200\t21,50\tR$ 32,00');
+  assert.deepEqual([r[0].descricao, r[0].quantidade, r[0].custo, r[0].referencia], ['Papel A4', 1200, 21.5, 32]);
 });
