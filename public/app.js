@@ -1549,7 +1549,7 @@ async function pgProspeccao(params) {
           <select class="form-select form-select-sm" style="width:auto" name="envioTipos">${opts({ ambos: 'Todos (vencedores, desclassificadas e novos clientes)', vencedor: 'Só vencedores', desclassificado: 'Só desclassificadas', empresa: 'Só novos clientes' }, of.envioTipos, '').replace('<option value=""></option>', '')}</select>
           <div class="form-check m-0"><input class="form-check-input" type="checkbox" name="envioContabilidade" id="cContab" ${of.envioContabilidade ? 'checked' : ''}><label class="form-check-label small" for="cContab">Mandar também para e-mails de contabilidade</label></div>
         </div>
-        <div class="small text-muted mt-2">De segunda a sexta, das 8h às 18h, o sistema manda sozinho para as empresas <b>novas</b> que têm e-mail, espalhando os envios ao longo do dia até o "máximo de e-mails por dia". Nunca manda duas vezes para a mesma empresa; quem se descadastrar não recebe mais. As empresas enviadas passam para "Contatados".</div>
+        <div class="small text-muted mt-2">De segunda a sexta, das 8h às 18h, o sistema manda sozinho para as empresas <b>novas</b> que têm e-mail, espalhando os envios ao longo do dia até o "máximo de e-mails por dia". Nunca manda duas vezes para a mesma empresa; quem responder pedindo para sair não recebe mais. As empresas enviadas passam para "Contatados".</div>
         <div class="small mt-1" id="autoStatus"></div>
         <hr class="my-2">
         <div class="d-flex flex-wrap align-items-center gap-3">
@@ -1853,7 +1853,7 @@ async function pgProspeccao(params) {
         <textarea class="form-control form-control-sm" rows="7" data-campo="texto">${esc(m.texto.split('\n\n—\n')[0])}</textarea>
         <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-primary" data-acao="email" ${dados.emailConfigurado ? '' : 'disabled title="Configure o SMTP no Railway"'}><i class="bi bi-send"></i> Enviar e-mail</button>
           <button class="btn btn-sm btn-ghost" data-acao="copiar" data-alvo="texto"><i class="bi bi-clipboard"></i> Copiar</button>
-          <span class="small text-muted align-self-center">${dados.enviadosHoje}/${dados.limiteDia} hoje · rodapé com link de descadastro</span></div></div>
+          <span class="small text-muted align-self-center">${dados.enviadosHoje}/${dados.limiteDia} hoje</span></div></div>
       <div class="col-12" data-msg></div></div>`;
   };
 
