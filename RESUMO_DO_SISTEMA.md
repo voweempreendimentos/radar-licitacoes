@@ -179,6 +179,18 @@ de habilitação em dia e calcular lances.
   um estoque de empresas prontas (`estoqueNovos` em Sua oferta): consulta o SICAF de cada uma e só vira oportunidade quem não é
   fornecedor. A mensagem conta as licitações abertas do ramo no estado da empresa (com exemplos) e oferece "Começar a vender para
   o governo". `CADASTRO_DESLIGADO=1` desliga a importação.
+- **Prospecção — Reequilíbrio** (`lib/reequilibrio.js`, `lib/reequilibrio-doc.js`): contratos já assinados (PNCP) que
+  completaram 12 meses da data-base (abertura das propostas / orçamento) sem termo aditivo de reajuste. Varre os contratos
+  publicados nos últimos 40 meses aos poucos (`REEQ_DIAS_POR_RODADA`, padrão 8 dias de publicação por rodada, de hora em hora),
+  filtra PJ, valor mínimo e estados (Sua oferta), lê os termos aditivos (prorrogações × reajustes concedidos) e, para os maiores,
+  a cláusula de reajuste do contrato/edital (índice e regime: reajuste por índice ou repactuação). Índices oficiais com cache
+  diário: IPCA, IPCA-E, INPC, IGP-M, IGP-DI, INCC-DI (Banco Central/SGS) e SINAPI por UF (IBGE/SIDRA). Cálculo por ciclo
+  anual: retroativo desde o aniversário + estimativa do restante da vigência; alertas de prorrogação sem reajuste (risco de
+  preclusão) e de vigência terminando; aviso de reoneração da folha (Lei 14.973/2024) em obras. No cartão dá para trocar o
+  índice e a data-base. Botão **"Pedido pronto"** baixa um .zip com requerimento em Word (fatos, direito conforme Lei
+  14.133 ou 8.666, cálculo, pedidos; campos em amarelo para completar), memória de cálculo em Excel com fórmulas (índice
+  mês a mês e medições editáveis) e roteiro LEIA-ANTES. Mensagem própria para a empresa (só cobra no êxito).
+  `REEQUILIBRIO_DESLIGADO=1` desliga a busca.
 - **App no celular**: PWA (manifest, service worker, ícones, botão Instalar) e APK Android (TWA em `android/`, download em
   `/app/radar-licitacoes.apk`, `/.well-known/assetlinks.json` liga o app ao site; a chave de assinatura fica fora do Git).
 - **Planos** Grátis / Pro (limites em `lib/auth.js`), troca manual pelo administrador.
@@ -284,6 +296,8 @@ Railway: ver o passo a passo no `README.md` (volume em `/app/data` é obrigatór
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Envio de e-mails |
 | `CONTATO_EMAIL` | Contato exibido no site e nos Termos |
 | `EMPRESA_NOME`, `EMPRESA_CNPJ`, `EMPRESA_CIDADE` | Identificação nos Termos e na Política de Privacidade |
+| `REEQ_DIAS_POR_RODADA` | Dias de contratos lidos por rodada do Reequilíbrio (padrão 8) |
+| `REEQUILIBRIO_DESLIGADO` | `1` desliga a busca de Reequilíbrio |
 
 ---
 

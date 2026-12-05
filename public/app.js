@@ -1477,25 +1477,28 @@ const NO_CELULAR = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const modoWhats = () => { const p = NO_CELULAR ? 'celular' : 'app'; try { return localStorage.getItem('modoWhats') || p; } catch { return p; } };
 
 async function pgProspeccao(params) {
-  view.innerHTML = `${cabecalho('Prospecção', 'Quem perdeu licitação (principalmente quem estava ganhando no lance), empresas que ainda não vendem para o governo e quem acabou de vencer obras.')}<div id="corpo"></div>`;
+  view.innerHTML = `${cabecalho('Prospecção', 'Quem perdeu licitação (principalmente quem estava ganhando no lance), empresas que ainda não vendem para o governo, quem acabou de vencer obras e contratos com reajuste a receber.')}<div id="corpo"></div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = vazio('bi-lock', 'Área restrita ao administrador.'); return; }
   const status = STATUS_LEAD[params.status] ? params.status : 'novo';
   let tipoSalvo = ''; try { tipoSalvo = localStorage.getItem('prospTipo') || ''; } catch {}
-  const tipo = ['vencedor', 'empresa'].includes(params.tipo || tipoSalvo) ? (params.tipo || tipoSalvo) : 'desclassificado'; // padrão: quem perdeu
+  const tipo = ['vencedor', 'empresa', 'reequilibrio'].includes(params.tipo || tipoSalvo) ? (params.tipo || tipoSalvo) : 'desclassificado'; // padrão: quem perdeu
   try { localStorage.setItem('prospTipo', tipo); } catch {}
   const servicoFiltro = params.servico || '';
   const setorFiltro = params.setor || '';
   const ganhandoFiltro = tipo === 'desclassificado' && params.ganhando === '1';
   const semPropostaFiltro = tipo === 'vencedor' && params.semProposta === '1';
   const semPlanilhaFiltro = tipo === 'desclassificado' && params.semPlanilha === '1';
-  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...(semPropostaFiltro ? { semProposta: '1' } : {}), ...(semPlanilhaFiltro ? { semPlanilha: '1' } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
+  const reeqFiltro = tipo === 'reequilibrio' && ['pendente', 'urgente', 'em_breve'].includes(params.reeq) ? params.reeq : '';
+  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...(semPropostaFiltro ? { semProposta: '1' } : {}), ...(semPlanilhaFiltro ? { semPlanilha: '1' } : {}), ...(reeqFiltro ? { reeq: reeqFiltro } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
   const viva = paginaViva();
   $('#corpo').innerHTML = `
     <div class="seg-tipo mb-3" role="group">
       <a class="${tipo === 'desclassificado' ? 'ativo' : ''}" href="#prospeccao?tipo=desclassificado"><i class="bi bi-x-octagon"></i> Perderam <span class="badge" data-tipo="desclassificado"></span></a>
       <a class="${tipo === 'empresa' ? 'ativo' : ''}" href="#prospeccao?tipo=empresa"><i class="bi bi-shop"></i> Novos clientes <span class="badge" data-tipo="empresa"></span></a>
       <a class="${tipo === 'vencedor' ? 'ativo' : ''}" href="#prospeccao?tipo=vencedor"><i class="bi bi-trophy"></i> Venceram <span class="badge" data-tipo="vencedor"></span></a>
+      <a class="${tipo === 'reequilibrio' ? 'ativo' : ''}" href="#prospeccao?tipo=reequilibrio"><i class="bi bi-graph-up-arrow"></i> Reequilíbrio <span class="badge" data-tipo="reequilibrio"></span></a>
     </div>
+    ${tipo === 'reequilibrio' ? '<div class="small text-muted mb-2">Contratos públicos já assinados (PNCP) em que a empresa tem direito a <b>reajuste ou repactuação</b> a cada 12 meses e, pelo que está publicado, ainda não recebeu. O valor é calculado com os índices oficiais (Banco Central e IBGE) e o pedido sai pronto: requerimento em Word, memória de cálculo em Excel e roteiro de conferência.</div><div class="d-flex flex-wrap gap-2 mb-2" id="boxReeq"></div><div class="small text-muted mb-3" id="reeqBusca"></div>' : ''}
     ${tipo === 'empresa' ? '<div class="small text-muted mb-2">Empresas do seu interesse que ainda <b>não</b> são fornecedoras do governo (não estão no SICAF) — tiradas do cadastro de CNPJ da Receita Federal. Oferta: começar a vender para o governo.</div><div id="boxCadastro" class="mb-3"></div>' : ''}
     ${tipo === 'desclassificado' ? `<div class="d-flex flex-wrap gap-2 mb-3" id="boxGanhando"></div>` : ''}
     ${tipo === 'vencedor' ? `<div class="d-flex gap-2 mb-3" id="boxSemProposta"></div>` : ''}
@@ -1509,7 +1512,7 @@ async function pgProspeccao(params) {
     </div>
     <div class="d-flex flex-wrap gap-2 mb-3">
       <button class="btn btn-success btn-sm" id="btnSeq" title="Uma empresa por vez: abre o WhatsApp com a mensagem pronta e já passa para a próxima"><i class="bi bi-whatsapp"></i> WhatsApp em sequência</button>
-      <button class="btn btn-ghost btn-sm ${tipo === 'empresa' ? 'd-none' : ''}" id="btnProcurar"><i class="bi bi-search"></i> Procurar agora</button>
+      <button class="btn btn-ghost btn-sm ${tipo === 'empresa' ? 'd-none' : ''}" id="btnProcurar"><i class="bi bi-search"></i> ${tipo === 'reequilibrio' ? 'Buscar mais contratos agora' : 'Procurar agora'}</button>
     </div>
     <div id="seqBox"></div>
     <div id="jobBox"></div><div id="listaLeads">${loading(120)}</div>
@@ -1538,15 +1541,19 @@ async function pgProspeccao(params) {
           <div class="col-md-4"><label class="small text-muted">Para quem venceu</label><textarea class="form-control form-control-sm" rows="3" data-exito="vencedor">${esc(of.exitoTexto?.vencedor || '')}</textarea></div>
           <div class="col-md-4"><label class="small text-muted">Para quem perdeu</label><textarea class="form-control form-control-sm" rows="3" data-exito="desclassificado">${esc(of.exitoTexto?.desclassificado || '')}</textarea></div>
           <div class="col-md-4"><label class="small text-muted">Para novos clientes</label><textarea class="form-control form-control-sm" rows="3" data-exito="empresa">${esc(of.exitoTexto?.empresa || '')}</textarea></div>
+          <div class="col-md-12"><label class="small text-muted">Para reequilíbrio (contratos sem reajuste)</label><textarea class="form-control form-control-sm" rows="2" data-exito="reequilibrio">${esc(of.exitoTexto?.reequilibrio || '')}</textarea></div>
           <div class="col-12"><label class="small text-muted">Garantia (vazio = não fala de garantia)</label><textarea class="form-control form-control-sm" rows="2" name="garantia">${esc(of.garantia ?? '')}</textarea></div></div></div></div>
       ${campo('assinatura', 'Assinatura (nome, empresa, CREA/CAU)', 'textarea')}
       ${campo('emailResposta', 'E-mail para respostas', 'email')}${campo('valorMinimo', 'Valor mínimo da obra (R$)', 'number', 'min="0" step="1000"')}${campo('descontoMinimo', 'Desconto mínimo (%)', 'number', 'min="0" max="90" step="0.5"')}
+      <div class="col-12 small fw-semibold mt-2" style="color:var(--ink)">Reequilíbrio</div>
+      ${campo('reeqValorMinimo', 'Contratos a partir de (R$)', 'number', 'min="0" step="10000"')}${campo('reeqUfs', 'Estados dos contratos (vazio = Brasil todo)')}
+      <div class="col-12 small fw-semibold mt-2" style="color:var(--ink)">Vencedores de obras</div>
       ${campo('ufs', 'Estados (vazio = Brasil todo; ex.: SC RS PR)')}${campo('dias', 'Licitações dos últimos (dias)', 'number', 'min="7" max="180"')}${campo('limiteDia', 'Máximo de e-mails por dia', 'number', 'min="1" max="200"')}
       <div class="col-12"><div class="p-3 rounded-3" style="background:var(--bg)">
         <div class="d-flex flex-wrap align-items-center gap-3">
           <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" name="envioAutomatico" id="cAuto" ${of.envioAutomatico ? 'checked' : ''}>
             <label class="form-check-label fw-semibold" for="cAuto">Envio automático de e-mail</label></div>
-          <select class="form-select form-select-sm" style="width:auto" name="envioTipos">${opts({ ambos: 'Todos (vencedores, desclassificadas e novos clientes)', vencedor: 'Só vencedores', desclassificado: 'Só desclassificadas', empresa: 'Só novos clientes' }, of.envioTipos, '').replace('<option value=""></option>', '')}</select>
+          <select class="form-select form-select-sm" style="width:auto" name="envioTipos">${opts({ ambos: 'Todos (vencedores, desclassificadas, novos clientes e reequilíbrio)', vencedor: 'Só vencedores', desclassificado: 'Só desclassificadas', empresa: 'Só novos clientes', reequilibrio: 'Só reequilíbrio' }, of.envioTipos, '').replace('<option value=""></option>', '')}</select>
           <div class="form-check m-0"><input class="form-check-input" type="checkbox" name="envioContabilidade" id="cContab" ${of.envioContabilidade ? 'checked' : ''}><label class="form-check-label small" for="cContab">Mandar também para e-mails de contabilidade</label></div>
         </div>
         <div class="small text-muted mt-2">De segunda a sexta, das 8h às 18h, o sistema manda sozinho para as empresas <b>novas</b> que têm e-mail, espalhando os envios ao longo do dia até o "máximo de e-mails por dia". Nunca manda duas vezes para a mesma empresa; quem responder pedindo para sair não recebe mais. As empresas enviadas passam para "Contatados".</div>
@@ -1624,6 +1631,12 @@ async function pgProspeccao(params) {
   let dados;
   const desenharJob = (j) => {
     $('#btnProcurar').disabled = !!j?.rodando;
+    if (tipo === 'reequilibrio') {
+      $('#jobBox').innerHTML = j?.rodando ? `<div class="alert alert-info py-2 small"><span class="spinner-border spinner-border-sm"></span> Lendo ${esc(j.etapa || 'contratos')} · ${j.contratosLidos || 0} contratos lidos · ${j.candidatos || 0} analisados · ${j.novos || 0} com reajuste a receber</div>`
+        : j?.erro ? `<div class="alert alert-danger py-2 small">A última busca falhou: ${esc(j.erro)}</div>`
+        : j?.fim ? `<div class="small text-muted mb-2">Última rodada: ${fmtData(j.fim)} · ${j.diasLidos} dia(s) de publicações · ${j.contratosLidos} contratos lidos · ${j.novos} novo(s) com reajuste a receber.</div>` : '';
+      return;
+    }
     $('#jobBox').innerHTML = j?.rodando ? `<div class="alert alert-info py-2 small"><span class="spinner-border spinner-border-sm"></span> ${esc(j.etapa)} ${j.candidatas ? `· ${j.candidatas} obras com resultado` : ''}${j.lidas ? ` · ${j.lidas} lidas · ${j.novos} empresas novas` : ''}${j.atas ? ` · ${j.atas} atas lidas (${j.desclassificados} desclassificadas/inabilitadas)` : ''}${j.contatos ? ` · ${j.contatos} contatos` : ''}</div>`
       : j?.erro ? `<div class="alert alert-danger py-2 small">A última busca falhou: ${esc(j.erro)}</div>`
       : j?.fim ? `<div class="small text-muted mb-2">Última busca: ${fmtData(j.fim)} · ${j.novos} empresa(s) nova(s). O agente procura sozinho uma vez por dia.</div>` : '';
@@ -1633,7 +1646,7 @@ async function pgProspeccao(params) {
     const g = r.grupos[tipo], pct = (v) => (v == null ? '—' : `${v}%`);
     const card = (rot, valor, sub) => `<div class="col-6 col-md"><div class="panel p-3 h-100"><div class="small text-muted">${rot}</div><div class="fs-4 fw-semibold" style="color:var(--ink)">${valor}</div><div class="small text-muted">${sub}</div></div></div>`;
     const lista = r.recentes.filter((x) => x.tipo === tipo);
-    const servs = Object.entries(r.porServico || {}).filter(([k, v]) => v.total && (tipo === 'vencedor' ? k === 'readequada' : k !== 'readequada'));
+    const servs = Object.entries(r.porServico || {}).filter(([k, v]) => v.total && (tipo === 'vencedor' ? k === 'readequada' : tipo === 'reequilibrio' ? k === 'reequilibrio' : !['readequada', 'reequilibrio'].includes(k)));
     $('#painelResultados').innerHTML = `<div class="row g-2 mb-2">
         ${card('Contatados', g.contatados, `${g.novos} ainda sem contato`)}
         ${card('Responderam', g.responderam, `${pct(g.taxaResposta)} dos contatados`)}
@@ -1651,14 +1664,23 @@ async function pgProspeccao(params) {
         : `<div class="small text-muted">Ainda não há respostas nem clientes nesta lista. Quando uma empresa responder, marque o status dela como "Respondeu" ou "Cliente" para aparecer aqui.</div>`}`;
   };
   const carregar = async () => {
-    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, ganhando: ganhandoFiltro ? '1' : '', semProposta: semPropostaFiltro ? '1' : '', semPlanilha: semPlanilhaFiltro ? '1' : '', q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
+    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, ganhando: ganhandoFiltro ? '1' : '', semProposta: semPropostaFiltro ? '1' : '', semPlanilha: semPlanilhaFiltro ? '1' : '', reeq: reeqFiltro, q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
     dados = d;
     if (!viva()) return;
     desenharResultados(r);
     if ($('#boxCadastro')) desenharCadastro(dados.cadastro || {});
-    for (const t of ['vencedor', 'desclassificado', 'empresa']) { const el = document.querySelector(`[data-tipo="${t}"]`); if (el) el.textContent = dados.porTipo?.[t] || ''; }
+    for (const t of ['vencedor', 'desclassificado', 'empresa', 'reequilibrio']) { const el = document.querySelector(`[data-tipo="${t}"]`); if (el) el.textContent = dados.porTipo?.[t] || ''; }
     for (const [k] of Object.entries(STATUS_LEAD)) { const el = document.querySelector(`[data-cont="${k}"]`); if (el) el.textContent = dados.contagem[k] || ''; }
-    desenharJob(dados.job);
+    desenharJob(tipo === 'reequilibrio' ? dados.reeqBusca : dados.job);
+    if ($('#boxReeq')) {
+      const t = dados.reeqTotais || {};
+      const filtro = (k, icone, num, texto, sub, cls = '') => `<a class="filtro-ganhando ${cls} ${reeqFiltro === k ? 'ativo' : ''}" href="${hashCom({ reeq: reeqFiltro === k ? '' : k })}"><i class="bi ${icone}"></i><span><b>${num}</b> ${texto}<small>${reeqFiltro === k ? 'mostrando só esses — toque para ver todos' : sub}</small></span></a>`;
+      $('#boxReeq').innerHTML = filtro('pendente', 'bi-cash-coin', t.pendente || 0, `${(t.pendente || 0) === 1 ? 'contrato' : 'contratos'} com reajuste a receber · ${fmtR(t.valor || 0)}`, 'valor estimado somado (diferenças + até o fim dos contratos)')
+        + filtro('urgente', 'bi-alarm-fill', t.urgente || 0, 'com prazo correndo', 'vigência acabando ou já prorrogado sem reajuste: o direito pode se perder', 'filtro-planilha')
+        + filtro('em_breve', 'bi-calendar-event', t.emBreve || 0, 'fazem aniversário em até 120 dias', 'dá para deixar o pedido pronto antes');
+      const b = dados.reeqBusca || {}, ix = dados.indices || {};
+      $('#reeqBusca').innerHTML = `<i class="bi bi-info-circle"></i> O agente lê os contratos publicados no PNCP aos poucos, de hora em hora${b.fundo ? ` — já leu de ${fmtDia(b.fundo)} até ${fmtDia(b.topo)} (meta: últimos ${b.janelaMeses} meses)` : ' — a primeira leitura começa em alguns minutos'}. Índices atualizados${ix.atualizadoEm ? ` em ${fmtData(ix.atualizadoEm)} (IPCA até ${ix.ultimos?.IPCA ? ix.ultimos.IPCA.split('-').reverse().join('/') : '—'})` : ': ainda não'}.`;
+    }
     if ($('#selSetor')) {
       const pst = Object.entries(dados.porSetor || {}).sort((x, y) => y[1] - x[1]);
       const sel = $('#selSetor');
@@ -1700,6 +1722,7 @@ async function pgProspeccao(params) {
   const cartaoLead = (l) => {
     const lic = l.licitacao, c = l.contato || {}, pv = l.previa, q = pv && QUALIDADE[pv.qualidade];
     if (l.tipo === 'empresa') return cartaoEmpresa(l);
+    if (l.tipo === 'reequilibrio') return cartaoReeq(l);
     if (l.tipo !== 'vencedor') return cartaoPerdeu(l);
     const pa = l.propostaArquivo;
     const seloProposta = l.propostaEnviada === true
@@ -1793,6 +1816,52 @@ async function pgProspeccao(params) {
       <div data-painel></div></div>`;
   };
 
+  // card do reequilíbrio: quanto a empresa tem a receber, por quê e até quando pedir
+  const INDICES_REEQ = { IPCA: 'IPCA', 'IPCA-E': 'IPCA-E', INPC: 'INPC', 'IGP-M': 'IGP-M', 'IGP-DI': 'IGP-DI', 'INCC-DI': 'INCC-DI', SINAPI: 'SINAPI (m² na UF)' };
+  const cartaoReeq = (l) => {
+    const lic = l.licitacao, c = l.contato || {}, a = l.analise || {}, ct = l.reeq?.contrato || {}, est = a.estimativa || {};
+    const pend = (a.ciclos || []).filter((x) => !x.concedido);
+    const urg = (a.alertas || []).some((x) => /prorrogad|termina em/.test(x));
+    const cl = a.clausula;
+    const selo = a.situacao === 'pendente' ? `<span class="selo-ganhando ${urg ? 'selo-planilha' : ''}"><i class="bi ${urg ? 'bi-alarm-fill' : 'bi-cash-coin'}"></i> ${a.regime === 'repactuacao' ? 'Repactuação' : 'Reajuste'} não concedido${pend.length > 1 ? ` · ${pend.length} ciclos` : ''}</span>`
+      : a.situacao === 'em_breve' ? `<span class="chip"><i class="bi bi-calendar-event"></i> Aniversário em ${fmtDia(a.proximo)}</span>`
+      : a.situacao === 'em_dia' ? '<span class="chip">Reajuste já concedido</span>' : a.situacao === 'encerrado' ? '<span class="chip">Contrato encerrado</span>' : '';
+    return `<div class="panel p-3 mb-2 ${a.situacao === 'pendente' ? 'card-ganhando' : ''}" data-lead="${l.id}" ${['em_dia', 'encerrado'].includes(a.situacao) ? 'style="opacity:.7"' : ''}>
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">${selo}
+        <span class="chip">${a.lei === '8666' ? 'Lei 8.666' : a.lei === '13303' ? 'Lei 13.303' : 'Lei 14.133'}</span>
+        <span class="badge text-bg-light ms-auto">${esc(ct.categoria || '')}</span></div>
+      <div class="fw-semibold fs-6" style="color:var(--ink)">${esc(c.fantasia || l.empresa)}</div>
+      <div class="small text-muted">${c.fantasia ? `${esc(l.empresa)} · ` : ''}CNPJ ${esc(fmtDoc(l.cnpj))}${c.cidade ? ` · ${esc(c.cidade)}/${esc(c.uf)}` : ''}</div>
+      ${est.total > 0 ? `<div class="mt-2 p-2 rounded-2" style="background:var(--amber-50)"><span class="small text-muted">A receber (estimado):</span> <b class="fs-5" style="color:var(--ink)">${fmtR(est.total)}</b>
+        <div class="small text-muted">${fmtR(est.retroativo)} de diferenças já vencidas + ${fmtR(est.futuro)} até o fim do contrato (${fmtDia(a.fim)})</div></div>` : ''}
+      <div class="small mt-2"><b>Contrato ${esc(ct.numero || '')}</b> · ${esc(lic.orgao)} · ${esc(lic.municipio)}/${esc(lic.uf)} · ${fmtR(ct.valorInicial)} · vigência ${fmtDia(a.inicio)} a ${fmtDia(a.fim)}${a.prorrogacoes ? ` (${a.prorrogacoes} prorrogação(ões))` : ''}</div>
+      <div class="small text-muted">${esc(String(ct.objeto || lic.objeto || '').slice(0, 160))}${String(ct.objeto || '').length > 160 ? '…' : ''} · <a href="${esc(lic.linkPncp)}" target="_blank" rel="noopener">contrato no PNCP</a>${lic.editalPncp ? ` · <a href="${esc(lic.editalPncp)}" target="_blank" rel="noopener">edital</a>` : ''}</div>
+      <div class="d-flex flex-wrap align-items-center gap-2 small mt-2">
+        <span>Data-base <input type="month" class="form-control form-control-sm d-inline-block py-0" style="width:auto" data-acao="base" value="${esc(String(a.base || '').slice(0, 7))}" title="Mês da proposta ou do orçamento estimado, conforme o contrato"> <span class="text-muted">(${esc(a.baseFonte || '')})</span></span> ·
+        <span>Índice <select class="form-select form-select-sm d-inline-block py-0" style="width:auto" data-acao="indice">${Object.entries(INDICES_REEQ).map(([k, n]) => `<option value="${k}" ${k === a.indice ? 'selected' : ''}>${n}</option>`).join('')}</select></span>
+        ${cl?.indice ? `<span class="text-success" title="${esc(cl.trecho || '')}"><i class="bi bi-check-circle"></i> lido no contrato: ${esc(cl.indice)}</span>` : cl?.erro ? `<span class="text-muted" title="${esc(cl.erro)}">contrato não lido (${esc(cl.erro)})</span>` : cl ? '<span class="text-muted">índice não achado no contrato</span>' : '<span class="text-muted">índice padrão do tipo de contrato — confira no contrato</span>'}
+      </div>
+      ${(a.ciclos || []).length ? `<div class="small mt-1">${a.ciclos.map((x) => `<span class="chip ${x.concedido ? '' : 'chip-amber'}">${x.k}º ciclo ${fmtDia(x.aniversario)}: ${fmtPct(x.percentual * 100)}${x.concedido ? ' · concedido' : ''}</span>`).join(' ')}</div>` : ''}
+      ${a.regime === 'repactuacao' ? '<div class="small text-muted mt-1">Mão de obra dedicada: repactuação pela convenção coletiva (estimativa pelo INPC).</div>' : ''}
+      ${a.reoneracao ? '<div class="small mt-1"><i class="bi bi-plus-circle"></i> Pode somar a revisão pela reoneração da folha (Lei 14.973/2024), se a empresa recolhia a CPRB.</div>' : ''}
+      ${(a.alertas || []).length ? `<div class="small mt-2 ${urg ? 'text-danger' : 'text-muted'}">${a.alertas.map((x) => `<div><i class="bi bi-exclamation-triangle"></i> ${esc(x)}</div>`).join('')}</div>` : ''}
+      ${l.resposta && l.resposta.tipo !== 'voltou' ? `<div class="small mt-2 p-2 rounded-2 ${l.resposta.tipo === 'sair' ? 'text-muted' : ''}" style="background:${l.resposta.tipo === 'sair' ? 'var(--bg)' : '#e8f7ee'}">
+        <b>${l.resposta.tipo === 'sair' ? '<i class="bi bi-slash-circle"></i> Pediu para não receber mais' : '<i class="bi bi-reply"></i> Respondeu'}</b> ${fmtData(l.resposta.data)} · ${esc(l.resposta.de || '')}
+        ${l.resposta.trecho && l.resposta.tipo !== 'sair' ? `<div class="mt-1" style="white-space:pre-line">${esc(l.resposta.trecho.slice(0, 400))}${l.resposta.trecho.length > 400 ? '…' : ''}</div>` : ''}</div>` : ''}
+      <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
+        ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
+        ${c.fixos?.length ? `<span class="text-muted" title="Telefone fixo — normalmente sem WhatsApp"><i class="bi bi-telephone"></i> ${c.fixos.map(fmtTel).join(' · ')} <span class="chip">fixo</span></span>` : ''}
+        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}
+        ${c.email ? `<span><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailInvalido === c.email ? ' <span class="badge text-bg-danger">voltou</span>' : ''}${c.emailContador ? ' <span class="chip chip-amber">contabilidade</span>' : ''}</span>` : ''}
+        <span class="ms-auto d-flex flex-wrap gap-2">
+          <button class="btn btn-sm btn-ghost" data-acao="pedido" title="Requerimento em Word, memória de cálculo em Excel e roteiro de conferência"><i class="bi bi-file-earmark-zip"></i> Pedido pronto</button>
+          <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
+          <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
+        </span>
+      </div>
+      <div data-painel></div></div>`;
+  };
+
   // card de quem perdeu: primeiro se estava ganhando no lance, o lance e o motivo
   const cartaoPerdeu = (l) => {
     const lic = l.licitacao, c = l.contato || {}, pv = l.previa, q = pv && QUALIDADE[pv.qualidade];
@@ -1836,7 +1905,7 @@ async function pgProspeccao(params) {
     painel.innerHTML = loading(80);
     const m = await api(`/api/prospeccao/${id}/mensagem`);
     const lead = dados.leads.find((x) => String(x.id) === String(id));
-    painel.innerHTML = `${lead && lead.tipo !== 'vencedor' ? `<div class="d-flex flex-wrap align-items-center gap-2 mt-2 small"><span class="text-muted">Serviço oferecido nesta mensagem:</span>
+    painel.innerHTML = `${lead && lead.tipo !== 'vencedor' && lead.tipo !== 'reequilibrio' ? `<div class="d-flex flex-wrap align-items-center gap-2 mt-2 small"><span class="text-muted">Serviço oferecido nesta mensagem:</span>
         <select class="form-select form-select-sm" style="width:auto" data-acao="servico">${Object.entries(dados.servicos).filter(([k]) => k !== 'readequada').map(([k, sv]) => `<option value="${k}" ${k === lead.servico ? 'selected' : ''}>${esc(sv.nome)}${k === lead.servicoSugerido ? ' (sugerido)' : ''}</option>`).join('')}</select></div>` : ''}
       <div class="row g-3 mt-1">
       <div class="col-lg-6"><div class="small fw-semibold mb-1"><i class="bi bi-whatsapp text-success"></i> WhatsApp</div>
@@ -1858,6 +1927,8 @@ async function pgProspeccao(params) {
   };
 
   $('#listaLeads').addEventListener('change', async (e) => {
+    const ix = e.target.closest('[data-acao="indice"], [data-acao="base"]');
+    if (ix) { await api(`/api/prospeccao/${ix.closest('[data-lead]').dataset.lead}/indice`, { method: 'PUT', body: ix.dataset.acao === 'base' ? { base: ix.value } : { indice: ix.value } }); return carregar(); }
     const sv = e.target.closest('[data-acao="servico"]');
     if (sv) {
       const card = sv.closest('[data-lead]'), id = card.dataset.lead;
@@ -1879,6 +1950,19 @@ async function pgProspeccao(params) {
     const val = (c) => card.querySelector(`[data-campo="${c}"]`)?.value ?? '';
     try {
       if (b.dataset.acao === 'msg') return abrirMensagem(card, id);
+      if (b.dataset.acao === 'pedido') {
+        const antes = b.innerHTML;
+        b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo o contrato e montando o pedido…';
+        try {
+          const r = await fetch(`/api/prospeccao/${id}/pedido`);
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || `Erro ${r.status}`);
+          const nome = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'pedido.zip';
+          const url = URL.createObjectURL(await r.blob());
+          const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+          toast('Pedido pronto baixado: Word + Excel + roteiro de conferência');
+        } finally { b.disabled = false; b.innerHTML = antes; }
+        return carregar();
+      }
       if (b.dataset.acao === 'previa') {
         if (l.previa?.orcamentoId) { location.hash = `orcamento?id=${l.previa.orcamentoId}`; return; }
         b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Baixando o edital…';
@@ -1931,7 +2015,7 @@ async function pgProspeccao(params) {
         <span class="fw-semibold" style="color:var(--ink)"><i class="bi bi-whatsapp text-success"></i> Em sequência — ${seq.i + 1} de ${seq.fila.length}</span>
         <span class="small text-muted">${seq.enviados} enviada(s) · ${seq.pulados} pulada(s) · ${seq.semCelular} sem celular</span>
         <button class="btn btn-sm btn-ghost ms-auto" data-seq="parar"><i class="bi bi-x-lg"></i> Parar</button></div>
-      <div class="fw-semibold">${esc(c.fantasia || l.empresa)} <span class="small text-muted">· ${esc(l.licitacao.municipio)}/${esc(l.licitacao.uf)}${l.tipo === 'vencedor' ? ` · ${fmtR(l.valorHomologado)}` : ` · ${l.tipo === 'inabilitada' ? 'inabilitada' : 'desclassificada'}`}</span></div>
+      <div class="fw-semibold">${esc(c.fantasia || l.empresa)} <span class="small text-muted">· ${esc(l.licitacao.municipio)}/${esc(l.licitacao.uf)}${l.tipo === 'vencedor' ? ` · ${fmtR(l.valorHomologado)}` : l.tipo === 'reequilibrio' ? ` · a receber ${fmtR(l.analise?.estimativa?.total)}` : l.tipo === 'empresa' ? '' : ` · ${l.tipo === 'inabilitada' ? 'inabilitada' : 'desclassificada'}`}</span></div>
       <div class="input-group input-group-sm my-2" style="max-width:460px"><span class="input-group-text">Celular</span><input class="form-control" id="seqTel" value="${esc(fmtTel(m.telefone))}">
         <select class="form-select" id="seqModo" style="max-width:190px">${Object.entries(ABRIR_WA).map(([k, t]) => `<option value="${k}" ${k === modoWhats() ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
       <textarea class="form-control form-control-sm" rows="7" id="seqTexto">${esc(m.textoWhatsApp)}</textarea>
@@ -1970,7 +2054,7 @@ async function pgProspeccao(params) {
     desenharSeq();
   });
 
-  $('#btnProcurar').addEventListener('click', async () => { desenharJob(await api('/api/prospeccao/procurar', { method: 'POST', body: {} })); setTimeout(carregar, 1500); });
+  $('#btnProcurar').addEventListener('click', async () => { desenharJob(await api(tipo === 'reequilibrio' ? '/api/prospeccao/reequilibrio/procurar' : '/api/prospeccao/procurar', { method: 'POST', body: {} })); setTimeout(carregar, 1500); });
   let t; $('#qLead').addEventListener('input', () => { clearTimeout(t); t = setTimeout(carregar, 350); });
   carregar().catch((e) => { $('#listaLeads').innerHTML = erro(e.message); });
 }

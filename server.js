@@ -395,7 +395,7 @@ app.get('/api/clientes/:id/documentos/:did/arquivo', ...meu((req, res) => {
 /* ---------- Agente de prospecção (só administrador) ---------- */
 const urlBase = (req) => process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
 const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
-app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || ''), setor: String(req.query.setor || ''), ganhando: req.query.ganhando === '1' ? '1' : '', semProposta: req.query.semProposta === '1' ? '1' : '', semPlanilha: req.query.semPlanilha === '1' ? '1' : '' }) })));
+app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || ''), setor: String(req.query.setor || ''), ganhando: req.query.ganhando === '1' ? '1' : '', semProposta: req.query.semProposta === '1' ? '1' : '', semPlanilha: req.query.semPlanilha === '1' ? '1' : '', reeqFiltro: ['pendente', 'urgente', 'em_breve'].includes(req.query.reeq) ? req.query.reeq : '' }) })));
 // Resumo diário: prévia (HTML) e envio agora
 app.get('/api/prospeccao/resumo', ...admin((req, res) => res.type('html').send(resumo.html(resumo.dados(), urlBase(req)))));
 app.post('/api/prospeccao/resumo', ...admin(async (req, res) => res.json(await resumo.enviar(urlBase(req)))));
@@ -406,6 +406,13 @@ app.get('/api/prospeccao/resultados', ...admin((req, res) => res.json(prospeccao
 app.post('/api/prospeccao/novos/preparar', ...admin((req, res) => { prospeccao.prepararEmpresas(Math.min(100, Number(req.body?.quantas) || 30)).catch(() => {}); res.status(202).json(prospeccao.novos); }));
 app.get('/api/prospeccao/cadastro', ...admin((req, res) => res.json({ ...prospeccao.estadoCadastro(), importacao: cadastro.importacao })));
 app.post('/api/prospeccao/cadastro/importar', ...admin((req, res) => { cadastro.importar().catch(() => {}); res.status(202).json(cadastro.importacao); }));
+app.post('/api/prospeccao/reequilibrio/procurar', ...admin((req, res) => { prospeccao.procurarReequilibrio().catch((e) => console.error('[reequilibrio]', e.message)); res.status(202).json(prospeccao.estadoReequilibrio()); }));
+app.get('/api/prospeccao/reequilibrio/estado', ...admin((req, res) => res.json(prospeccao.estadoReequilibrio())));
+app.put('/api/prospeccao/:id/indice', ...admin((req, res) => res.json(prospeccao.definirIndice(req.params.id, req.body?.indice === undefined ? undefined : String(req.body.indice || ''), req.body?.base === undefined ? undefined : String(req.body.base || '')))));
+app.get('/api/prospeccao/:id/pedido', ...admin(async (req, res) => {
+  const { buffer, nome } = await prospeccao.pacoteReequilibrio(req.params.id);
+  res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${nome}"` }).send(buffer);
+}));
 app.post('/api/prospeccao/procurar', ...admin((req, res) => { prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message)); res.status(202).json(prospeccao.job); }));
 app.get('/api/prospeccao/oferta', ...admin((req, res) => res.json({ ...prospeccao.oferta(), setores: prospeccao.SETORES, segmentos: Object.fromEntries(Object.entries(cadastro.SEGMENTOS).map(([k, v]) => [k, v.nome])), catalogo: Object.fromEntries(Object.keys(prospeccao.SERVICOS).map((k) => [k, { ...prospeccao.servicoDe(k), publico: prospeccao.SERVICOS[k].publico }])) })));
 app.put('/api/prospeccao/oferta', ...admin((req, res) => res.json(prospeccao.salvarOferta(req.body || {}))));
@@ -477,6 +484,8 @@ app.listen(PORT, () => {
     prospeccao.contatosPendentes().catch((e) => console.error('[prospeccao] contatos', e.message));
     prospeccao.manterEstoqueNovos().catch((e) => console.error('[prospeccao] novos clientes', e.message));
     prospeccao.verificarPropostas(40).catch((e) => console.error('[prospeccao] propostas', e.message));
+    // reequilíbrio: alguns dias de contratos por hora (varre os últimos 40 meses aos poucos) e mantém os já achados em dia
+    if (!process.env.REEQUILIBRIO_DESLIGADO) prospeccao.procurarReequilibrio().then(() => prospeccao.manterReequilibrio()).catch((e) => console.error('[reequilibrio]', e.message));
     const base = process.env.BASE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : `http://localhost:${process.env.PORT || 3000}`);
     prospeccao.envioAutomatico(base).catch((e) => console.error('[prospeccao] envio automático', e.message));
     const ultima = Number(getConfig('prospeccao_ultima') || 0);

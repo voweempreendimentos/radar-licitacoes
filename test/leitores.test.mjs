@@ -192,3 +192,63 @@ test('perdeu por não enviar a planilha / proposta ajustada (e não por preço o
   assert.deepEqual(classificar({ tipo: 'desclassificada', motivo: 'Não apresentou a planilha readequada', objeto: 'Reforma da escola' }), { categoria: 'planilha', servico: 'engenharia' });
   assert.deepEqual(classificar({ tipo: 'inabilitada', motivo: 'Não enviou a proposta ajustada', objeto: 'Aquisição de material de limpeza' }), { categoria: 'planilha', servico: 'propostas' });
 });
+
+test('reequilíbrio: cláusula de reajuste no contrato (ignora o índice da correção por atraso)', async () => {
+  const { detectarClausula } = await import('../lib/reequilibrio.js');
+  const obra = detectarClausula('CLÁUSULA OITAVA – DO REAJUSTE. 8.1 Os preços serão reajustados após 12 meses da data do orçamento estimado, pela variação do Índice Nacional de Custo da Construção – INCC, da FGV. 8.2 Em caso de atraso no pagamento, aplica-se correção monetária pelo IPCA.');
+  assert.equal(obra.indice, 'INCC-DI');
+  assert.equal(obra.regime, 'reajuste');
+  const atraso = detectarClausula('9.11 Nenhum pagamento será efetuado enquanto pendente de liquidação, sem que isso gere direito de reajustamento de preços. 9.17 A correção monetária será calculada com a utilização do índice IPCA do IBGE.');
+  assert.equal(atraso.indice, null, 'IPCA da correção monetária não é o índice do reajuste');
+  const repac = detectarClausula('CLÁUSULA DÉCIMA QUINTA – DA REPACTUAÇÃO. Os custos de mão de obra serão repactuados conforme a convenção coletiva de trabalho. Os custos decorrentes do mercado serão reajustados pela variação do índice de reajustamento IPCA.');
+  assert.equal(repac.indice, 'IPCA');
+  assert.equal(repac.regime, 'misto');
+});
+
+test('reequilíbrio: tipo de contrato e índice padrão', async () => {
+  const { perfil } = await import('../lib/reequilibrio.js');
+  assert.equal(perfil({ categoria: 'Compras', objeto: 'Aquisição de material de limpeza e higiene' }).maoDeObra, false);
+  assert.equal(perfil({ categoria: 'Serviços', objeto: 'Prestação de serviços contínuos de limpeza e conservação com dedicação exclusiva de mão de obra' }).regimePadrao, 'repactuacao');
+  assert.equal(perfil({ categoria: 'Serviços de Engenharia', objeto: 'Suporte logístico contratado para as aeronaves' }).obra, false);
+  assert.equal(perfil({ categoria: 'Obras', objeto: 'Ampliação da escola' }).indicePadrao, 'INCC-DI');
+  assert.equal(perfil({ categoria: 'Serviços', objeto: 'Locação de software de gestão' }).indicePadrao, 'IPCA');
+});
+
+test('reequilíbrio: ciclos de 12 meses, reajuste já concedido, prazo e valor estimado', async () => {
+  const { db } = await import('../lib/db.js');
+  const R = await import('../lib/reequilibrio.js');
+  const ins = db.prepare('INSERT OR REPLACE INTO indices (serie, mes, valor) VALUES (?, ?, ?)');
+  for (let m = 0; m < 48; m++) { const d = new Date(Date.UTC(2023, m, 1)); ins.run('IPCA', d.toISOString().slice(0, 7), 0.5); }
+  assert.ok(Math.abs(R.fator('IPCA', '2024-03', '2025-03').fator - 1.005 ** 12) < 1e-9);
+  const dados = { contrato: { assinatura: '2024-04-10', inicio: '2024-04-15', fimOriginal: '2025-04-15', valorInicial: 1_200_000, categoria: 'Serviços', objeto: 'Manutenção de sistemas' },
+    compra: { abertura: '2024-03-20' }, termos: [{ data: '2025-04-01', vigencia: true, reajuste: false, fim: '2026-04-15' }] };
+  const a = R.analisar(dados, { uf: 'SC' }, '2025-10-20');
+  assert.equal(a.situacao, 'pendente');
+  assert.equal(a.ciclos.length, 1);
+  assert.equal(a.ciclos[0].aniversario, '2025-03-20');
+  assert.ok(Math.abs(a.percentual - (1.005 ** 12 - 1)) < 1e-9);
+  // R$ 100 mil por mês × ~7 meses desde o aniversário × 6,17%
+  assert.ok(a.estimativa.retroativo > 38_000 && a.estimativa.retroativo < 46_000, String(a.estimativa.retroativo));
+  assert.ok(a.alertas.some((x) => /prorrogado/.test(x)), 'prorrogado depois do aniversário sem reajuste');
+  // com termo de reajuste publicado, o ciclo conta como concedido
+  const b = R.analisar({ ...dados, termos: [...dados.termos, { data: '2025-05-02', reajuste: true }] }, { uf: 'SC' }, '2025-10-20');
+  assert.equal(b.situacao, 'em_dia');
+  assert.equal(b.estimativa.total, 0);
+  // data-base corrigida pelo usuário
+  const c = R.analisar({ ...dados, baseEscolhida: '2024-01-01' }, { uf: 'SC' }, '2025-10-20');
+  assert.equal(c.ciclos[0].aniversario, '2025-01-01');
+});
+
+test('reequilíbrio: o requerimento sai com os fundamentos e o cálculo', async () => {
+  const R = await import('../lib/reequilibrio.js');
+  const { requerimento } = await import('../lib/reequilibrio-doc.js');
+  const JSZip = (await import('jszip')).default;
+  const dados = { contrato: { numero: '12/2024', assinatura: '2024-04-10', inicio: '2024-04-15', fimOriginal: '2026-04-15', valorInicial: 1_200_000, categoria: 'Serviços', objeto: 'Manutenção de sistemas.' },
+    compra: { abertura: '2024-03-20' }, termos: [], lei: '14133' };
+  const lic = { orgao: 'MUNICIPIO DE TESTE', municipio: 'TESTE', uf: 'SC', objeto: 'Manutenção de sistemas' };
+  const a = R.analisar(dados, lic, '2025-10-20');
+  const buf = await requerimento({ lead: { cnpj: '11222333000181', empresa: 'EMPRESA TESTE LTDA', licitacao: lic, reeq: dados }, a, empresa: {} });
+  const xml = await (await JSZip.loadAsync(buf)).file('word/document.xml').async('string');
+  const txt = xml.replace(/<[^>]+>/g, '');
+  for (const t of ['requerer o REAJUSTE', 'art. 25, § 7º', 'art. 136, I', 'Manutenção de sistemas, conforme', 'R = V × (I − I₀) / I₀', '[endereço completo]', '[NOME DO REPRESENTANTE LEGAL]']) assert.ok(txt.includes(t), t);
+});
