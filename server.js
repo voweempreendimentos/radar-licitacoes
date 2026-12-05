@@ -28,6 +28,7 @@ const prospeccao = await import('./lib/prospeccao.js');
 const caixa = await import('./lib/caixa.js');
 const resumo = await import('./lib/resumo.js');
 const clientes = await import('./lib/clientes.js');
+const crm = await import('./lib/crm.js');
 const precos = await import('./lib/precos.js');
 const cadastro = await import('./lib/cadastro.js');
 
@@ -396,6 +397,16 @@ app.get('/api/clientes/:id/documentos/:did/arquivo', ...meu((req, res) => {
 const urlBase = (req) => process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
 const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
 app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || ''), setor: String(req.query.setor || ''), ganhando: req.query.ganhando === '1' ? '1' : '', semProposta: req.query.semProposta === '1' ? '1' : '', semPlanilha: req.query.semPlanilha === '1' ? '1' : '', reeqFiltro: ['pendente', 'urgente', 'em_breve'].includes(req.query.reeq) ? req.query.reeq : '', lead: String(req.query.lead || '') }) })));
+// Funil de vendas (CRM) das empresas que responderam
+app.get('/api/crm', ...admin((req, res) => res.json(crm.listar({ etapa: String(req.query.etapa || '') }))));
+app.put('/api/crm/:id', ...admin((req, res) => {
+  const r = crm.atualizar(req.params.id, req.body || {});
+  const cliente = r.virouCliente ? clientes.deLead(req.usuario.id, r.lead) : null; // fechou: cria a ficha do cliente
+  res.json({ ...r.item, clienteId: cliente?.id || null });
+}));
+app.get('/api/crm/:id/historico', ...admin((req, res) => res.json(crm.historico(req.params.id))));
+app.post('/api/crm/:id/nota', ...admin((req, res) => res.json(crm.anotar(req.params.id, req.body?.texto))));
+app.delete('/api/crm/:id/nota/:nota', ...admin((req, res) => res.json(crm.apagarNota(req.params.id, req.params.nota))));
 app.get('/api/prospeccao/achar', ...admin((req, res) => res.json(prospeccao.achar(req.query.q))));
 // Resumo diário: prévia (HTML) e envio agora
 app.get('/api/prospeccao/resumo', ...admin((req, res) => res.type('html').send(resumo.html(resumo.dados(), urlBase(req)))));

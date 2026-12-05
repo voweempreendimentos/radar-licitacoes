@@ -1509,13 +1509,13 @@ function ligarAchar() {
           ${l.objeto ? `<div class="small text-muted">${esc(l.objeto)}</div>` : ''}
           <div class="d-flex flex-wrap gap-2 mt-2">
             <a class="btn btn-sm btn-primary" href="#prospeccao?tipo=${a.tipo}&lead=${a.id}"><i class="bi bi-box-arrow-in-right"></i> Abrir</a>
-            ${a.status !== 'respondeu' && a.status !== 'cliente' ? `<button class="btn btn-sm btn-outline-primary" data-respondeu="${a.id}" data-tipo="${a.tipo}"><i class="bi bi-reply"></i> Marcar que respondeu e abrir</button>` : ''}
+            ${a.status !== 'respondeu' && a.status !== 'cliente' ? `<button class="btn btn-sm btn-outline-primary" data-respondeu="${a.id}" data-tipo="${a.tipo}"><i class="bi bi-reply"></i> Respondeu: pôr no funil</button>` : `<a class="btn btn-sm btn-outline-primary" href="#funil?etapa=todas&abrir=${a.id}"><i class="bi bi-funnel"></i> Ver no funil</a>`}
             ${l.url ? `<a class="btn btn-sm btn-ghost" href="${esc(l.url)}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Edital no PNCP</a>` : ''}
           </div></div>`;
       }).join('')}</div>`;
       box.querySelectorAll('[data-respondeu]').forEach((b) => b.addEventListener('click', async () => {
         b.disabled = true;
-        try { await api(`/api/prospeccao/${b.dataset.respondeu}`, { method: 'PUT', body: { status: 'respondeu' } }); location.hash = `prospeccao?tipo=${b.dataset.tipo}&lead=${b.dataset.respondeu}`; }
+        try { await api(`/api/prospeccao/${b.dataset.respondeu}`, { method: 'PUT', body: { status: 'respondeu' } }); location.hash = `funil?abrir=${b.dataset.respondeu}`; }
         catch (e) { b.disabled = false; toast(e.message); }
       }));
     } catch (e) { if (meu === seq) box.innerHTML = erro(e.message); }
@@ -2276,8 +2276,149 @@ const formCliente = (c = {}) => `<form class="row g-2" data-form-cliente>
     <div class="col-12 d-flex align-items-center gap-2"><button class="btn btn-sm btn-primary">${c.id ? 'Salvar' : 'Cadastrar cliente'}</button><span class="small" data-msg-cliente></span></div></form>`;
 const dadosForm = (f) => Object.fromEntries(new FormData(f));
 
+/* ---------- Funil de vendas (CRM) ---------- */
+const abasClientes = (ativa) => USUARIO?.admin ? `<div class="seg-tipo mb-3" role="group">
+    <a class="${ativa === 'clientes' ? 'ativo' : ''}" href="#clientes"><i class="bi bi-people"></i> Clientes</a>
+    <a class="${ativa === 'funil' ? 'ativo' : ''}" href="#funil"><i class="bi bi-funnel"></i> Funil de vendas <span class="badge" id="badgeFunil"></span></a></div>` : '';
+const ETAPA_COR = { respondeu: 'info', conversando: 'primary', reuniao: 'warning', proposta: 'amber', fechado: 'success', perdido: 'secondary' };
+const ETAPA_ICO = { respondeu: 'bi-reply', conversando: 'bi-chat-dots', reuniao: 'bi-calendar-event', proposta: 'bi-file-earmark-text', fechado: 'bi-trophy', perdido: 'bi-x-circle' };
+const fmtQuando = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}${s.length > 10 ? ` às ${s.slice(11, 16)}` : ''}` : '');
+const NOME_SIT = { atrasado: 'atrasado', hoje: 'hoje' };
+// link do Google Agenda para a reunião (abre já preenchido; nada é enviado pelo sistema)
+function linkAgenda(x) {
+  if (!x.reuniaoEm) return '';
+  const ini = x.reuniaoEm.length > 10 ? x.reuniaoEm : `${x.reuniaoEm}T09:00`;
+  const d = new Date(`${ini}:00-03:00`), f = new Date(d.getTime() + 3600_000);
+  const z = (t) => t.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  return 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: `Reunião — ${x.empresa}`, dates: `${z(d)}/${z(f)}`,
+    details: [x.licitacao.modalidade && `${x.licitacao.modalidade} ${x.licitacao.numero} · ${x.licitacao.municipio}/${x.licitacao.uf}`, x.servico && `Oferta: ${x.servico}`, x.celular && `WhatsApp: ${fmtTel(x.celular)}`].filter(Boolean).join('\n'),
+    location: x.reuniaoLocal || '' });
+}
+
+async function pgFunil(params) {
+  view.innerHTML = `${cabecalho('Clientes', 'Do primeiro "oi" até fechar: acompanhe quem respondeu, as reuniões e as propostas.')}${abasClientes('funil')}<div id="corpo"></div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para ver o funil.'); return; }
+  if (!USUARIO.admin) { $('#corpo').innerHTML = vazio('bi-funnel', 'O funil de vendas é da área de prospecção.'); return; }
+  const etapa = params.etapa || 'ativos';
+  const viva = paginaViva();
+  $('#corpo').innerHTML = loading(200);
+  let d;
+  try { d = await api('/api/crm?' + new URLSearchParams({ etapa })); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
+  $('#badgeFunil').textContent = d.ativos || '';
+  const abas = [['ativos', 'Em andamento', d.ativos], ...Object.entries(d.etapas).map(([k, t]) => [k, t, d.contagem[k]])];
+  const opEtapas = (sel) => Object.entries(d.etapas).map(([k, t]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${t}</option>`).join('');
+  $('#corpo').innerHTML = `
+    <div class="row g-2 mb-3">
+      ${[['Em andamento', d.ativos, 'empresas no funil'], ['Reuniões', d.contagem.reuniao, 'marcadas'], ['Em negociação', fmtR(d.emNegociacao), 'propostas enviadas'], ['Fechados', d.contagem.fechado, d.fechadoValor ? fmtR(d.fechadoValor) : 'viraram clientes']]
+        .map(([r, v, s]) => `<div class="col-6 col-md-3"><div class="panel p-3 h-100"><div class="small text-muted">${r}</div><div class="fs-4 fw-semibold" style="color:var(--ink)">${v}</div><div class="small text-muted">${s}</div></div></div>`).join('')}
+    </div>
+    ${d.agenda.length ? `<div class="panel p-3 mb-3 agenda-hoje"><div class="fw-semibold mb-2" style="color:var(--ink)"><i class="bi bi-calendar-check"></i> Para hoje</div>
+      ${d.agenda.map((a) => `<a class="agenda-item" href="#funil?etapa=ativos&abrir=${a.leadId}"><i class="bi ${a.tipo === 'reuniao' ? 'bi-calendar-event' : 'bi-arrow-right-circle'}"></i>
+        <span class="flex-grow-1"><b>${esc(a.empresa)}</b> · ${esc(a.texto)}</span><span class="small ${a.situacao === 'atrasado' ? 'text-danger fw-semibold' : 'text-muted'}">${a.situacao === 'atrasado' ? `atrasado (${fmtQuando(a.quando)})` : a.quando.length > 10 ? a.quando.slice(11, 16) : 'hoje'}</span></a>`).join('')}</div>`
+      : d.ativos ? `<div class="small text-muted mb-3"><i class="bi bi-check2-circle"></i> Nada atrasado nem marcado para hoje.${d.semPasso ? ` ${d.semPasso} empresa(s) estão sem próximo passo: defina um para não esquecer.` : ''}</div>` : ''}
+    <div class="abas-rolam mb-3">${abas.map(([k, t, n]) => `<a class="${k === etapa ? 'ativo' : ''}" href="#funil?etapa=${k}">${t} <span>${n || 0}</span></a>`).join('')}</div>
+    <div id="listaFunil">${d.itens.length ? d.itens.map((x) => cartaoFunil(x, opEtapas)).join('') : vazio('bi-funnel', etapa === 'ativos'
+      ? 'Ninguém no funil ainda. Quando uma empresa responder (pelo e-mail, sozinho, ou marcando "Respondeu" na Prospecção), ela aparece aqui.'
+      : 'Nenhuma empresa nesta etapa.')}</div>`;
+  ligarFunil(params);
+}
+
+function cartaoFunil(x, opEtapas) {
+  const l = x.licitacao, cel = celularWhats(x.celular);
+  const passo = x.proximoEm || x.proximoPasso
+    ? `<div class="small mt-2 ${x.passo === 'atrasado' ? 'text-danger fw-semibold' : x.passo === 'hoje' ? 'fw-semibold' : ''}" style="${x.passo ? '' : 'color:var(--ink-2)'}"><i class="bi bi-arrow-right-circle"></i> Próximo passo: ${esc(x.proximoPasso || 'retornar o contato')}${x.proximoEm ? ` · ${fmtQuando(x.proximoEm)}` : ''}${x.passo === 'atrasado' ? ' (atrasado)' : x.passo === 'hoje' ? ' (hoje)' : ''}</div>`
+    : ['fechado', 'perdido'].includes(x.etapa) ? '' : '<div class="small mt-2 text-muted"><i class="bi bi-exclamation-circle"></i> Sem próximo passo — defina abaixo para não esquecer.</div>';
+  return `<div class="panel p-3 mb-2 cartao-funil etapa-${x.etapa}" data-lead="${x.leadId}">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+      <span class="badge text-bg-${ETAPA_COR[x.etapa] === 'amber' ? 'warning' : ETAPA_COR[x.etapa]}"><i class="bi ${ETAPA_ICO[x.etapa]}"></i> ${esc(x.etapaNome)}</span>
+      ${x.servico ? `<span class="chip">${esc(x.servico)}</span>` : ''}
+      ${x.valor != null ? `<span class="chip chip-amber">${fmtR(x.valor)}</span>` : ''}
+      <select class="form-select form-select-sm ms-auto" style="width:auto" data-campo="etapa" aria-label="Etapa">${opEtapas(x.etapa)}</select>
+    </div>
+    <div class="fw-semibold" style="color:var(--ink)">${esc(x.empresa)}</div>
+    <div class="small" style="color:var(--ink-2)">${esc([l.modalidade, l.numero].filter(Boolean).join(' ') || 'Licitação')} · ${esc(l.orgao)}${l.municipio ? ` · ${esc(l.municipio)}/${esc(l.uf)}` : ''}</div>
+    ${x.motivo ? `<div class="small text-muted">Perdeu por: ${esc(x.motivo.slice(0, 160))}</div>` : ''}
+    ${x.ultimaResposta?.trecho ? `<div class="small mt-1 resposta-trecho">“${esc(x.ultimaResposta.trecho.slice(0, 220))}”</div>` : ''}
+    ${x.reuniaoEm ? `<div class="small mt-2 ${x.reuniao === 'hoje' ? 'fw-semibold' : ''}" style="color:var(--ink)"><i class="bi bi-calendar-event"></i> Reunião: ${fmtQuando(x.reuniaoEm)}${x.reuniaoLocal ? ` · ${esc(x.reuniaoLocal)}` : ''}${x.reuniao === 'hoje' ? ' (hoje)' : ''}</div>` : ''}
+    ${passo}
+    ${x.etapa === 'perdido' && x.motivoPerda ? `<div class="small mt-1 text-muted">Motivo: ${esc(x.motivoPerda)}</div>` : ''}
+    ${x.ultimaNota ? `<div class="small mt-1 text-muted"><i class="bi bi-sticky"></i> ${esc(x.ultimaNota.texto.slice(0, 160))}</div>` : ''}
+    <div class="d-flex flex-wrap gap-2 mt-2">
+      ${cel ? `<a class="btn btn-sm btn-success" href="https://wa.me/55${cel}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> ${fmtTel(cel)}</a>` : x.telefone ? `<a class="btn btn-sm btn-ghost" href="tel:${esc(x.telefone)}"><i class="bi bi-telephone"></i> ${fmtTel(x.telefone)}</a>` : ''}
+      ${x.email ? `<a class="btn btn-sm btn-ghost" href="mailto:${esc(x.email)}"><i class="bi bi-envelope"></i> E-mail</a>` : ''}
+      ${!['fechado', 'perdido'].includes(x.etapa) ? `<button class="btn btn-sm btn-outline-success" data-rapido="fechado"><i class="bi bi-trophy"></i> Fechou</button><button class="btn btn-sm btn-ghost" data-rapido="perdido"><i class="bi bi-x-circle"></i> Perdeu</button>` : ''}
+      <a class="btn btn-sm btn-ghost" href="#prospeccao?tipo=${x.tipo}&lead=${x.leadId}" title="Ver o cartão completo na Prospecção"><i class="bi bi-box-arrow-in-right"></i> Licitação</a>
+    </div>
+    <details class="mt-2" data-detalhe><summary class="small fw-semibold" style="cursor:pointer;color:var(--brand)">Agendar, anotar e histórico</summary>
+      <form class="row g-2 mt-1" data-form-funil>
+        <div class="col-12 col-md-7"><label class="small text-muted">Próximo passo</label><input class="form-control form-control-sm" name="proximoPasso" value="${esc(x.proximoPasso)}" placeholder="Ex.: ligar para confirmar, mandar proposta, cobrar documentos"></div>
+        <div class="col-12 col-md-5"><label class="small text-muted">Quando</label><input class="form-control form-control-sm" type="datetime-local" name="proximoEm" value="${esc(x.proximoEm.length === 10 ? x.proximoEm + 'T09:00' : x.proximoEm)}"></div>
+        <div class="col-12 col-md-5"><label class="small text-muted">Reunião</label><input class="form-control form-control-sm" type="datetime-local" name="reuniaoEm" value="${esc(x.reuniaoEm.length === 10 ? x.reuniaoEm + 'T09:00' : x.reuniaoEm)}"></div>
+        <div class="col-12 col-md-7"><label class="small text-muted">Onde (endereço, Meet, WhatsApp…)</label><input class="form-control form-control-sm" name="reuniaoLocal" value="${esc(x.reuniaoLocal)}"></div>
+        <div class="col-6 col-md-5"><label class="small text-muted">Valor da proposta (R$)</label><input class="form-control form-control-sm" name="valor" inputmode="decimal" value="${x.valor != null ? String(x.valor).replace('.', ',') : ''}" placeholder="0,00"></div>
+        ${x.etapa === 'perdido' ? `<div class="col-6 col-md-7"><label class="small text-muted">Motivo da perda</label><input class="form-control form-control-sm" name="motivoPerda" value="${esc(x.motivoPerda)}"></div>` : ''}
+        <div class="col-12 d-flex flex-wrap gap-2"><button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> Salvar</button>
+          ${x.reuniaoEm ? `<a class="btn btn-sm btn-ghost" href="${esc(linkAgenda(x))}" target="_blank" rel="noopener"><i class="bi bi-calendar-plus"></i> Pôr no Google Agenda</a>` : ''}</div>
+      </form>
+      <form class="d-flex gap-2 mt-3" data-form-nota><input class="form-control form-control-sm" name="texto" placeholder="Anotação (o que conversaram, o que ficou combinado…)"><button class="btn btn-sm btn-outline-primary text-nowrap"><i class="bi bi-plus"></i> Anotar</button></form>
+      <div class="historico mt-2" data-historico></div>
+    </details>
+  </div>`;
+}
+
+const ICO_HIST = { nota: 'bi-sticky', etapa: 'bi-signpost', envio: 'bi-send', resposta: 'bi-reply' };
+function desenharHistorico(box, lista, leadId) {
+  box.innerHTML = lista.length ? lista.map((h) => `<div class="hist-item"><i class="bi ${ICO_HIST[h.tipo] || 'bi-dot'}"></i>
+      <div class="flex-grow-1"><div class="small" style="color:var(--ink)">${esc(h.texto)}</div><div class="small text-muted">${fmtData(String(h.em).replace(' ', 'T') + 'Z')}</div></div>
+      ${h.tipo === 'nota' && h.id ? `<button class="btn btn-sm btn-link text-muted p-0" data-apagar-nota="${h.id}" title="Apagar"><i class="bi bi-trash"></i></button>` : ''}</div>`).join('')
+    : '<div class="small text-muted">Sem histórico ainda.</div>';
+  box.querySelectorAll('[data-apagar-nota]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Apagar esta anotação?')) return;
+    desenharHistorico(box, await api(`/api/crm/${leadId}/nota/${b.dataset.apagarNota}`, { method: 'DELETE' }), leadId);
+  }));
+}
+
+function ligarFunil(params) {
+  const recarregar = () => router();
+  const salvar = async (id, body, msg) => {
+    const r = await api(`/api/crm/${id}`, { method: 'PUT', body });
+    if (r.clienteId) toast('Fechou! A ficha do cliente foi criada na aba Clientes.');
+    else if (msg) toast(msg);
+    return r;
+  };
+  document.querySelectorAll('#listaFunil [data-lead]').forEach((card) => {
+    const id = card.dataset.lead;
+    card.querySelector('[data-campo="etapa"]').addEventListener('change', async (e) => {
+      const etapa = e.target.value, body = { etapa };
+      if (etapa === 'perdido') { const m = prompt('Por que não fechou? (opcional)'); if (m === null) { recarregar(); return; } body.motivoPerda = m; }
+      try { await salvar(id, body, 'Etapa atualizada'); recarregar(); } catch (err) { toast(err.message); }
+    });
+    card.querySelectorAll('[data-rapido]').forEach((b) => b.addEventListener('click', async () => {
+      const body = { etapa: b.dataset.rapido };
+      if (body.etapa === 'perdido') { const m = prompt('Por que não fechou? (opcional)'); if (m === null) return; body.motivoPerda = m; }
+      if (body.etapa === 'fechado') { const v = prompt('Valor fechado (R$), opcional:', card.querySelector('[name=valor]').value); if (v === null) return; if (v.trim()) body.valor = v; }
+      try { await salvar(id, body); if (body.etapa !== 'fechado') toast('Marcado como perdido'); recarregar(); } catch (err) { toast(err.message); }
+    }));
+    card.querySelector('[data-form-funil]').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { await salvar(id, Object.fromEntries(new FormData(e.target)), 'Salvo'); recarregar(); } catch (err) { toast(err.message); }
+    });
+    const det = card.querySelector('[data-detalhe]'), hist = card.querySelector('[data-historico]');
+    const carregarHist = async () => { hist.innerHTML = loading(40); try { desenharHistorico(hist, await api(`/api/crm/${id}/historico`), id); } catch (err) { hist.innerHTML = erro(err.message); } };
+    det.addEventListener('toggle', () => { if (det.open && !hist.dataset.ok) { hist.dataset.ok = '1'; carregarHist(); } });
+    card.querySelector('[data-form-nota]').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try { desenharHistorico(hist, await api(`/api/crm/${id}/nota`, { method: 'POST', body: { texto: e.target.texto.value } }), id); hist.dataset.ok = '1'; e.target.reset(); toast('Anotado'); }
+      catch (err) { toast(err.message); }
+    });
+    if (String(params.abrir) === id) { det.open = true; setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }
+  });
+}
+
 async function pgClientes(params) {
-  view.innerHTML = `${cabecalho('Clientes', 'As empresas que contrataram você: mensalidades, trabalhos, documentos dos clientes e licitações para levar a eles.')}<div id="corpo"></div>`;
+  view.innerHTML = `${cabecalho('Clientes', 'As empresas que contrataram você: mensalidades, trabalhos, documentos dos clientes e licitações para levar a eles.')}${abasClientes('clientes')}<div id="corpo"></div>`;
+  if (USUARIO?.admin) api('/api/crm').then((f) => { const b = $('#badgeFunil'); if (b) b.textContent = f.ativos || ''; }).catch(() => {});
   if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para ver seus clientes.'); return; }
   const filtro = ['ativo', 'pausado', 'encerrado'].includes(params.status) ? params.status : params.status === 'todos' ? 'todos' : 'ativo';
   const viva = paginaViva();
@@ -3184,7 +3325,7 @@ async function pgOrcamento(params) {
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
-  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, cliente: pgCliente, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
 let navId = 0; // muda a cada troca de página: respostas atrasadas de uma página antiga são descartadas
 function router() {
@@ -3197,7 +3338,7 @@ function router() {
     rota = 'entrar';
   }
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
-  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: 'clientes', produtos: 'orcamentos', planos: 'conta', vencendo: 'busca', perto: 'busca', estados: 'busca', modalidades: 'busca', preco: 'busca' }[rota] || rota)));
+  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: 'clientes', funil: 'clientes', produtos: 'orcamentos', planos: 'conta', vencendo: 'busca', perto: 'busca', estados: 'busca', modalidades: 'busca', preco: 'busca' }[rota] || rota)));
   bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
   bootstrap.Modal.getInstance('#detalheModal')?.hide();
   window.scrollTo(0, 0);

@@ -270,3 +270,18 @@ mark { padding: 0 .15em; background: #fef3c7; border-radius: 3px; }
 .achar-box .search-pill { background: var(--bg, #f6f7f9); }
 .achar-lista { display: grid; gap: .5rem; max-height: 70vh; overflow-y: auto; }
 .achar-item { border: 1px solid var(--line); border-radius: 12px; padding: .7rem .85rem; background: var(--card); }
+
+/* Funil de vendas (CRM) */
+.cartao-funil { border-left: 4px solid var(--line); }
+.cartao-funil.etapa-respondeu { border-left-color: #0ea5e9; }
+.cartao-funil.etapa-conversando { border-left-color: #2563eb; }
+.cartao-funil.etapa-reuniao { border-left-color: #f59e0b; }
+.cartao-funil.etapa-proposta { border-left-color: #a855f7; }
+.cartao-funil.etapa-fechado { border-left-color: #16a34a; }
+.cartao-funil.etapa-perdido { border-left-color: #9ca3af; opacity: .8; }
+.resposta-trecho { background: #f0fdf4; border-radius: 8px; padding: .35rem .6rem; color: var(--ink-2); font-style: italic; }
+.agenda-hoje { border-left: 4px solid var(--brand); }
+.agenda-item { display: flex; align-items: center; gap: .6rem; padding: .45rem 0; border-top: 1px solid var(--line); text-decoration: none; color: var(--ink-2); }
+.agenda-item:first-of-type { border-top: 0; }
+.hist-item { display: flex; gap: .6rem; padding: .4rem 0; border-top: 1px dashed var(--line); }
+.hist-item > i { color: var(--brand); margin-top: 2px; }

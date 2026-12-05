@@ -179,6 +179,12 @@ de habilitação em dia e calcular lances.
   um estoque de empresas prontas (`estoqueNovos` em Sua oferta): consulta o SICAF de cada uma e só vira oportunidade quem não é
   fornecedor. A mensagem conta as licitações abertas do ramo no estado da empresa (com exemplos) e oferece "Começar a vender para
   o governo". `CADASTRO_DESLIGADO=1` desliga a importação.
+- **Funil de vendas (CRM)** (`lib/crm.js`, aba "Funil de vendas" em Clientes, `#funil`, só administrador): toda empresa que
+  respondeu (pela caixa de entrada ou marcada à mão) entra sozinha. Etapas: Respondeu → Conversando → Reunião marcada →
+  Proposta enviada → Fechou / Perdeu. Cada cartão tem próximo passo com data/hora, reunião (data, local, link para o Google
+  Agenda), valor da proposta, motivo da perda, anotações e histórico (envios, respostas, mudanças de etapa). Painel com
+  "Para hoje" (reuniões do dia e passos atrasados), valor em negociação e fechados. "Fechou" muda o status para Cliente e
+  cria a ficha do cliente. O resumo diário (e-mail e WhatsApp) lista a agenda do funil. Tabelas `crm` e `crm_notas`.
 - **Prospecção — "Cliente respondeu?"** (`achar` em `lib/prospeccao.js`, `GET /api/prospeccao/achar?q=`): caixa no topo da
   Prospecção que acha a empresa em todas as abas e status pelo número do WhatsApp (compara os 8 últimos dígitos, então
   aceita +55, DDD e o 9º dígito de qualquer jeito; inclui o número para onde a mensagem foi enviada), e-mail, CNPJ ou nome,
