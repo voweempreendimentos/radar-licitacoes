@@ -264,3 +264,9 @@ mark { padding: 0 .15em; background: #fef3c7; border-radius: 3px; }
   border: 1px solid var(--line); background: var(--card); color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: .88rem; white-space: nowrap; }
 .atalhos a:hover { border-color: var(--brand); color: var(--brand); }
 .atalhos a.ativo { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+/* Cliente respondeu? (achar a licitação) */
+.achar-box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .85rem 1rem; }
+.achar-box .search-pill { background: var(--bg, #f6f7f9); }
+.achar-lista { display: grid; gap: .5rem; max-height: 70vh; overflow-y: auto; }
+.achar-item { border: 1px solid var(--line); border-radius: 12px; padding: .7rem .85rem; background: var(--card); }

@@ -1483,6 +1483,47 @@ const linkWhats = (numero, texto, modo) => {
 const NO_CELULAR = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const modoWhats = () => { const p = NO_CELULAR ? 'celular' : 'app'; try { return localStorage.getItem('modoWhats') || p; } catch { return p; } };
 
+/* "Cliente respondeu?": acha a empresa em todas as abas pelo número do WhatsApp, e-mail, CNPJ ou nome */
+const NOME_ABA = { desclassificado: 'Perderam', empresa: 'Novos clientes', vencedor: 'Venceram', reequilibrio: 'Reequilíbrio' };
+function ligarAchar() {
+  const inp = $('#qAchar'), box = $('#acharRes');
+  if (!inp) return;
+  let t, seq = 0;
+  const buscar = async () => {
+    const q = inp.value.trim(), meu = ++seq;
+    if (q.length < 3) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="small text-muted mt-2"><span class="spinner-border spinner-border-sm"></span> Procurando…</div>`;
+    try {
+      const r = await api('/api/prospeccao/achar?' + new URLSearchParams({ q }));
+      if (meu !== seq) return;
+      if (!r.length) { box.innerHTML = `<div class="small text-muted mt-2">Nenhuma empresa encontrada. Tente só os últimos 8 dígitos do número, ou uma palavra do nome da empresa.</div>`; return; }
+      box.innerHTML = `<div class="achar-lista mt-2">${r.map((a) => {
+        const l = a.licitacao, st = STATUS_LEAD[a.status]?.[0] || a.status;
+        return `<div class="achar-item">
+          <div class="d-flex flex-wrap align-items-center gap-1 mb-1">
+            <span class="chip">${esc(NOME_ABA[a.tipo] || a.tipo)}</span><span class="chip">${esc(st)}</span>
+            ${a.contatadoEm ? `<span class="small text-muted">mensagem em ${esc(fmtData(a.contatadoEm.replace(' ', 'T') + 'Z'))}</span>` : ''}
+            <span class="small text-muted ms-auto">achada pelo ${esc(a.como)}</span></div>
+          <div class="fw-semibold" style="color:var(--ink)">${esc(a.empresa)}</div>
+          <div class="small" style="color:var(--ink-2)">${esc([l.modalidade, l.titulo].filter(Boolean).join(' ') || 'Licitação')} · ${esc(l.orgao)}${l.municipio ? ` · ${esc(l.municipio)}/${esc(l.uf)}` : ''}</div>
+          ${l.objeto ? `<div class="small text-muted">${esc(l.objeto)}</div>` : ''}
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            <a class="btn btn-sm btn-primary" href="#prospeccao?tipo=${a.tipo}&lead=${a.id}"><i class="bi bi-box-arrow-in-right"></i> Abrir</a>
+            ${a.status !== 'respondeu' && a.status !== 'cliente' ? `<button class="btn btn-sm btn-outline-primary" data-respondeu="${a.id}" data-tipo="${a.tipo}"><i class="bi bi-reply"></i> Marcar que respondeu e abrir</button>` : ''}
+            ${l.url ? `<a class="btn btn-sm btn-ghost" href="${esc(l.url)}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Edital no PNCP</a>` : ''}
+          </div></div>`;
+      }).join('')}</div>`;
+      box.querySelectorAll('[data-respondeu]').forEach((b) => b.addEventListener('click', async () => {
+        b.disabled = true;
+        try { await api(`/api/prospeccao/${b.dataset.respondeu}`, { method: 'PUT', body: { status: 'respondeu' } }); location.hash = `prospeccao?tipo=${b.dataset.tipo}&lead=${b.dataset.respondeu}`; }
+        catch (e) { b.disabled = false; toast(e.message); }
+      }));
+    } catch (e) { if (meu === seq) box.innerHTML = erro(e.message); }
+  };
+  inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(buscar, 300); });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(t); buscar(); } });
+}
+
 async function pgProspeccao(params) {
   view.innerHTML = `${cabecalho('Prospecção', 'Quem perdeu licitação (principalmente quem estava ganhando no lance), empresas que ainda não vendem para o governo, quem acabou de vencer obras e contratos com reajuste a receber.')}<div id="corpo"></div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = vazio('bi-lock', 'Área restrita ao administrador.'); return; }
@@ -1498,7 +1539,14 @@ async function pgProspeccao(params) {
   const reeqFiltro = tipo === 'reequilibrio' && ['pendente', 'urgente', 'em_breve'].includes(params.reeq) ? params.reeq : '';
   const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...(semPropostaFiltro ? { semProposta: '1' } : {}), ...(semPlanilhaFiltro ? { semPlanilha: '1' } : {}), ...(reeqFiltro ? { reeq: reeqFiltro } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
   const viva = paginaViva();
+  const leadUnico = Number(params.lead) > 0 ? params.lead : '';
   $('#corpo').innerHTML = `
+    <div class="achar-box mb-3">
+      <label class="small fw-semibold mb-1" for="qAchar" style="color:var(--ink)"><i class="bi bi-reply"></i> Cliente respondeu? Ache a licitação dele</label>
+      <div class="search-pill w-100" style="width:100%!important"><i class="bi bi-search"></i>
+        <input class="form-control" id="qAchar" autocomplete="off" placeholder="Cole o número do WhatsApp, o e-mail ou o nome da empresa"></div>
+      <div id="acharRes"></div>
+    </div>
     <div class="seg-tipo mb-3" role="group">
       <a class="${tipo === 'desclassificado' ? 'ativo' : ''}" href="#prospeccao?tipo=desclassificado"><i class="bi bi-x-octagon"></i> Perderam <span class="badge" data-tipo="desclassificado"></span></a>
       <a class="${tipo === 'empresa' ? 'ativo' : ''}" href="#prospeccao?tipo=empresa"><i class="bi bi-shop"></i> Novos clientes <span class="badge" data-tipo="empresa"></span></a>
@@ -1522,6 +1570,7 @@ async function pgProspeccao(params) {
       <button class="btn btn-ghost btn-sm ${tipo === 'empresa' ? 'd-none' : ''}" id="btnProcurar"><i class="bi bi-search"></i> ${tipo === 'reequilibrio' ? 'Buscar mais contratos agora' : 'Procurar agora'}</button>
     </div>
     <div id="seqBox"></div>
+    ${leadUnico ? `<div class="alert alert-info py-2 small d-flex align-items-center gap-2 mb-3"><i class="bi bi-funnel"></i> Mostrando só a empresa que você procurou. <a class="ms-auto" href="#prospeccao?tipo=${tipo}">Ver todas</a></div>` : ''}
     <div id="jobBox"></div><div id="listaLeads">${loading(120)}</div>
     <details class="panel p-3 mt-4 mb-2" id="boxResultados"><summary class="fw-semibold" style="color:var(--ink);cursor:pointer"><i class="bi bi-bar-chart"></i> Resultados dos contatos</summary><div id="painelResultados" class="mt-3"></div></details>
     <details class="panel p-3 mb-3" id="boxOferta"><summary class="fw-semibold" style="color:var(--ink);cursor:pointer"><i class="bi bi-sliders"></i> Sua oferta e filtros do agente</summary><div id="formOferta" class="mt-3">${loading(60)}</div></details>`;
@@ -1671,7 +1720,7 @@ async function pgProspeccao(params) {
         : `<div class="small text-muted">Ainda não há respostas nem clientes nesta lista. Quando uma empresa responder, marque o status dela como "Respondeu" ou "Cliente" para aparecer aqui.</div>`}`;
   };
   const carregar = async () => {
-    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, ganhando: ganhandoFiltro ? '1' : '', semProposta: semPropostaFiltro ? '1' : '', semPlanilha: semPlanilhaFiltro ? '1' : '', reeq: reeqFiltro, q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
+    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, ganhando: ganhandoFiltro ? '1' : '', semProposta: semPropostaFiltro ? '1' : '', semPlanilha: semPlanilhaFiltro ? '1' : '', reeq: reeqFiltro, q: $('#qLead')?.value || '', ...(leadUnico ? { lead: leadUnico } : {}) })), api('/api/prospeccao/resultados')]);
     dados = d;
     if (!viva()) return;
     desenharResultados(r);
@@ -2063,7 +2112,8 @@ async function pgProspeccao(params) {
 
   $('#btnProcurar').addEventListener('click', async () => { desenharJob(await api(tipo === 'reequilibrio' ? '/api/prospeccao/reequilibrio/procurar' : '/api/prospeccao/procurar', { method: 'POST', body: {} })); setTimeout(carregar, 1500); });
   let t; $('#qLead').addEventListener('input', () => { clearTimeout(t); t = setTimeout(carregar, 350); });
-  carregar().catch((e) => { $('#listaLeads').innerHTML = erro(e.message); });
+  ligarAchar();
+  carregar().then(() => { if (leadUnico) $('#listaLeads')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }).catch((e) => { $('#listaLeads').innerHTML = erro(e.message); });
 }
 
 /* ---------- Orçamento de produtos e materiais ---------- */

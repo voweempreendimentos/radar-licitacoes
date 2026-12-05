@@ -179,6 +179,11 @@ de habilitação em dia e calcular lances.
   um estoque de empresas prontas (`estoqueNovos` em Sua oferta): consulta o SICAF de cada uma e só vira oportunidade quem não é
   fornecedor. A mensagem conta as licitações abertas do ramo no estado da empresa (com exemplos) e oferece "Começar a vender para
   o governo". `CADASTRO_DESLIGADO=1` desliga a importação.
+- **Prospecção — "Cliente respondeu?"** (`achar` em `lib/prospeccao.js`, `GET /api/prospeccao/achar?q=`): caixa no topo da
+  Prospecção que acha a empresa em todas as abas e status pelo número do WhatsApp (compara os 8 últimos dígitos, então
+  aceita +55, DDD e o 9º dígito de qualquer jeito; inclui o número para onde a mensagem foi enviada), e-mail, CNPJ ou nome,
+  e traz as outras licitações do mesmo CNPJ. Mostra a licitação, o status e a data da mensagem; "Abrir" filtra a lista só
+  nessa empresa (`#prospeccao?tipo=…&lead=id`) e "Marcar que respondeu e abrir" já muda o status.
 - **Prospecção — Reequilíbrio** (`lib/reequilibrio.js`, `lib/reequilibrio-doc.js`): contratos já assinados (PNCP) que
   completaram 12 meses da data-base (abertura das propostas / orçamento) sem termo aditivo de reajuste. Varre os contratos
   publicados nos últimos 40 meses aos poucos (`REEQ_DIAS_POR_RODADA`, padrão 8 dias de publicação por rodada, de hora em hora),
