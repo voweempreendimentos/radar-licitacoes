@@ -29,6 +29,7 @@ const caixa = await import('./lib/caixa.js');
 const resumo = await import('./lib/resumo.js');
 const clientes = await import('./lib/clientes.js');
 const crm = await import('./lib/crm.js');
+const ia = await import('./lib/ia.js');
 const precos = await import('./lib/precos.js');
 const cadastro = await import('./lib/cadastro.js');
 
@@ -135,6 +136,32 @@ app.get('/api/compra/:cnpj/:ano/:seq/itens', wrap(async (req, res) => {
 app.get('/api/compra/:cnpj/:ano/:seq/arquivos', wrap(async (req, res) => {
   if (!okId(req.params)) return res.status(400).json({ erro: 'Parâmetros inválidos' });
   res.json(await pncp.arquivos(req.params.cnpj, req.params.ano, req.params.seq));
+}));
+
+/* ---------- Resumo da licitação com IA ---------- */
+const meuP = (fn) => [auth.exigirLogin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
+// dados da licitação: da base local; se não estiver nela (ex.: encerrada consultada ao vivo), os que a tela mandou
+function licitacaoPara(id, enviada) {
+  const r = db.prepare('SELECT dados FROM licitacoes WHERE id = ?').get(String(id));
+  if (r) return JSON.parse(r.dados);
+  const l = enviada || {};
+  if (String(l.id) !== String(id) || !okId({ cnpj: String(l.orgaoCnpj || ''), ano: String(l.ano || ''), seq: String(l.sequencial || '') })) throw new Error('Licitação não encontrada');
+  const t = (v, n = 300) => String(v ?? '').slice(0, n);
+  return { id: t(l.id, 60), orgaoCnpj: t(l.orgaoCnpj, 14), ano: t(l.ano, 4), sequencial: t(l.sequencial, 7), titulo: t(l.titulo), modalidade: t(l.modalidade, 80),
+    orgao: t(l.orgao), unidade: t(l.unidade), municipio: t(l.municipio, 80), uf: t(l.uf, 2), objeto: t(l.objeto, 3000), situacao: t(l.situacao, 80), srp: !!l.srp,
+    publicacao: t(l.publicacao, 40), aberturaPropostas: t(l.aberturaPropostas, 40), encerramentoPropostas: t(l.encerramentoPropostas, 40),
+    valor: Number.isFinite(Number(l.valor)) ? Number(l.valor) : null, linkSistemaOrigem: /^https?:\/\//.test(l.linkSistemaOrigem || '') ? t(l.linkSistemaOrigem, 500) : '' };
+}
+app.get('/api/ia/resumo/:id', ...meuP((req, res) => {
+  const resumo = ia.guardado(req.params.id);
+  let texto = null;
+  if (resumo) { const r = db.prepare('SELECT dados FROM licitacoes WHERE id = ?').get(String(req.params.id)); texto = ia.textoResumo(r ? JSON.parse(r.dados) : {}, resumo); }
+  res.json({ configurada: ia.iaConfigurada(), resumo, texto });
+}));
+app.post('/api/ia/resumo', ...meuP(async (req, res) => {
+  const l = licitacaoPara(req.body?.id, req.body?.licitacao);
+  const s = await ia.resumir(l, { refazer: req.body?.refazer === true && req.usuario.admin });
+  res.json({ resumo: s, texto: ia.textoResumo(l, s) });
 }));
 
 /* ---------- Conta ---------- */
@@ -339,7 +366,6 @@ app.get('/api/admin/sync', auth.exigirAdmin, (req, res) => res.json({ ...lic.syn
 app.post('/api/admin/sync', auth.exigirAdmin, (req, res) => { lic.sincronizar(); res.json({ ok: true }); });
 
 /* ---------- Orçamento de produtos e materiais (calculadora de preço com impostos) ---------- */
-const meuP = (fn) => [auth.exigirLogin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
 app.get('/api/precos', ...meuP((req, res) => res.json(precos.listar(req.usuario.id))));
 app.post('/api/precos', ...meuP((req, res) => res.status(201).json(precos.criar(req.usuario.id, req.body || {}))));
 app.post('/api/precos/ler-texto', ...meuP((req, res) => res.json(precos.itensDeTexto(req.body?.texto))));

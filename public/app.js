@@ -168,6 +168,78 @@ function paginacao(total, pagina, tam, link) {
 }
 
 /* ---------- Detalhe ---------- */
+/* ---------- Resumo da licitação com IA ---------- */
+function desenharResumoIA(box, s, texto) {
+  const ul = (xs) => (xs?.length ? `<ul class="mb-0 ps-3">${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<div class="text-muted">Não informado.</div>');
+  const sec = (ico, t, corpo, extra = '') => `<div class="ia-sec ${extra}"><div class="ia-tit"><i class="bi ${ico}"></i> ${t}</div>${corpo}</div>`;
+  const h = s.habilitacao || {}, p = s.participacao || {};
+  const conf = { alta: ['success', 'leu o edital completo'], media: ['warning', 'faltou parte dos documentos'], baixa: ['secondary', 'só com os dados do PNCP'] }[s.confianca] || ['secondary', ''];
+  box.innerHTML = `<div class="ia-box">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <span class="fw-semibold" style="color:var(--ink)"><i class="bi bi-stars"></i> Resumo com IA</span>
+      <span class="badge text-bg-${conf[0]}" title="${esc(conf[1])}">confiança ${esc(s.confianca || '')}</span>
+      <span class="small text-muted ms-auto">gerado em ${esc(fmtData(String(s.geradoEm || '').replace(' ', 'T') + 'Z'))}</span></div>
+    <p class="mb-3" style="color:var(--ink)">${esc(s.resumo)}</p>
+    <div class="ia-grid">
+      ${sec('bi-cash-coin', 'Valor', `<div>${esc(s.valor)}</div>`)}
+      ${sec('bi-trophy', 'Como se disputa', ul([p.criterio && `Julgamento: ${p.criterio}`, p.disputa && `Disputa: ${p.disputa}`, p.meEpp && `ME/EPP: ${p.meEpp}`, p.consorcio && `Consórcio: ${p.consorcio}`, p.plataforma && `Plataforma: ${p.plataforma}`].filter(Boolean)))}
+    </div>
+    ${sec('bi-box-seam', 'O que precisa entregar', ul(s.oQueEntregar))}
+    ${sec('bi-calendar-event', 'Prazos', s.prazos?.length ? `<ul class="mb-0 ps-3">${s.prazos.map((x) => `<li><b>${esc(x.evento)}:</b> ${esc(x.quando)}</li>`).join('')}</ul>` : '<div class="text-muted">Não informado.</div>')}
+    ${sec('bi-patch-check', 'Habilitação: técnica', ul(h.tecnica))}
+    ${sec('bi-bank', 'Habilitação: econômica', ul(h.economica))}
+    <details class="ia-sec"><summary class="ia-tit" style="cursor:pointer"><i class="bi bi-folder2"></i> Habilitação: jurídica e fiscal</summary><div class="mt-1">${ul([...(h.juridica || []), ...(h.fiscal || [])])}</div></details>
+    ${sec('bi-exclamation-diamond', 'Exigências que pesam', ul(s.exigencias))}
+    ${sec('bi-file-earmark-spreadsheet', 'O que a proposta precisa ter', ul(s.proposta))}
+    ${sec('bi-truck', 'Execução e pagamento', ul(s.execucao))}
+    ${s.pontosDeAtencao?.length ? sec('bi-cone-striped', 'Pontos de atenção', ul(s.pontosDeAtencao), 'ia-alerta') : ''}
+    ${sec('bi-list-check', 'Checklist para participar', s.checklist?.length ? `<ol class="mb-0 ps-3">${s.checklist.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : '<div class="text-muted">—</div>')}
+    ${s.oportunidade ? sec('bi-briefcase', 'Oportunidade para a consultoria', `<div>${esc(s.oportunidade)}</div>`, 'ia-oportunidade') : ''}
+    <div class="small text-muted mt-2">Lido: ${esc((s.fontesLidas || []).join(' · '))}${s.observacao ? `<br>${esc(s.observacao)}` : ''}<br>Resumo feito por IA: confira no edital antes de decidir.</div>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      ${texto ? `<button class="btn btn-sm btn-success" data-ia-zap><i class="bi bi-whatsapp"></i> Enviar no WhatsApp</button><button class="btn btn-sm btn-ghost" data-ia-copiar><i class="bi bi-clipboard"></i> Copiar</button>` : ''}
+      ${USUARIO?.admin ? '<button class="btn btn-sm btn-ghost ms-auto" data-ia-refazer title="Lê o edital de novo (gasta uma nova consulta)"><i class="bi bi-arrow-repeat"></i> Refazer</button>' : ''}
+    </div></div>`;
+  box.querySelector('[data-ia-zap]')?.addEventListener('click', () => window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(texto), '_blank', 'noopener'));
+  box.querySelector('[data-ia-copiar]')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(texto); toast('Resumo copiado'); } catch { toast('Não foi possível copiar'); } });
+}
+
+// mostra o resumo e liga os botões dele (Refazer lê o edital de novo)
+function mostrarResumoIA(it, box, botao, r) {
+  desenharResumoIA(box, r.resumo, r.texto);
+  box.querySelector('[data-ia-refazer]')?.addEventListener('click', () => { if (confirm('Ler o edital de novo? Gasta uma nova consulta da IA.')) pedirResumoIA(it, box, botao, { refazer: true }); });
+  botao.innerHTML = '<i class="bi bi-stars"></i> Ver resumo da IA';
+}
+
+async function pedirResumoIA(it, box, botao, { refazer = false } = {}) {
+  botao.disabled = true;
+  box.innerHTML = `<div class="ia-box"><div class="d-flex align-items-center gap-2"><span class="spinner-border spinner-border-sm"></span>
+    <span><b>Lendo o edital e os anexos…</b> <span class="text-muted">isso leva de 1 a 3 minutos. Pode continuar olhando a licitação.</span></span></div></div>`;
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  try {
+    const r = await api('/api/ia/resumo', { method: 'POST', body: { id: it.id, licitacao: it, refazer } });
+    if (box.isConnected) mostrarResumoIA(it, box, botao, r);
+    return true;
+  } catch (e) { if (box.isConnected) box.innerHTML = erro(e.message); return false; }
+  finally { botao.disabled = false; }
+}
+
+function ligarResumoIA(it) {
+  const box = $('#detIA'), botao = $('#btnIA');
+  if (!box || !botao) return;
+  let pronto = false;
+  botao.addEventListener('click', async () => {
+    if (pronto) { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+    pronto = await pedirResumoIA(it, box, botao);
+  });
+  // se já foi resumida antes, mostra na hora (sem gastar nova consulta)
+  api(`/api/ia/resumo/${encodeURIComponent(it.id)}`).then((r) => {
+    if (!box.isConnected) return;
+    if (r.resumo) { pronto = true; mostrarResumoIA(it, box, botao, r); }
+    else if (!r.configurada) botao.title = 'A IA ainda não está ligada (falta ANTHROPIC_API_KEY no Railway)';
+  }).catch(() => {});
+}
+
 async function abrirDetalhe(it, { resumo = false } = {}) {
   $('#detTitulo').textContent = `${it.titulo} — ${it.orgao}`;
   const info = [
@@ -181,12 +253,14 @@ async function abrirDetalhe(it, { resumo = false } = {}) {
     <p class="mb-4" style="color:var(--ink)">${esc(it.objeto)}</p>
     <div class="row g-3 mb-3">${info.map(([k, v]) => `<div class="col-6 col-md-4"><div class="small text-muted">${k}</div><div class="fw-medium" style="color:var(--ink)">${esc(v)}</div></div>`).join('')}</div>
     <div class="d-flex flex-wrap gap-2">
+      ${USUARIO ? '<button class="btn btn-sm btn-ia" id="btnIA"><i class="bi bi-stars"></i> Resumo com IA</button>' : ''}
       ${it.linkSistemaOrigem ? `<a class="btn btn-primary btn-sm" href="${esc(it.linkSistemaOrigem)}" target="_blank" rel="noopener"><i class="bi bi-send"></i> Participar no sistema de origem</a>` : ''}
       <button class="btn btn-outline-primary btn-sm" id="btnOrcar"><i class="bi bi-clipboard-data"></i> Montar orçamento (obra)</button>
       <button class="btn btn-outline-primary btn-sm" id="btnProdutos"><i class="bi bi-box-seam"></i> Calcular preço (produtos)</button>
       <button class="btn btn-outline-primary btn-sm" id="btnPrecificar"><i class="bi bi-calculator"></i> Precificar lances</button>
       <button class="btn btn-outline-success btn-sm" id="btnZap" disabled><i class="bi bi-whatsapp"></i> Resumo no WhatsApp</button>
     </div>
+    <div id="detIA"></div>
     <div id="detZap"></div>
     <h6 class="section-title">Documentos e edital</h6><div id="detArq">${loading(40)}</div>
     <h6 class="section-title">Itens</h6><div id="detItens">${loading(80)}</div>`;
@@ -194,6 +268,7 @@ async function abrirDetalhe(it, { resumo = false } = {}) {
   $('#btnPrecificar').addEventListener('click', (e) => { e.target.disabled = true; criarPlanilhaDeLicitacao(it); });
   $('#btnOrcar').addEventListener('click', (e) => { e.target.disabled = true; criarOrcamentoDeLicitacao(it); });
   $('#btnProdutos').addEventListener('click', (e) => { e.target.disabled = true; criarPrecosDeLicitacao(it); });
+  ligarResumoIA(it);
 
   const base = `/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}`;
   api(`${base}/arquivos`).then((arqs) => {

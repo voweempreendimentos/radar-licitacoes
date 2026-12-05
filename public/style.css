@@ -285,3 +285,16 @@ mark { padding: 0 .15em; background: #fef3c7; border-radius: 3px; }
 .agenda-item:first-of-type { border-top: 0; }
 .hist-item { display: flex; gap: .6rem; padding: .4rem 0; border-top: 1px dashed var(--line); }
 .hist-item > i { color: var(--brand); margin-top: 2px; }
+
+/* Resumo com IA */
+.btn-ia { background: linear-gradient(135deg, #7c3aed, #0f766e); color: #fff; border: 0; font-weight: 600; }
+.btn-ia:hover, .btn-ia:focus { color: #fff; filter: brightness(1.08); }
+.ia-box { margin-top: 1rem; border: 1px solid #ddd6fe; background: linear-gradient(180deg, #faf5ff, var(--card) 140px); border-radius: 14px; padding: 1rem 1.1rem; }
+.ia-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 1rem; }
+.ia-sec { padding: .55rem 0; border-top: 1px solid var(--line); font-size: .92rem; color: var(--ink-2); }
+.ia-tit { font-weight: 600; color: var(--ink); margin-bottom: .2rem; }
+.ia-tit i { color: #7c3aed; }
+.ia-alerta { background: #fff7ed; border-radius: 10px; padding: .55rem .75rem; border-top: 0; margin: .4rem 0; }
+.ia-alerta .ia-tit i { color: #ea580c; }
+.ia-oportunidade { background: #f0fdfa; border-radius: 10px; padding: .55rem .75rem; border-top: 0; margin: .4rem 0; }
+.ia-oportunidade .ia-tit i { color: var(--brand); }

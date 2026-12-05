@@ -179,6 +179,14 @@ de habilitação em dia e calcular lances.
   um estoque de empresas prontas (`estoqueNovos` em Sua oferta): consulta o SICAF de cada uma e só vira oportunidade quem não é
   fornecedor. A mensagem conta as licitações abertas do ramo no estado da empresa (com exemplos) e oferece "Começar a vender para
   o governo". `CADASTRO_DESLIGADO=1` desliga a importação.
+- **Resumo com IA** (`lib/ia.js`, botão "Resumo com IA" no detalhe da licitação, `POST /api/ia/resumo`): baixa os
+  arquivos do PNCP (abre ZIP), manda os PDFs (edital, termo de referência/memorial, orçamento, BDI, minuta…; pula pranchas
+  de projeto e fotos; até `IA_MAX_PAGINAS`, padrão 180, e 20 MB) e os itens para o Claude (`IA_MODELO`, padrão
+  claude-opus-5-5, saída em JSON com esquema fixo). Devolve: resumo, o que entregar, valor, prazos, como se disputa,
+  habilitação (jurídica, fiscal, econômica, técnica), exigências, o que a proposta precisa ter, execução e pagamento, pontos
+  de atenção, checklist e a oportunidade para a consultoria; botões WhatsApp/Copiar. Guardado em `ia_resumos` (uma
+  consulta por licitação; quem abrir depois vê na hora). Limite `IA_LIMITE_DIA` (padrão 40/dia). Precisa de
+  `ANTHROPIC_API_KEY` no Railway.
 - **Funil de vendas (CRM)** (`lib/crm.js`, aba "Funil de vendas" em Clientes, `#funil`, só administrador): toda empresa que
   respondeu (pela caixa de entrada ou marcada à mão) entra sozinha. Etapas: Respondeu → Conversando → Reunião marcada →
   Proposta enviada → Fechou / Perdeu. Cada cartão tem próximo passo com data/hora, reunião (data, local, link para o Google
@@ -307,6 +315,8 @@ Railway: ver o passo a passo no `README.md` (volume em `/app/data` é obrigatór
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Envio de e-mails |
 | `CONTATO_EMAIL` | Contato exibido no site e nos Termos |
 | `EMPRESA_NOME`, `EMPRESA_CNPJ`, `EMPRESA_CIDADE` | Identificação nos Termos e na Política de Privacidade |
+| `ANTHROPIC_API_KEY` | Chave da API do Claude para o Resumo com IA (sem ela o botão avisa) |
+| `IA_MODELO`, `IA_LIMITE_DIA`, `IA_MAX_PAGINAS` | Modelo, limite de resumos por dia (40) e páginas lidas (180) |
 | `REEQ_DIAS_POR_RODADA` | Dias de contratos lidos por rodada do Reequilíbrio (padrão 8) |
 | `REEQUILIBRIO_DESLIGADO` | `1` desliga a busca de Reequilíbrio |
 
