@@ -267,3 +267,16 @@ test('reequilíbrio: o requerimento sai com os fundamentos e o cálculo', async 
   const txt = xml.replace(/<[^>]+>/g, '');
   for (const t of ['requerer o REAJUSTE', 'art. 25, § 7º', 'art. 136, I', 'Manutenção de sistemas, conforme', 'R = V × (I − I₀) / I₀', '[endereço completo]', '[NOME DO REPRESENTANTE LEGAL]']) assert.ok(txt.includes(t), t);
 });
+
+test('contrato de prestação de serviços: partes, êxito e campos amarelos', async () => {
+  const { contrato, percentualHonorarios } = await import('../lib/contrato.js');
+  assert.equal(percentualHonorarios('', { preco: '15% do valor concedido' }), 15);
+  assert.equal(percentualHonorarios('25', {}), 25);
+  assert.equal(percentualHonorarios('', {}), null);
+  const lead = { tipo: 'reequilibrio', cnpj: '11222333000181', empresa: 'EMPRESA X LTDA', licitacao: { orgao: 'MUNICIPIO Y', municipio: 'Y', uf: 'PR' }, reeq: { contrato: { numero: '1/2025' } } };
+  const r = await contrato({ lead, contratante: { razao: 'EMPRESA X LTDA' }, contratada: { razao: 'Minha LTDA', cnpj: '12345678000199', endereco: 'Rua A', cidade: 'Curitiba', representante: 'Fulano', banco: 'PIX' }, honorarios: '20' });
+  assert.ok(r.buffer.length > 3000);
+  assert.deepEqual(r.faltando, []);
+  const vazio = await contrato({ lead, contratada: {} });
+  assert.ok(vazio.faltando.includes('razão social') && vazio.faltando.includes('percentual'));
+});

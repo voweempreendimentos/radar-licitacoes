@@ -427,6 +427,10 @@ app.get('/api/prospeccao/:id/pedido', ...admin(async (req, res) => {
   const { buffer, nome } = await prospeccao.pacoteReequilibrio(req.params.id);
   res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${nome}"` }).send(buffer);
 }));
+app.get('/api/prospeccao/:id/contrato', ...admin(async (req, res) => {
+  const { buffer, nome, faltando } = await prospeccao.contratoServico(req.params.id, auth.usuarioPublico(req.usuario).empresa || {}, { honorarios: req.query.honorarios });
+  res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Disposition': `attachment; filename="${nome}"`, 'X-Faltando': encodeURIComponent(faltando.join(', ')), 'Access-Control-Expose-Headers': 'X-Faltando' }).send(buffer);
+}));
 app.post('/api/prospeccao/procurar', ...admin((req, res) => { prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message)); res.status(202).json(prospeccao.job); }));
 app.get('/api/prospeccao/oferta', ...admin((req, res) => res.json({ ...prospeccao.oferta(), setores: prospeccao.SETORES, segmentos: Object.fromEntries(Object.entries(cadastro.SEGMENTOS).map(([k, v]) => [k, v.nome])), catalogo: Object.fromEntries(Object.keys(prospeccao.SERVICOS).map((k) => [k, { ...prospeccao.servicoDe(k), publico: prospeccao.SERVICOS[k].publico }])) })));
 app.put('/api/prospeccao/oferta', ...admin((req, res) => res.json(prospeccao.salvarOferta(req.body || {}))));
