@@ -304,6 +304,13 @@ const rodapeStats = (s) => `<p class="small text-muted mt-3 mb-0">${s.sincroniza
   ? `<span class="spinner-border spinner-border-sm"></span> Baixando licitações do PNCP… ${s.progresso}%`
   : `Base atualizada em ${fmtData(s.atualizadoEm)}`}</p>`;
 
+/* Atalhos de busca (juntos numa barra, no lugar de vários itens no menu) */
+function atalhosBusca(ativo) {
+  const itens = [['busca', 'bi-search', 'Todas'], ['vencendo', 'bi-alarm', 'Vencendo hoje'], ['perto', 'bi-geo-alt', 'Perto de você'],
+    ['estados', 'bi-map', 'Por estado'], ['modalidades', 'bi-diagram-3', 'Modalidade'], ['preco', 'bi-cash-stack', 'Por valor']];
+  return `<nav class="atalhos mb-3">${itens.map(([k, i, t]) => `<a href="#${k}" class="${k === ativo ? 'ativo' : ''}"><i class="bi ${i}"></i> ${t}</a>`).join('')}</nav>`;
+}
+
 /* ---------- Páginas ---------- */
 function pgPainel() {
   const nome = USUARIO ? `, ${esc(USUARIO.nome.split(' ')[0])}` : '';
@@ -327,12 +334,12 @@ function pgPainel() {
 }
 
 function pgEstados() {
-  view.innerHTML = `${cabecalho('Por estado', 'Licitações com propostas abertas em cada UF.')}<div id="ufs">${loading(300)}</div>`;
+  view.innerHTML = `${cabecalho('Por estado', 'Licitações com propostas abertas em cada UF.')}${atalhosBusca('estados')}<div id="ufs">${loading(300)}</div>`;
   comStats((s) => { $('#ufs').innerHTML = gridUfs(s) + rodapeStats(s); }, (e) => { $('#ufs').innerHTML = erro(e.message); });
 }
 
 function pgModalidades() {
-  view.innerHTML = `${cabecalho('Por modalidade', 'Pregão, dispensa, concorrência e as demais modalidades da Lei 14.133.')}<div id="mods">${loading(300)}</div>`;
+  view.innerHTML = `${cabecalho('Por modalidade', 'Pregão, dispensa, concorrência e as demais modalidades da Lei 14.133.')}${atalhosBusca('modalidades')}<div id="mods">${loading(300)}</div>`;
   comStats((s) => {
     $('#mods').innerHTML = `<div class="row g-3">${[...s.porModalidade].sort((a, b) => b.total - a.total).map((m) => `
       <div class="col-sm-6 col-xl-4"><a class="tile" href="#busca?modalidade=${m.id}">
@@ -346,7 +353,7 @@ function pgPreco() {
     ['Até R$ 50 mil', '', 50000], ['R$ 50 mil a R$ 200 mil', 50000, 200000], ['R$ 200 mil a R$ 1 milhão', 200000, 1000000],
     ['R$ 1 a 5 milhões', 1000000, 5000000], ['R$ 5 a 20 milhões', 5000000, 20000000], ['Acima de R$ 20 milhões', 20000000, ''],
   ];
-  view.innerHTML = `${cabecalho('Por valor', 'Pelo valor total estimado pelo órgão. Licitações com orçamento sigiloso não aparecem aqui.')}
+  view.innerHTML = `${cabecalho('Por valor', 'Pelo valor total estimado pelo órgão. Licitações com orçamento sigiloso não aparecem aqui.')}${atalhosBusca('preco')}
     <div class="row g-3">${faixas.map(([nome, min, max]) => `
       <div class="col-sm-6 col-xl-4"><a class="tile" href="#busca?${new URLSearchParams({ valorMin: min, valorMax: max, ordenacao: '-valor' })}">
         <span class="ico tone-brand"><i class="bi bi-cash-stack"></i></span><div><div class="t">${nome}</div><div class="s">Ver licitações</div></div><i class="bi bi-chevron-right ms-auto text-muted"></i></a></div>`).join('')}</div>`;
@@ -363,12 +370,12 @@ async function preencherMunicipios(select, uf, sel) {
   select.disabled = false;
 }
 
-async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine filtros para encontrar oportunidades para sua empresa.') {
+async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine filtros para encontrar oportunidades para sua empresa.', atalho = 'busca') {
   const p = { q: '', uf: '', modalidade: '', municipio: '', status: 'recebendo_proposta', ordenacao: '-data', valorMin: '', valorMax: '', encerraAte: '', emItens: '', pagina: '1', ...params };
   if (p.emItens) p.status = 'recebendo_proposta';
   const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
   const abertas = p.status === 'recebendo_proposta';
-  view.innerHTML = `${cabecalho(titulo, sub)}
+  view.innerHTML = `${cabecalho(titulo, sub)}${atalhosBusca(atalho)}
     <form class="filters" id="fBusca">
       <div class="row g-2">
         <div class="col-lg-4"><div class="input-group"><input class="form-control" name="q" value="${esc(p.q)}" placeholder="${p.emItens ? 'Item (ex.: cartucho HP 664, papel A4)' : 'Palavra-chave (ex.: merenda, computador, obra)'}">
@@ -424,12 +431,12 @@ async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine fi
 }
 
 function pgVencendo(params) {
-  return pgBusca({ encerraAte: hojeISO(), ordenacao: 'encerramento', ...params }, 'Vencendo hoje', 'Propostas que fecham hoje, em ordem de horário.');
+  return pgBusca({ encerraAte: hojeISO(), ordenacao: 'encerramento', ...params }, 'Vencendo hoje', 'Propostas que fecham hoje, em ordem de horário.', 'vencendo');
 }
 
 function pgPerto(params) {
   const p = { raio: '50', q: '', pagina: '1', ...params };
-  view.innerHTML = `${cabecalho('Perto de você', 'Licitações abertas nos municípios ao seu redor. Sua localização não é salva.')}
+  view.innerHTML = `${cabecalho('Perto de você', 'Licitações abertas nos municípios ao seu redor. Sua localização não é salva.')}${atalhosBusca('perto')}
     <form class="filters" id="fPerto">
       <div class="row g-2 align-items-center">
         <div class="col-lg-5"><input class="form-control" name="q" value="${esc(p.q)}" placeholder="Palavra-chave (opcional)"></div>
@@ -629,7 +636,7 @@ function pgConta() {
   $('#corpo').innerHTML = `<div class="row g-4">
     <div class="col-lg-6"><form class="panel p-4 h-100" id="fPerfil">
       <div class="d-flex align-items-center gap-3 mb-4"><span class="avatar" style="width:48px;height:48px;font-size:1.1rem">${esc(USUARIO.nome.trim()[0]?.toUpperCase() || '?')}</span>
-        <div><div class="fw-semibold" style="color:var(--ink)">${esc(USUARIO.nome)}</div><div class="small text-muted">${esc(USUARIO.email)} · <span class="chip ${USUARIO.plano === 'pro' ? 'chip-amber' : ''}">${esc(USUARIO.planoInfo.nome)}</span></div></div></div>
+        <div><div class="fw-semibold" style="color:var(--ink)">${esc(USUARIO.nome)}</div><div class="small text-muted">${esc(USUARIO.email)} · <a href="#planos" class="chip ${USUARIO.plano === 'pro' ? 'chip-amber' : ''}" title="Ver planos">${esc(USUARIO.planoInfo.nome)}</a></div></div></div>
       <div class="mb-3"><label class="form-label small fw-medium">Nome</label><input class="form-control" name="nome" value="${esc(USUARIO.nome)}"></div>
       <div class="small fw-medium mb-2">Alterar senha</div>
       <div class="row g-2"><div class="col"><input class="form-control" type="password" name="senhaAtual" placeholder="Senha atual" autocomplete="current-password"></div>
@@ -3140,7 +3147,7 @@ function router() {
     rota = 'entrar';
   }
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
-  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: 'clientes', produtos: 'orcamentos' }[rota] || rota)));
+  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: 'clientes', produtos: 'orcamentos', planos: 'conta', vencendo: 'busca', perto: 'busca', estados: 'busca', modalidades: 'busca', preco: 'busca' }[rota] || rota)));
   bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
   bootstrap.Modal.getInstance('#detalheModal')?.hide();
   window.scrollTo(0, 0);

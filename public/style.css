@@ -256,3 +256,11 @@ mark { padding: 0 .15em; background: #fef3c7; border-radius: 3px; }
   .seg-tipo a { font-size: .8rem; padding: .5rem .25rem; white-space: normal; line-height: 1.2; }
   .seg-tipo a i { display: none; }
 }
+
+/* Atalhos da busca */
+.atalhos { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.atalhos::-webkit-scrollbar { display: none; }
+.atalhos a { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .35rem; padding: .45rem .85rem; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: .88rem; white-space: nowrap; }
+.atalhos a:hover { border-color: var(--brand); color: var(--brand); }
+.atalhos a.ativo { background: var(--brand); border-color: var(--brand); color: #fff; }
