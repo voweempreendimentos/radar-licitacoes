@@ -1400,34 +1400,39 @@ const NO_CELULAR = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const modoWhats = () => { const p = NO_CELULAR ? 'celular' : 'app'; try { return localStorage.getItem('modoWhats') || p; } catch { return p; } };
 
 async function pgProspeccao(params) {
-  view.innerHTML = `${cabecalho('Prospecção', 'Empresas que acabaram de vencer obras e precisam da proposta readequada. O agente encontra, você aprova e envia.')}<div id="corpo"></div>`;
+  view.innerHTML = `${cabecalho('Prospecção', 'Quem perdeu licitação (principalmente quem estava ganhando no lance) e quem acabou de vencer obras.')}<div id="corpo"></div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = vazio('bi-lock', 'Área restrita ao administrador.'); return; }
   const status = STATUS_LEAD[params.status] ? params.status : 'novo';
-  const tipo = params.tipo === 'desclassificado' ? 'desclassificado' : 'vencedor';
+  let tipoSalvo = ''; try { tipoSalvo = localStorage.getItem('prospTipo') || ''; } catch {}
+  const tipo = (params.tipo || tipoSalvo) === 'vencedor' ? 'vencedor' : 'desclassificado'; // padrão: quem perdeu
+  try { localStorage.setItem('prospTipo', tipo); } catch {}
   const servicoFiltro = params.servico || '';
   const setorFiltro = params.setor || '';
-  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
+  const ganhandoFiltro = tipo === 'desclassificado' && params.ganhando === '1';
+  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
   const viva = paginaViva();
   $('#corpo').innerHTML = `
-    <details class="panel p-3 mb-3" id="boxOferta"><summary class="fw-semibold" style="color:var(--ink);cursor:pointer"><i class="bi bi-sliders"></i> Sua oferta e filtros do agente</summary><div id="formOferta" class="mt-3">${loading(60)}</div></details>
-    <div id="painelResultados" class="mb-3"></div>
-    <div class="btn-group mb-2" role="group">
-      <a class="btn btn-sm ${tipo === 'vencedor' ? 'btn-primary' : 'btn-ghost'}" href="#prospeccao?tipo=vencedor"><i class="bi bi-trophy"></i> Venceram obras <span class="badge text-bg-light" data-tipo="vencedor"></span></a>
-      <a class="btn btn-sm ${tipo === 'desclassificado' ? 'btn-primary' : 'btn-ghost'}" href="#prospeccao?tipo=desclassificado"><i class="bi bi-x-octagon"></i> Desclassificadas e inabilitadas <span class="badge text-bg-light" data-tipo="desclassificado"></span></a>
+    <div class="seg-tipo mb-3" role="group">
+      <a class="${tipo === 'desclassificado' ? 'ativo' : ''}" href="#prospeccao?tipo=desclassificado"><i class="bi bi-x-octagon"></i> Perderam <span class="badge" data-tipo="desclassificado"></span></a>
+      <a class="${tipo === 'vencedor' ? 'ativo' : ''}" href="#prospeccao?tipo=vencedor"><i class="bi bi-trophy"></i> Venceram obras <span class="badge" data-tipo="vencedor"></span></a>
     </div>
-    <div class="small text-muted mb-2">${tipo === 'vencedor' ? 'Empresas que acabaram de vencer obras e precisam da proposta readequada.' : 'Empresas que perderam pregões e concorrências por documentação, proposta ou planilha — lidas das atas de sessão publicadas no PNCP.'}</div>
-    <div class="d-flex flex-wrap gap-1 mb-2" id="filtroSetores"></div>
-    <div class="d-flex flex-wrap gap-1 mb-2" id="filtroServicos"></div>
-    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-      <ul class="nav nav-pills p-1 rounded-3 d-inline-flex flex-wrap" style="background:#fff;border:1px solid var(--line)" id="abasLead">
-        ${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<li class="nav-item"><a class="nav-link ${k === status ? 'active' : ''}" href="${hashCom({ status: k })}">${t} <span class="badge text-bg-light" data-cont="${k}"></span></a></li>`).join('')}
-      </ul>
-      <input class="form-control form-control-sm" style="max-width:220px" id="qLead" placeholder="Filtrar empresa, cidade…" value="${esc(params.q || '')}">
-      <button class="btn btn-success btn-sm ms-auto" id="btnSeq" title="Uma empresa por vez: abre o WhatsApp com a mensagem pronta e já passa para a próxima"><i class="bi bi-whatsapp"></i> WhatsApp em sequência</button>
-      <button class="btn btn-primary btn-sm" id="btnProcurar"><i class="bi bi-search"></i> Procurar agora</button>
+    ${tipo === 'desclassificado' ? `<div class="d-flex gap-2 mb-3" id="boxGanhando"></div>` : ''}
+    <div class="abas-rolam mb-2" id="abasLead">
+      ${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<a class="${k === status ? 'ativo' : ''}" href="${hashCom({ status: k })}">${t} <span data-cont="${k}"></span></a>`).join('')}
+    </div>
+    <div class="row g-2 mb-2">
+      ${tipo === 'desclassificado' ? `<div class="col-6 col-md-3"><select class="form-select form-select-sm" id="selSetor" aria-label="Setor"></select></div>
+      <div class="col-6 col-md-3"><select class="form-select form-select-sm" id="selServico" aria-label="Serviço"></select></div>` : ''}
+      <div class="col-12 col-md"><input class="form-control form-control-sm" id="qLead" placeholder="Filtrar empresa, cidade…" value="${esc(params.q || '')}"></div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      <button class="btn btn-success btn-sm" id="btnSeq" title="Uma empresa por vez: abre o WhatsApp com a mensagem pronta e já passa para a próxima"><i class="bi bi-whatsapp"></i> WhatsApp em sequência</button>
+      <button class="btn btn-ghost btn-sm" id="btnProcurar"><i class="bi bi-search"></i> Procurar agora</button>
     </div>
     <div id="seqBox"></div>
-    <div id="jobBox"></div><div id="listaLeads">${loading(120)}</div>`;
+    <div id="jobBox"></div><div id="listaLeads">${loading(120)}</div>
+    <details class="panel p-3 mt-4 mb-2" id="boxResultados"><summary class="fw-semibold" style="color:var(--ink);cursor:pointer"><i class="bi bi-bar-chart"></i> Resultados dos contatos</summary><div id="painelResultados" class="mt-3"></div></details>
+    <details class="panel p-3 mb-3" id="boxOferta"><summary class="fw-semibold" style="color:var(--ink);cursor:pointer"><i class="bi bi-sliders"></i> Sua oferta e filtros do agente</summary><div id="formOferta" class="mt-3">${loading(60)}</div></details>`;
 
   // oferta
   const of = await api('/api/prospeccao/oferta');
@@ -1515,7 +1520,7 @@ async function pgProspeccao(params) {
     of.envioAutomatico = body.envioAutomatico;
     try { await api('/api/prospeccao/oferta', { method: 'PUT', body }); $('#msgOferta').innerHTML = '<span class="text-success">Salvo</span>'; } catch (err) { $('#msgOferta').innerHTML = `<span class="text-danger">${esc(err.message)}</span>`; }
   });
-  if (!of.assinatura || !of.telefone) $('#boxOferta').open = true;
+  if (!of.assinatura || !of.telefone) $('#boxOferta').querySelector('summary').insertAdjacentHTML('beforeend', ' <span class="badge text-bg-warning">preencha sua assinatura e telefone</span>');
 
   let dados;
   const desenharJob = (j) => {
@@ -1547,21 +1552,28 @@ async function pgProspeccao(params) {
         : `<div class="small text-muted">Ainda não há respostas nem clientes nesta lista. Quando uma empresa responder, marque o status dela como "Respondeu" ou "Cliente" para aparecer aqui.</div>`}`;
   };
   const carregar = async () => {
-    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
+    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, ganhando: ganhandoFiltro ? '1' : '', q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
     dados = d;
     if (!viva()) return;
     desenharResultados(r);
     for (const t of ['vencedor', 'desclassificado']) { const el = document.querySelector(`[data-tipo="${t}"]`); if (el) el.textContent = dados.porTipo?.[t] || ''; }
     for (const [k] of Object.entries(STATUS_LEAD)) { const el = document.querySelector(`[data-cont="${k}"]`); if (el) el.textContent = dados.contagem[k] || ''; }
     desenharJob(dados.job);
-    const pst = Object.entries(dados.porSetor || {});
-    $('#filtroSetores').innerHTML = tipo === 'vencedor' || pst.length < 2 && !setorFiltro ? '' : `<span class="small text-muted align-self-center me-1">Setor:</span>
-      <a class="chip text-decoration-none ${!setorFiltro ? 'chip-amber' : ''}" href="${hashCom({ setor: '' })}">Todos</a>
-      ${pst.sort((x, y) => y[1] - x[1]).map(([k, n]) => `<a class="chip text-decoration-none ${setorFiltro === k ? 'chip-amber' : ''}" href="${hashCom({ setor: k })}">${esc(dados.setores?.[k] || k)} <b>${n}</b>${dados.setoresAtivos?.length && !dados.setoresAtivos.includes(k) ? ' <span title="Setor desmarcado em Sua oferta">⊘</span>' : ''}</a>`).join('')}`;
-    const ps = Object.entries(dados.porServico || {});
-    $('#filtroServicos').innerHTML = tipo === 'vencedor' || ps.length < 2 ? '' : `<span class="small text-muted align-self-center me-1">Serviço:</span>
-      <a class="chip text-decoration-none ${!servicoFiltro ? 'chip-amber' : ''}" href="${hashCom({ servico: '' })}">Todos</a>
-      ${ps.sort((x, y) => y[1] - x[1]).map(([k, n]) => `<a class="chip text-decoration-none ${servicoFiltro === k ? 'chip-amber' : ''}" href="${hashCom({ servico: k })}">${esc(dados.servicos[k]?.nome || k)} <b>${n}</b>${dados.servicos[k]?.ativo === false ? ' <span title="Você marcou que não oferece">⊘</span>' : ''}</a>`).join('')}`;
+    if ($('#selSetor')) {
+      const pst = Object.entries(dados.porSetor || {}).sort((x, y) => y[1] - x[1]);
+      const sel = $('#selSetor');
+      sel.innerHTML = `<option value="">Todos os setores</option>${pst.map(([k, n]) => `<option value="${k}" ${setorFiltro === k ? 'selected' : ''}>${esc(dados.setores?.[k] || k)} (${n})${dados.setoresAtivos?.length && !dados.setoresAtivos.includes(k) ? ' ⊘' : ''}</option>`).join('')}`;
+      sel.onchange = () => { location.hash = hashCom({ setor: sel.value }); };
+      const ps = Object.entries(dados.porServico || {}).sort((x, y) => y[1] - x[1]);
+      const ss = $('#selServico');
+      ss.innerHTML = `<option value="">Todos os serviços</option>${ps.map(([k, n]) => `<option value="${k}" ${servicoFiltro === k ? 'selected' : ''}>${esc(dados.servicos[k]?.nome || k)} (${n})${dados.servicos[k]?.ativo === false ? ' ⊘' : ''}</option>`).join('')}`;
+      ss.onchange = () => { location.hash = hashCom({ servico: ss.value }); };
+    }
+    if ($('#boxGanhando')) {
+      const n = dados.ganhandoTotal || 0;
+      $('#boxGanhando').innerHTML = `<a class="filtro-ganhando ${ganhandoFiltro ? 'ativo' : ''}" href="${hashCom({ ganhando: ganhandoFiltro ? '' : '1' })}">
+        <i class="bi bi-trophy-fill"></i><span><b>${n}</b> estavam ganhando no lance (ou mais baratas que o vencedor) e perderam<small>${ganhandoFiltro ? 'mostrando só essas — toque para ver todas' : n ? 'toque para ver só essas' : 'nenhuma ainda nesta lista'}</small></span></a>`;
+    }
     const cx = dados.caixa || {};
     if ($('#caixaStatus')) $('#caixaStatus').innerHTML = !cx.configurada ? '<span class="text-muted">Precisa do e-mail (SMTP) configurado no Railway.</span>'
       : cx.erro ? `<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> ${esc(cx.erro)}</span>`
@@ -1578,6 +1590,7 @@ async function pgProspeccao(params) {
   };
   const cartaoLead = (l) => {
     const lic = l.licitacao, c = l.contato || {}, pv = l.previa, q = pv && QUALIDADE[pv.qualidade];
+    if (l.tipo !== 'vencedor') return cartaoPerdeu(l);
     return `<div class="panel p-3 mb-2" data-lead="${l.id}">
       <div class="d-flex flex-wrap gap-3">
         <div class="flex-grow-1" style="min-width:260px">
@@ -1602,6 +1615,41 @@ async function pgProspeccao(params) {
         ${l.resposta.trecho && l.resposta.tipo !== 'sair' ? `<div class="mt-1" style="white-space:pre-line">${esc(l.resposta.trecho.slice(0, 400))}${l.resposta.trecho.length > 400 ? '…' : ''}</div>` : ''}</div>` : ''}
       ${l.tipo !== 'vencedor' ? `<div class="small mt-2"><span class="chip" title="Setor da licitação"><i class="bi bi-tag"></i> ${esc(dados.setores?.[l.setor] || '')}</span> <span class="chip">${esc(dados.categorias?.[l.categoria] || '')}</span> → <span class="chip chip-amber">${esc(dados.servicos?.[l.servico]?.nome || '')}</span>${dados.servicos?.[l.servico]?.ativo === false ? ' <span class="text-danger small">(você marcou que não oferece)</span>' : ''}</div>` : ''}
       ${l.tipo !== 'vencedor' ? `<div class="small mt-2 p-2 rounded-2" style="background:var(--bg)"><b>Motivo:</b> ${l.motivo ? esc(l.motivo.slice(0, 500)) + (l.motivo.length > 500 ? '…' : '') : '<span class="text-muted">não registrado na ata — veja o documento</span>'}</div>` : ''}
+      <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
+        ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
+        ${c.fixos?.length ? `<span class="text-muted" title="Telefone fixo — normalmente sem WhatsApp"><i class="bi bi-telephone"></i> ${c.fixos.map(fmtTel).join(' · ')} <span class="chip">fixo</span></span>` : ''}
+        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}
+        ${c.email ? `<span title="${c.emailFonte ? `Fonte: ${esc(c.emailFonte)}` : ''}"><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailInvalido === c.email ? ' <span class="badge text-bg-danger" title="O e-mail voltou: endereço inválido ou caixa cheia">voltou</span>' : ''}${c.emailContador ? ' <span class="chip chip-amber" title="Parece ser o e-mail do escritório de contabilidade">contabilidade</span>' : ''}</span>` : ''}
+        ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
+        <span class="ms-auto d-flex flex-wrap gap-2">
+          ${l.tipo !== 'vencedor' ? '' : `<button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>`}
+          <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
+          <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
+        </span>
+      </div>
+      <div data-painel></div></div>`;
+  };
+  // card de quem perdeu: primeiro se estava ganhando no lance, o lance e o motivo
+  const cartaoPerdeu = (l) => {
+    const lic = l.licitacao, c = l.contato || {}, pv = l.previa, q = pv && QUALIDADE[pv.qualidade];
+    const ref = l.lanceOutro && l.lancePosicao === 1 ? `o 2º colocado ofereceu ${fmtR(l.lanceOutro)}` : l.lanceOutro ? `o melhor lance foi ${fmtR(l.lanceOutro)}` : '';
+    const homolog = l.valorHomologado && l.lance && l.lance < l.valorHomologado ? `o vencedor levou por ${fmtR(l.valorHomologado)}` : '';
+    return `<div class="panel p-3 mb-2 ${l.ganhandoLance ? 'card-ganhando' : ''}" data-lead="${l.id}">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        ${l.ganhandoLance ? `<span class="selo-ganhando"><i class="bi bi-trophy-fill"></i> ${l.lancePosicao === 1 ? `Estava ganhando no lance${l.lanceParticipantes ? ` · 1º de ${l.lanceParticipantes}` : ''}` : `Mais barata que o vencedor${l.lancePosicao ? ` · ${l.lancePosicao}º no lance` : ''}`}</span>`
+          : l.lancePosicao ? `<span class="chip">${l.lancePosicao}º de ${l.lanceParticipantes} no lance</span>` : ''}
+        <span class="badge ${l.tipo === 'inabilitada' ? 'text-bg-warning' : 'text-bg-danger'} ms-auto">${l.tipo === 'inabilitada' ? 'Inabilitada' : 'Desclassificada'}</span>
+      </div>
+      <div class="fw-semibold fs-6" style="color:var(--ink)">${esc(c.fantasia || l.empresa)} ${l.porte ? `<span class="chip">${esc(l.porte)}</span>` : ''}</div>
+      <div class="small text-muted">${c.fantasia ? `${esc(l.empresa)} · ` : ''}CNPJ ${esc(fmtDoc(l.cnpj))}${c.cidade ? ` · ${esc(c.cidade)}/${esc(c.uf)}` : ''}</div>
+      ${l.lance ? `<div class="mt-2"><span class="small text-muted">Lance:</span> <b style="color:var(--ink)">${fmtR(l.lance)}</b>${ref || homolog ? ` <span class="small text-muted">· ${[ref, homolog].filter(Boolean).join(' · ')}</span>` : ''}</div>` : ''}
+      <div class="small mt-2 p-2 rounded-2" style="background:var(--bg)"><b>Perdeu por:</b> ${l.motivo ? esc(l.motivo.slice(0, 260)) + (l.motivo.length > 260 ? '…' : '') : '<span class="text-muted">motivo não escrito na ata — veja o documento</span>'}</div>
+      <div class="small text-muted mt-2">${esc(String(lic.objeto || '').replace(/^\[[^\]]+\]\s*-\s*/, '').slice(0, 140))}${String(lic.objeto || '').length > 140 ? '…' : ''}</div>
+      <div class="small text-muted">${esc(lic.orgao)} · ${esc(lic.municipio)}/${esc(lic.uf)} · ${fmtDia(l.dataResultado)} · <a href="${esc(lic.linkPncp)}" target="_blank" rel="noopener">PNCP</a>${l.ataUrl ? ` · <a href="${esc(l.ataUrl)}" target="_blank" rel="noopener">ata</a>` : ''}</div>
+      <div class="small mt-2">Oferecer: <span class="chip chip-amber">${esc(dados.servicos?.[l.servico]?.nome || '')}</span>${dados.servicos?.[l.servico]?.ativo === false ? ' <span class="text-danger small">(você marcou que não oferece)</span>' : ''}</div>
+      ${l.resposta && l.resposta.tipo !== 'voltou' ? `<div class="small mt-2 p-2 rounded-2 ${l.resposta.tipo === 'sair' ? 'text-muted' : ''}" style="background:${l.resposta.tipo === 'sair' ? 'var(--bg)' : '#e8f7ee'}">
+        <b>${l.resposta.tipo === 'sair' ? '<i class="bi bi-slash-circle"></i> Pediu para não receber mais' : '<i class="bi bi-reply"></i> Respondeu'}</b> ${fmtData(l.resposta.data)} · ${esc(l.resposta.de || '')}
+        ${l.resposta.trecho && l.resposta.tipo !== 'sair' ? `<div class="mt-1" style="white-space:pre-line">${esc(l.resposta.trecho.slice(0, 400))}${l.resposta.trecho.length > 400 ? '…' : ''}</div>` : ''}</div>` : ''}
       <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
         ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
         ${c.fixos?.length ? `<span class="text-muted" title="Telefone fixo — normalmente sem WhatsApp"><i class="bi bi-telephone"></i> ${c.fixos.map(fmtTel).join(' · ')} <span class="chip">fixo</span></span>` : ''}

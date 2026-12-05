@@ -138,3 +138,16 @@ test('itens colados do Excel (com cabeçalho e números brasileiros)', () => {
   const r = itensDeTexto('Descrição\tUnidade\tQuantidade\tCusto\tReferência\nPapel A4\tresma\t1.200\t21,50\tR$ 32,00');
   assert.deepEqual([r[0].descricao, r[0].quantidade, r[0].custo, r[0].referencia], ['Papel A4', 1200, 21.5, 32]);
 });
+
+test('atas: lance e posição da desclassificada na disputa (Digifred com coluna Dif.% e Portal de Compras)', () => {
+  const digifred = lerAta(['LOTE 1 - ADJUDICADO', 'Item: 1 Unidade: UNIDADE Marca: Obra', 'CLASSIFICAÇÃO', 'Razão Social Num Documento Oferta Inicial Oferta Final Dif.(%) ME',
+    '1 MOISES S DA SILVA FILHO 012 34.182.464/0001-88 1.153.359,33 1.153.359,33 Sim', 'DESCLASSIFICADOS', 'Razão Social Num Documento Oferta Inicial Oferta Final Dif.(%) ME',
+    'INABILITADOS', 'Razão Social Num Documento Oferta Inicial Oferta Final Dif.(%) ME',
+    'D&N ENGENHARIA LTDA 852 15.151.287/0001-28 742.020,14 742.020,14 Não',
+    'LIDER CONSERVACAO E SERVICOS 711 47.684.608/0001-46 950.000,00 950.000,00 28,03 Sim', 'MOVIMENTOS DO LOTE']);
+  const dn = digifred.find((e) => e.cnpj === '15151287000128');
+  assert.deepEqual([dn.lance, dn.posicao, dn.participantes, dn.menorOutro], [742020.14, 1, 3, 950000]);
+  assert.equal(digifred.find((e) => e.cnpj === '47684608000146').lance, 950000); // 28,03 é a diferença em %, não o lance
+  const licitar = lerAta(['Fornecedor JL SOLUCOES LTDA, CNPJ 52.555.529/0001-75 teve a proposta', 'desclassificada, melhor lance: R$ 9.000,0000. Motivo: Considerando o item 1.2']);
+  assert.equal(licitar[0].lance, 9000);
+});

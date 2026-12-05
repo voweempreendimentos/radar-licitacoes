@@ -394,7 +394,7 @@ app.get('/api/clientes/:id/documentos/:did/arquivo', ...meu((req, res) => {
 /* ---------- Agente de prospecção (só administrador) ---------- */
 const urlBase = (req) => process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
 const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
-app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || ''), setor: String(req.query.setor || '') }) })));
+app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || ''), setor: String(req.query.setor || ''), ganhando: req.query.ganhando === '1' ? '1' : '' }) })));
 // Resumo diário: prévia (HTML) e envio agora
 app.get('/api/prospeccao/resumo', ...admin((req, res) => res.type('html').send(resumo.html(resumo.dados(), urlBase(req)))));
 app.post('/api/prospeccao/resumo', ...admin(async (req, res) => res.json(await resumo.enviar(urlBase(req)))));
@@ -478,6 +478,8 @@ app.listen(PORT, () => {
     prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message));
   };
   setTimeout(rodarProspeccao, 15 * 60_000);
+  // lances das desclassificadas que já estavam no banco antes dessa leitura existir (relê as atas uma vez)
+  setTimeout(() => prospeccao.completarLances(200).then((r) => r.atas && console.log('[prospeccao] lances completados', r)).catch((e) => console.error('[prospeccao] lances', e.message)), 2 * 60_000);
   // Atas de sessão (desclassificadas): rodada extra a cada 6 horas
   setInterval(() => {
     if (lic.sync.rodando || process.env.PROSPECCAO_DESLIGADA) return;

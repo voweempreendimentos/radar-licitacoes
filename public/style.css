@@ -229,3 +229,21 @@ mark { padding: 0 .15em; background: #fef3c7; border-radius: 3px; }
   .tabela-cartoes td[data-calc] { font-size: .9rem; }
   .tabela-cartoes td[data-l="Na referência"] { grid-column: 1 / -1; }
 }
+
+/* Prospecção: seletor Perderam / Venceram, abas que rolam no celular, destaque de quem estava ganhando no lance */
+.seg-tipo { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; gap: 4px; }
+.seg-tipo a { flex: 1; text-align: center; padding: .55rem .5rem; border-radius: 9px; text-decoration: none; color: var(--ink-2); font-weight: 600; font-size: .95rem; white-space: nowrap; }
+.seg-tipo a.ativo { background: var(--brand); color: #fff; }
+.seg-tipo .badge { background: rgba(0,0,0,.08); color: inherit; font-weight: 600; }
+.seg-tipo a.ativo .badge { background: rgba(255,255,255,.25); }
+.abas-rolam { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+.abas-rolam::-webkit-scrollbar { display: none; }
+.abas-rolam a { flex: 0 0 auto; padding: .35rem .8rem; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); text-decoration: none; font-size: .875rem; white-space: nowrap; }
+.abas-rolam a.ativo { background: var(--ink); border-color: var(--ink); color: #fff; }
+.abas-rolam a span:not(:empty) { font-weight: 700; margin-left: 2px; }
+.filtro-ganhando { flex: 1; display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; border-radius: 12px; border: 1px solid #f5d28a; background: var(--amber-50); color: var(--ink); text-decoration: none; }
+.filtro-ganhando i { font-size: 1.4rem; color: #d97706; }
+.filtro-ganhando small { display: block; color: var(--muted); }
+.filtro-ganhando.ativo { background: #fde9b8; border-color: #d97706; }
+.selo-ganhando { display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .6rem; border-radius: 999px; background: #fde9b8; color: #92400e; font-weight: 700; font-size: .8rem; }
+.card-ganhando { border-left: 4px solid #d97706 !important; }
