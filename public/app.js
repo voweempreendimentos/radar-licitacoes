@@ -222,28 +222,40 @@ async function abrirDetalhe(it, { resumo = false } = {}) {
 /* ---------- Resumo da licitação para o WhatsApp ---------- */
 function textoResumoZap(it, itens, max = 30) {
   const cap = (t) => String(t || '').replace(/\s+/g, ' ').trim();
-  const curto = (t, n) => { const x = cap(t); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
+  const curto = (t, n) => { const x = cap(t); return x.length > n ? `${x.slice(0, n - 1).replace(/[\s,;.:-]+\S*$/, '')}…` : x; };
+  // TEXTO TODO EM MAIÚSCULAS fica difícil de ler no celular: vira "Texto em frase"
+  const frase = (t) => { const x = cap(t); return x.length > 12 && x === x.toUpperCase() ? x.toLowerCase().replace(/(^|[.!?]\s+)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/(?<!\p{L})(btus?|pmoc|led|pvc|abnt|nbr|epi|usb|hd|ssd|ram|gb|tb|kva|kw|r-\d+\w*)(?!\p{L})/giu, (w) => w.toUpperCase()) : x; };
+  const unid = (u, q) => {
+    const x = cap(u).toLowerCase();
+    if (!x || /^(unidade|und?|un\.?|unid\.?)$/.test(x)) return q === 1 ? 'unidade' : 'unidades';
+    if (/^servi[cç]os?$/.test(x)) return q === 1 ? 'serviço' : 'serviços';
+    if (/^horas?$/.test(x)) return q === 1 ? 'hora' : 'horas';
+    return x;
+  };
+  const porUnid = (u) => { const x = cap(u).toLowerCase(); return !x || x.length > 10 || /^(unidade|und?|un\.?|unid\.?)$/.test(x) ? 'un.' : x.replace(/s$/, ''); };
   const objeto = cap(it.objeto).replace(/^\[[^\]]+\]\s*-\s*/, '');
   const total = itens.reduce((s, i) => s + (Number(i.valorTotal) || 0), 0);
   const linhas = [
     `*${cap(it.modalidade)} ${cap(it.titulo).replace(/^Edital\s*/i, '')}*`,
-    `🏛️ ${cap(it.orgao)} — ${cap(it.municipio)}/${it.uf}`,
+    `${cap(it.orgao)} — ${cap(it.municipio)}/${it.uf}`,
     '',
-    `📌 *Objeto:* ${curto(objeto, 400)}`,
+    `*Objeto:* ${curto(objeto, 400)}`,
     '',
     `📅 *Propostas até:* ${fmtData(it.encerramentoPropostas)}`,
-    it.aberturaPropostas ? `🟢 *Abertura:* ${fmtData(it.aberturaPropostas)}` : null,
     `💰 *Valor estimado:* ${it.valor ? fmtMoeda(it.valor) : total ? fmtMoeda(total) : 'sigiloso / não informado'}`,
     it.srp ? '📋 Registro de preços' : null,
   ].filter((l) => l != null);
   if (itens.length) {
-    linhas.push('', `*Itens (${itens.length}):*`);
+    linhas.push('', '━━━━━━━━━━━━', `*ITENS (${itens.length})*`, '━━━━━━━━━━━━');
     for (const i of itens.slice(0, max)) {
-      const ref = i.orcamentoSigiloso ? 'valor sigiloso' : i.valorUnitarioEstimado ? `ref. ${fmtMoeda(i.valorUnitarioEstimado)}/${/^(unidade|und?|un\.?)$/i.test(cap(i.unidadeMedida)) || cap(i.unidadeMedida).length > 10 || !cap(i.unidadeMedida) ? 'un.' : cap(i.unidadeMedida).toLowerCase()}` : '';
-      const ben = /exclusiv|cota/i.test(i.tipoBeneficioNome || '') ? ` · _${cap(i.tipoBeneficioNome)}_` : '';
-      linhas.push(`${i.numeroItem}) ${curto(i.descricao, 110)} — ${fmtNum(i.quantidade)} ${cap(i.unidadeMedida)}${ref ? ` · ${ref}` : ''}${ben}`);
+      const q = Number(i.quantidade) || 0;
+      const valores = i.orcamentoSigiloso ? 'Valor sigiloso'
+        : i.valorUnitarioEstimado ? `${fmtMoeda(i.valorUnitarioEstimado)}/${porUnid(i.unidadeMedida)}${i.valorTotal && q > 1 ? ` · total ${fmtMoeda(i.valorTotal)}` : ''}` : '';
+      const ben = /exclusiv|cota/i.test(i.tipoBeneficioNome || '') ? `_${cap(i.tipoBeneficioNome)}_` : '';
+      linhas.push('', `*${i.numeroItem}.* ${curto(frase(i.descricao), 130)}`, `     ${fmtNum(q)} ${unid(i.unidadeMedida, q)}${valores ? ` · ${valores}` : ''}`);
+      if (ben) linhas.push(`     ${ben}`);
     }
-    if (itens.length > max) linhas.push(`… e mais ${itens.length - max} itens (lista completa no edital)`);
+    if (itens.length > max) linhas.push('', `… e mais ${itens.length - max} itens (lista completa no edital)`);
   }
   if (it.linkPncp) linhas.push('', `🔗 ${it.linkPncp}`);
   return linhas.join('\n').trim();
@@ -263,7 +275,7 @@ function mostrarResumoZap(it, itens) {
       ${navigator.share ? '<button class="btn btn-outline-secondary btn-sm" id="zapShare"><i class="bi bi-share"></i> Compartilhar</button>' : ''}
       <span class="small text-muted align-self-center">Você pode editar o texto antes de enviar.</span></div></div>`;
   const ta = $('#zapTexto');
-  const atualizarLink = () => { $('#zapAbrir').href = `https://wa.me/?text=${encodeURIComponent(ta.value)}`; };
+  const atualizarLink = () => { $('#zapAbrir').href = `https://api.whatsapp.com/send?text=${encodeURIComponent(ta.value)}`; };
   const gerar = (n) => { ta.value = textoResumoZap(it, itens, n); atualizarLink(); };
   gerar(max);
   ta.addEventListener('input', atualizarLink);
