@@ -298,3 +298,5 @@ mark { padding: 0 .15em; background: #fef3c7; border-radius: 3px; }
 .ia-alerta .ia-tit i { color: #ea580c; }
 .ia-oportunidade { background: #f0fdfa; border-radius: 10px; padding: .55rem .75rem; border-top: 0; margin: .4rem 0; }
 .ia-oportunidade .ia-tit i { color: var(--brand); }
+.btn-ia-mini { background: linear-gradient(135deg, #7c3aed, #0f766e); color: #fff; border: 0; font-weight: 600; }
+.btn-ia-mini:hover, .btn-ia-mini:focus { color: #fff; filter: brightness(1.08); }

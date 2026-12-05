@@ -128,6 +128,7 @@ function cardLicitacao(it, q) {
         <span class="${it.valor ? 'valor' : ''}">${fmtMoeda(it.valor)}</span>
         <div class="acoes">
           ${it.linkPncp ? `<a class="btn btn-sm btn-ghost" href="${esc(it.linkPncp)}" target="_blank" rel="noopener">PNCP <i class="bi bi-box-arrow-up-right"></i></a>` : ''}
+          ${USUARIO ? `<button class="btn btn-sm btn-ia-mini" data-ia="${esc(it.id)}" title="Resumo do edital com IA: o que entregar, documentos, prazos e riscos"><i class="bi bi-stars"></i> IA</button>` : ''}
           <button class="btn btn-sm btn-ghost" data-zap="${esc(it.id)}" title="Resumo dos itens para mandar no WhatsApp"><i class="bi bi-whatsapp text-success"></i></button>
           <button class="btn btn-sm btn-outline-primary" data-det="${esc(it.id)}">Ver detalhes</button>
         </div>
@@ -152,6 +153,8 @@ function bindLista(container, items) {
     }
     const zap = e.target.closest('[data-zap]');
     if (zap) { abrirDetalhe(byId[zap.dataset.zap], { resumo: true }); return; }
+    const ia = e.target.closest('[data-ia]');
+    if (ia) { abrirDetalhe(byId[ia.dataset.ia], { ia: true }); return; }
     const det = e.target.closest('[data-det]');
     if (det) abrirDetalhe(byId[det.dataset.det]);
   });
@@ -224,23 +227,25 @@ async function pedirResumoIA(it, box, botao, { refazer = false } = {}) {
   finally { botao.disabled = false; }
 }
 
-function ligarResumoIA(it) {
+function ligarResumoIA(it, { abrir = false } = {}) {
   const box = $('#detIA'), botao = $('#btnIA');
   if (!box || !botao) return;
   let pronto = false;
-  botao.addEventListener('click', async () => {
-    if (pronto) { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
+  const pedir = async () => {
+    if (pronto) { box.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     pronto = await pedirResumoIA(it, box, botao);
-  });
-  // se já foi resumida antes, mostra na hora (sem gastar nova consulta)
+  };
+  botao.addEventListener('click', pedir);
+  // se já foi resumida antes, mostra na hora (sem gastar nova consulta); veio do botão IA da busca: já começa
   api(`/api/ia/resumo/${encodeURIComponent(it.id)}`).then((r) => {
     if (!box.isConnected) return;
-    if (r.resumo) { pronto = true; mostrarResumoIA(it, box, botao, r); }
+    if (r.resumo) { pronto = true; mostrarResumoIA(it, box, botao, r); if (abrir) setTimeout(() => box.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); }
+    else if (abrir) pedir();
     else if (!r.configurada) botao.title = 'A IA ainda não está ligada (falta ANTHROPIC_API_KEY no Railway)';
-  }).catch(() => {});
+  }).catch(() => { if (abrir) pedir(); });
 }
 
-async function abrirDetalhe(it, { resumo = false } = {}) {
+async function abrirDetalhe(it, { resumo = false, ia = false } = {}) {
   $('#detTitulo').textContent = `${it.titulo} — ${it.orgao}`;
   const info = [
     ['Órgão', `${it.orgao} (CNPJ ${it.orgaoCnpj})`], ['Unidade', it.unidade], ['Local', `${it.municipio}/${it.uf}`],
@@ -268,7 +273,7 @@ async function abrirDetalhe(it, { resumo = false } = {}) {
   $('#btnPrecificar').addEventListener('click', (e) => { e.target.disabled = true; criarPlanilhaDeLicitacao(it); });
   $('#btnOrcar').addEventListener('click', (e) => { e.target.disabled = true; criarOrcamentoDeLicitacao(it); });
   $('#btnProdutos').addEventListener('click', (e) => { e.target.disabled = true; criarPrecosDeLicitacao(it); });
-  ligarResumoIA(it);
+  ligarResumoIA(it, { abrir: ia });
 
   const base = `/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}`;
   api(`${base}/arquivos`).then((arqs) => {
