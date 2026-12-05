@@ -214,3 +214,18 @@ mark { padding: 0 .15em; background: #fef3c7; border-radius: 3px; }
 .soltar i { font-size: 2rem; color: var(--brand); }
 .soltar:hover, .soltar.arrastando { border-color: var(--brand); background: var(--brand-50); }
 .pronto { border-color: var(--brand-100); }
+
+/* Celular: tabela de itens de produtos vira um cartão por item */
+@media (max-width: 767.98px) {
+  .tabela-cartoes thead { display: none; }
+  .tabela-cartoes, .tabela-cartoes tbody { display: block; }
+  .tabela-cartoes tr[data-i] { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem .6rem; padding: .75rem; border-bottom: 1px solid var(--line, #e5e7eb); position: relative; }
+  .tabela-cartoes tr[data-i] > td { display: block; border: 0; padding: 0 !important; text-align: left !important; }
+  .tabela-cartoes td[data-l]::before { content: attr(data-l); display: block; font-size: .72rem; color: #6b7280; margin-bottom: .1rem; }
+  .tabela-cartoes td[data-l="Descrição"] { grid-column: 1 / -1; padding-right: 2.2rem !important; }
+  .tabela-cartoes td .form-control { width: 100% !important; min-width: 0 !important; font-size: 16px; } /* 16px evita o zoom do iPhone ao digitar */
+  .tabela-cartoes tr[data-i] > td.cel-num { display: none; }
+  .tabela-cartoes td.cel-del { position: absolute; top: .55rem; right: .4rem; }
+  .tabela-cartoes td[data-calc] { font-size: .9rem; }
+  .tabela-cartoes td[data-l="Na referência"] { grid-column: 1 / -1; }
+}

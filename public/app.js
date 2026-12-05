@@ -575,9 +575,11 @@ function pgConta() {
         <button type="button" class="btn btn-ghost" id="testarWpp" ${USUARIO.whatsappConfigurado ? '' : 'disabled'}>Enviar teste</button></div>
       <div class="msg mt-2"></div>
     </form></div></div>
+    <div class="panel p-4 mt-4" id="boxApp"></div>
     <h2 class="section-title">Dados da empresa <span class="small text-muted fw-normal">saem no cabeçalho e na assinatura das propostas em PDF</span></h2>
     <div id="boxEmpConta">${formEmpresa(USUARIO.empresa || {})}</div>`;
   ligarFormEmpresa($('#boxEmpConta'));
+  montarCardApp($('#boxApp'));
 
   const salvar = (form, campos) => async (e) => {
     e.preventDefault();
@@ -1394,7 +1396,8 @@ const linkWhats = (numero, texto, modo) => {
   const q = `phone=55${numero}&text=${encodeURIComponent(texto)}`;
   return modo === 'app' ? `whatsapp://send?${q}` : modo === 'web' ? `https://web.whatsapp.com/send?${q}` : `https://wa.me/55${numero}?text=${encodeURIComponent(texto)}`;
 };
-const modoWhats = () => { try { return localStorage.getItem('modoWhats') || 'app'; } catch { return 'app'; } };
+const NO_CELULAR = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const modoWhats = () => { const p = NO_CELULAR ? 'celular' : 'app'; try { return localStorage.getItem('modoWhats') || p; } catch { return p; } };
 
 async function pgProspeccao(params) {
   view.innerHTML = `${cabecalho('Prospecção', 'Empresas que acabaram de vencer obras e precisam da proposta readequada. O agente encontra, você aprova e envia.')}<div id="corpo"></div>`;
@@ -1806,7 +1809,7 @@ async function pgProdutos(params) {
         <span class="small text-muted">Preencha o <b>custo do fornecedor</b> de cada item; o resto é calculado. Margem, frete e IPI podem ser ajustados por item.</span></div>
       <div id="pColar" class="panel p-3 mb-2 d-none"><div class="small text-muted mb-1">Copie as colunas do Excel (descrição, unidade, quantidade, custo e, se tiver, valor de referência) e cole abaixo:</div>
         <textarea class="form-control form-control-sm" rows="5" id="pColarTxt"></textarea><button class="btn btn-sm btn-primary mt-2" id="pColarOk">Adicionar itens</button></div>
-      <div class="panel table-responsive"><table class="table table-sm small align-middle mb-0" id="pTabela"><thead><tr class="text-muted">
+      <div class="panel table-responsive"><table class="table table-sm small align-middle mb-0 tabela-cartoes" id="pTabela"><thead><tr class="text-muted">
         <th class="ps-3 fw-medium">#</th><th class="fw-medium" style="min-width:220px">Descrição</th><th class="fw-medium">Marca</th><th class="fw-medium">Und</th><th class="fw-medium">Qtd</th>
         <th class="fw-medium">Custo unit.</th><th class="fw-medium">IPI %</th><th class="fw-medium">Frete unit.</th><th class="fw-medium">Margem %</th><th class="fw-medium">Referência</th>
         <th class="fw-medium text-end">Preço venda</th><th class="fw-medium text-end">Preço mínimo</th><th class="fw-medium">Na referência</th><th class="pe-3"></th></tr></thead><tbody></tbody></table></div>
@@ -1817,18 +1820,18 @@ async function pgProdutos(params) {
         <div class="small text-muted mt-1">Razão social, CNPJ, endereço e assinatura vêm de <a href="#conta">Minha conta → Dados da empresa</a>.</div></div>`;
     desenharLinhas(); desenharCalculo(); ligar();
   };
-  const linha = (i, k) => `<tr data-i="${k}"><td class="ps-3 text-muted">${esc(i.numero)}</td>
-      <td><textarea class="form-control form-control-sm" rows="1" data-it="descricao" style="min-width:220px">${esc(i.descricao)}</textarea></td>
-      <td><input class="form-control form-control-sm" data-it="marca" value="${esc(i.marca || '')}" style="width:90px"></td>
-      <td><input class="form-control form-control-sm" data-it="unidade" value="${esc(i.unidade || '')}" style="width:60px"></td>
-      <td><input class="form-control form-control-sm" data-it="quantidade" value="${esc(String(i.quantidade).replace('.', ','))}" style="width:70px"></td>
-      <td><input class="form-control form-control-sm ${i.custo > 0 ? '' : 'border-warning'}" data-it="custo" value="${i.custo ? esc(String(i.custo).replace('.', ',')) : ''}" style="width:90px" placeholder="R$"></td>
-      <td><input class="form-control form-control-sm" data-it="ipi" value="${i.ipi ? esc(String(i.ipi).replace('.', ',')) : ''}" style="width:55px"></td>
-      <td><input class="form-control form-control-sm" data-it="frete" value="${i.frete != null ? esc(String(i.frete).replace('.', ',')) : ''}" style="width:75px" data-auto-frete></td>
-      <td><input class="form-control form-control-sm" data-it="margem" value="${i.margem != null ? esc(String(i.margem).replace('.', ',')) : ''}" style="width:60px" placeholder="${esc(String(O.config.margem).replace('.', ','))}"></td>
-      <td><input class="form-control form-control-sm" data-it="referencia" value="${i.referencia != null ? esc(String(i.referencia).replace('.', ',')) : ''}" style="width:90px"></td>
-      <td class="text-end fw-semibold" data-calc="preco" style="color:var(--ink)"></td><td class="text-end" data-calc="minimo"></td><td data-calc="ref"></td>
-      <td class="pe-3"><button class="btn btn-sm btn-ghost text-danger" data-del-item title="Remover"><i class="bi bi-x-lg"></i></button></td></tr>`;
+  const linha = (i, k) => `<tr data-i="${k}"><td class="ps-3 text-muted cel-num">${esc(i.numero)}</td>
+      <td data-l="Descrição"><textarea class="form-control form-control-sm" rows="1" data-it="descricao" style="min-width:220px">${esc(i.descricao)}</textarea></td>
+      <td data-l="Marca"><input class="form-control form-control-sm" data-it="marca" value="${esc(i.marca || '')}" style="width:90px"></td>
+      <td data-l="Unidade"><input class="form-control form-control-sm" data-it="unidade" value="${esc(i.unidade || '')}" style="width:60px"></td>
+      <td data-l="Qtd"><input class="form-control form-control-sm" data-it="quantidade" value="${esc(String(i.quantidade).replace('.', ','))}" style="width:70px"></td>
+      <td data-l="Custo unit."><input class="form-control form-control-sm ${i.custo > 0 ? '' : 'border-warning'}" data-it="custo" value="${i.custo ? esc(String(i.custo).replace('.', ',')) : ''}" style="width:90px" placeholder="R$"></td>
+      <td data-l="IPI %"><input class="form-control form-control-sm" data-it="ipi" value="${i.ipi ? esc(String(i.ipi).replace('.', ',')) : ''}" style="width:55px"></td>
+      <td data-l="Frete unit."><input class="form-control form-control-sm" data-it="frete" value="${i.frete != null ? esc(String(i.frete).replace('.', ',')) : ''}" style="width:75px" data-auto-frete></td>
+      <td data-l="Margem %"><input class="form-control form-control-sm" data-it="margem" value="${i.margem != null ? esc(String(i.margem).replace('.', ',')) : ''}" style="width:60px" placeholder="${esc(String(O.config.margem).replace('.', ','))}"></td>
+      <td data-l="Referência"><input class="form-control form-control-sm" data-it="referencia" value="${i.referencia != null ? esc(String(i.referencia).replace('.', ',')) : ''}" style="width:90px"></td>
+      <td class="text-end fw-semibold" data-l="Preço venda" data-calc="preco" style="color:var(--ink)"></td><td class="text-end" data-l="Preço mínimo" data-calc="minimo"></td><td data-l="Na referência" data-calc="ref"></td>
+      <td class="pe-3 cel-del"><button class="btn btn-sm btn-ghost text-danger" data-del-item title="Remover"><i class="bi bi-x-lg"></i></button></td></tr>`;
   const desenharLinhas = () => { $('#pTabela tbody').innerHTML = O.itens.length ? O.itens.map(linha).join('') : `<tr><td colspan="14">${vazio('bi-box-seam', 'Nenhum item. Clique em "Item" ou "Colar do Excel".')}</td></tr>`; };
   const desenharCalculo = () => {
     const c = O.calculo, pc = c.percentuais;
@@ -2852,6 +2855,26 @@ $('#topSearch').addEventListener('submit', (e) => {
   e.preventDefault();
   location.hash = 'busca?' + new URLSearchParams({ q: e.target.q.value });
 });
+
+// ---- App no celular (PWA) ----
+let pedidoInstalar = null;
+const appInstalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalar = e; const b = $('#boxApp'); if (b) montarCardApp(b); });
+window.addEventListener('appinstalled', () => { pedidoInstalar = null; toast('App instalado! Procure o ícone "Radar" na tela inicial.'); const b = $('#boxApp'); if (b) montarCardApp(b); });
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+
+function montarCardApp(box) {
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const titulo = '<div class="d-flex align-items-center gap-2 mb-2"><i class="bi bi-phone fs-5" style="color:var(--brand,#0f766e)"></i><span class="fw-semibold" style="color:var(--ink)">App no celular</span></div>';
+  let corpo;
+  if (appInstalado()) corpo = '<div class="small text-success"><i class="bi bi-check-circle"></i> Você está usando o app instalado.</div>';
+  else if (pedidoInstalar) corpo = '<p class="small text-muted mb-3">Instale o Radar como app: fica com ícone na tela inicial e abre em tela cheia, sem a barra do navegador.</p><button class="btn btn-primary" id="btnInstalar"><i class="bi bi-download"></i> Instalar app</button>';
+  else if (ios) corpo = '<ol class="small text-muted ps-3 mb-0"><li>Abra este site no <b>Safari</b>.</li><li>Toque em <b>Compartilhar</b> <i class="bi bi-box-arrow-up"></i> (embaixo da tela).</li><li>Escolha <b>Adicionar à Tela de Início</b> e toque em <b>Adicionar</b>.</li></ol>';
+  else corpo = '<ol class="small text-muted ps-3 mb-0"><li>Abra este site no <b>Chrome</b> do celular.</li><li>Toque no menu <b>⋮</b> (canto de cima).</li><li>Escolha <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</li></ol><div class="small text-muted mt-2">No computador, o Chrome e o Edge mostram um ícone de instalar na barra de endereço.</div>';
+  box.innerHTML = titulo + corpo;
+  const b = box.querySelector('#btnInstalar');
+  if (b) b.addEventListener('click', async () => { const p = pedidoInstalar; if (!p) return; p.prompt(); await p.userChoice.catch(() => {}); pedidoInstalar = null; montarCardApp(box); });
+}
 
 (async () => {
   try { META = await api('/api/meta'); } catch {}
