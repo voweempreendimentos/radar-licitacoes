@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="tema">#0F766E</color>
+    <color name="fundo">#F6F8FA</color>
+    <string name="asset_statements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://radar-licitacoes-production-7f8cbe7e.up.railway.app\" } }]</string>
+</resources>

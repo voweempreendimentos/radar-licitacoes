@@ -33,6 +33,11 @@ const precos = await import('./lib/precos.js');
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '100kb' }));
+// Liga o app Android (TWA) ao site: com isso o app abre em tela cheia, sem barra de endereço.
+// A impressão digital é da chave que assina o APK (android/radar.jks, fora do Git); ANDROID_SHA256 troca sem mexer no código.
+const ANDROID_SHA256 = (process.env.ANDROID_SHA256 || '94:5D:89:00:16:D8:3B:3A:29:F7:05:9A:86:C8:3F:51:A5:6B:5D:EA:5C:46:BF:AD:64:B5:08:F8:5E:48:FF:EE').split(',').map((x) => x.trim()).filter(Boolean);
+app.get('/.well-known/assetlinks.json', (req, res) => res.json([{ relation: ['delegate_permission/common.handle_all_urls'],
+  target: { namespace: 'android_app', package_name: 'app.radarlicitacoes.twa', sha256_cert_fingerprints: ANDROID_SHA256 } }]));
 app.use(express.static('public'));
 app.use('/vendor/bootstrap', express.static('node_modules/bootstrap/dist'));
 app.use('/vendor/bootstrap-icons', express.static('node_modules/bootstrap-icons/font'));

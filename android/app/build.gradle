@@ -1,0 +1,32 @@
+plugins { id 'com.android.application' }
+
+// Site que o app abre (TWA = o Chrome abre o Radar em tela cheia, como app)
+def SITE = 'radar-licitacoes-production-7f8cbe7e.up.railway.app'
+
+android {
+    namespace 'app.radarlicitacoes.twa'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.radarlicitacoes.twa'
+        minSdk 21
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        manifestPlaceholders = [site: SITE, url: "https://${SITE}/?app=1"]
+        resValue 'string', 'app_name', 'Radar Licitações'
+    }
+    signingConfigs {
+        release {
+            // a chave fica fora do Git (android/radar.jks + variáveis RADAR_KS_SENHA)
+            storeFile file(System.getenv('RADAR_KS') ?: '../radar.jks')
+            storePassword System.getenv('RADAR_KS_SENHA') ?: ''
+            keyAlias 'radar'
+            keyPassword System.getenv('RADAR_KS_SENHA') ?: ''
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+    lint { checkReleaseBuilds false; abortOnError false }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }
