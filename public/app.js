@@ -1533,6 +1533,7 @@ async function painelEmail() {
   if (!box.isConnected) return;
   const ok = e.configurado && e.conexao?.ok;
   const situacao = !e.configurado ? '<span class="badge text-bg-danger">não configurado</span>'
+    : e.conexao?.smtpBloqueado ? '<span class="badge text-bg-danger">bloqueado pelo Railway</span>'
     : ok ? '<span class="badge text-bg-success"><i class="bi bi-check-circle"></i> funcionando</span>'
     : `<span class="badge text-bg-danger">com erro</span>`;
   box.innerHTML = `<details class="panel p-3 email-box" ${ok ? '' : 'open'}>
@@ -1541,12 +1542,21 @@ async function painelEmail() {
       ${e.remetente ? `<span class="small text-muted">sai de <b>${esc(e.remetente)}</b></span>` : ''}
       <span class="small text-muted ms-auto">hoje ${e.enviadosHoje}/${e.limiteDia}</span></summary>
     <div class="small mt-2" style="color:var(--ink-2)">
-      ${!e.configurado ? 'Falta configurar o SMTP no Railway (SMTP_HOST, SMTP_USER, SMTP_PASS e SMTP_FROM). Enquanto isso, use o WhatsApp ou "Copiar".'
-        : `<div><b>Remetente (quem a empresa vê):</b> ${esc(e.remetente || '—')}</div>
+      ${e.conexao?.smtpBloqueado || !e.configurado ? `<div class="alert alert-warning py-2 small mb-2">
+          ${e.conexao?.smtpBloqueado ? '<b>O Railway bloqueia envio por SMTP</b> nos planos Free, Trial e Hobby (só libera no Pro). Por isso o e-mail não sai.' : '<b>O envio de e-mail ainda não está configurado.</b>'}
+          Solução grátis, sem mudar de plano: enviar pela <b>Brevo</b> (até 300 e-mails/dia):
+          <ol class="mb-0 mt-1 ps-3">
+            <li>Crie a conta em <b>brevo.com</b>.</li>
+            <li>Em <b>Senders, Domains &amp; Dedicated IPs → Senders</b>, adicione o seu e-mail de envio e confirme pelo link que chega nele.</li>
+            <li>Em <b>SMTP &amp; API → API Keys</b>, gere uma chave.</li>
+            <li>No Railway → <b>Variables</b>: <code>BREVO_API_KEY</code> = a chave, e <code>EMAIL_FROM</code> = <code>Seu Nome &lt;seu-email@gmail.com&gt;</code> (o mesmo e-mail confirmado).</li>
+          </ol></div>` : ''}
+      ${e.configurado ? `<div><b>Envio por:</b> ${{ brevo: 'Brevo (API)', resend: 'Resend (API)', smtp: 'SMTP' }[e.provedor] || '—'}</div>
+           <div><b>Remetente (quem a empresa vê):</b> ${esc(e.remetente || '—')}</div>
            <div><b>Respostas vão para:</b> ${esc(e.responderPara || '—')} <span class="text-muted">(muda em "Sua oferta", campo e-mail para respostas)</span></div>
-           ${e.conexao && !e.conexao.ok ? `<div class="text-danger mt-1"><i class="bi bi-exclamation-triangle"></i> Não foi possível entrar no servidor de e-mail: ${esc(e.conexao.erro)}. Confira SMTP_HOST, SMTP_USER e SMTP_PASS (senha de app) no Railway.</div>` : ''}
+           ${e.conexao && !e.conexao.ok && !e.conexao.smtpBloqueado ? `<div class="text-danger mt-1"><i class="bi bi-exclamation-triangle"></i> ${esc(e.conexao.erro)}. Confira as variáveis de e-mail no Railway.</div>` : ''}
            <div class="mt-1"><b>Enviados:</b> ${e.totalEnviados} no total${e.ultimos.length ? ` · último para ${esc(e.ultimos[0].empresa || e.ultimos[0].para)} em ${esc(fmtData(String(e.ultimos[0].em).replace(' ', 'T') + 'Z'))}` : ' · nenhum ainda'}</div>
-           ${e.falhas ? `<div class="text-danger"><b>${e.falhas} falha(s) nos últimos 7 dias</b>${e.ultimaFalha ? `: ${esc(e.ultimaFalha.erro)}` : ''}</div>` : ''}`}
+           ${e.falhas ? `<div class="text-danger"><b>${e.falhas} falha(s) nos últimos 7 dias</b>${e.ultimaFalha ? `: ${esc(e.ultimaFalha.erro)}` : ''}</div>` : ''}` : ''}
     </div>
     ${e.configurado ? `<form class="d-flex flex-wrap gap-2 mt-2" id="fTesteEmail"><input class="form-control form-control-sm" style="max-width:280px" name="para" type="email" value="${esc(USUARIO?.email || '')}" placeholder="seu e-mail">
       <button class="btn btn-sm btn-outline-primary"><i class="bi bi-send"></i> Enviar e-mail de teste</button><span class="small align-self-center" id="testeMsg"></span></form>` : ''}
@@ -2014,7 +2024,7 @@ async function pgProspeccao(params) {
         <div class="input-group input-group-sm mb-2"><span class="input-group-text">Para</span><input class="form-control" data-campo="email" value="${esc(m.para)}" placeholder="Sem e-mail no SICAF nem na Receita: procure no site da empresa"></div>
         <input class="form-control form-control-sm mb-2" data-campo="assunto" value="${esc(m.assunto)}">
         <textarea class="form-control form-control-sm" rows="7" data-campo="texto">${esc(m.texto.split('\n\n—\n')[0])}</textarea>
-        <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-primary" data-acao="email" ${dados.emailConfigurado ? '' : 'disabled title="Configure o SMTP no Railway"'}><i class="bi bi-send"></i> Enviar e-mail</button>
+        <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-primary" data-acao="email" ${dados.emailConfigurado ? '' : 'disabled title="Configure o envio de e-mail no Railway"'}><i class="bi bi-send"></i> Enviar e-mail</button>
           <button class="btn btn-sm btn-ghost" data-acao="copiar" data-alvo="texto"><i class="bi bi-clipboard"></i> Copiar</button>
           <span class="small text-muted align-self-center">${dados.enviadosHoje}/${dados.limiteDia} hoje</span></div></div>
       <div class="col-12" data-msg></div></div>`;

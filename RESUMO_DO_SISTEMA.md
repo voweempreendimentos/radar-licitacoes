@@ -304,7 +304,8 @@ Railway: ver o passo a passo no `README.md` (volume em `/app/data` é obrigatór
 | `COOKIE_SECURE` | `true` em produção (HTTPS) |
 | `SYNC_INTERVAL_MIN` | Intervalo da carga (padrão 180) |
 | `ITENS_FOLGA_MB` | Espaço livre mínimo para continuar indexando itens (padrão 150) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Envio de e-mails |
+| `BREVO_API_KEY` ou `RESEND_API_KEY`, `EMAIL_FROM` | Envio de e-mails por API HTTPS (prioridade sobre o SMTP). **O Railway bloqueia SMTP nos planos Free/Trial/Hobby**: use a Brevo (grátis até 300/dia, aceita remetente Gmail confirmado em Senders) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Envio por SMTP (só no plano Pro do Railway); usuário/senha também servem para ler a caixa de entrada (IMAP) |
 | `CONTATO_EMAIL` | Contato exibido no site e nos Termos |
 | `EMPRESA_NOME`, `EMPRESA_CNPJ`, `EMPRESA_CIDADE` | Identificação nos Termos e na Política de Privacidade |
 | `REEQ_DIAS_POR_RODADA` | Dias de contratos lidos por rodada do Reequilíbrio (padrão 8) |

@@ -469,7 +469,7 @@ lic.aoSincronizar(async () => { itensIdx.indexar().catch((e) => console.error('[
 const PORT = Number(process.env.PORT || 3000);
 app.listen(PORT, () => {
   console.log(`Radar Licitações rodando em http://localhost:${PORT}`);
-  if (!process.env.SMTP_HOST) console.log('Aviso: SMTP não configurado (.env) — alertas não enviarão e-mail.');
+  if (!emailConfigurado()) console.log('Aviso: envio de e-mail não configurado (.env) — alertas não enviarão e-mail.');
   const intervalo = Number(process.env.SYNC_INTERVAL_MIN || 180) * 60_000;
   const ultima = lic.ultimaSync();
   if (!ultima || Date.now() - new Date(ultima).getTime() > intervalo) lic.sincronizar();
