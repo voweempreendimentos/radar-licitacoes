@@ -168,6 +168,19 @@ de habilitação em dia e calcular lances.
   **licitações abertas para ele** (palavras e estados da ficha, base local) e **histórico** (anotações, mudanças,
   envios e respostas da prospecção). Na Prospecção, status "Cliente" cria a ficha com o primeiro trabalho. O resumo
   diário lista cobranças (3 dias), prazos de trabalhos (3 dias) e documentos de clientes vencendo (15 dias).
+- **Prospecção — lances**: a leitura das atas guarda o lance de cada desclassificada/inabilitada, a posição no item/lote e o
+  menor valor dos outros. "Estava ganhando no lance" = 1º na disputa ou mais barata que o valor homologado; vem primeiro na lista
+  e tem filtro próprio. Aba padrão da Prospecção: "Perderam".
+- **Prospecção — Novos clientes** (`lib/cadastro.js`): empresas que ainda não vendem para o governo. Importa uma vez por mês, de
+  madrugada, os dados abertos do CNPJ da Receita (WebDAV público em arquivos.receitafederal.gov.br, ~5 GB lidos em fluxo, sem
+  gravar os .zip): matriz ativa, com e-mail (sem e-mail de contador), aberta há mais de 1 ano, nos ramos Construtoras e engenharia,
+  Materiais de construção, Serviços em geral e Comércio em geral (pelo CNAE). Amostra de até 6.000 por ramo e estado
+  (`CADASTRO_POR_RAMO_UF`, `CADASTRO_AMOSTRA`); empresário individual/MEI (natureza 2135) sai. De hora em hora o sistema mantém
+  um estoque de empresas prontas (`estoqueNovos` em Sua oferta): consulta o SICAF de cada uma e só vira oportunidade quem não é
+  fornecedor. A mensagem conta as licitações abertas do ramo no estado da empresa (com exemplos) e oferece "Começar a vender para
+  o governo". `CADASTRO_DESLIGADO=1` desliga a importação.
+- **App no celular**: PWA (manifest, service worker, ícones, botão Instalar) e APK Android (TWA em `android/`, download em
+  `/app/radar-licitacoes.apk`, `/.well-known/assetlinks.json` liga o app ao site; a chave de assinatura fica fora do Git).
 - **Planos** Grátis / Pro (limites em `lib/auth.js`), troca manual pelo administrador.
 - **Administração**: usuários, troca de plano, link de redefinição de senha, status da base e do índice.
 - **Página de apresentação**, **Termos de Uso** e **Política de Privacidade (LGPD)**.

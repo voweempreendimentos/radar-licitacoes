@@ -29,6 +29,7 @@ const caixa = await import('./lib/caixa.js');
 const resumo = await import('./lib/resumo.js');
 const clientes = await import('./lib/clientes.js');
 const precos = await import('./lib/precos.js');
+const cadastro = await import('./lib/cadastro.js');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -401,8 +402,12 @@ app.post('/api/prospeccao/resumo', ...admin(async (req, res) => res.json(await r
 app.post('/api/prospeccao/caixa', ...admin(async (req, res) => res.json(await caixa.lerCaixa())));
 app.get('/api/prospeccao/:id/respostas', ...admin((req, res) => res.json(prospeccao.respostasDe(req.params.id))));
 app.get('/api/prospeccao/resultados', ...admin((req, res) => res.json(prospeccao.resultados())));
+// novos clientes: separa mais empresas (consulta o SICAF) e importação do cadastro da Receita
+app.post('/api/prospeccao/novos/preparar', ...admin((req, res) => { prospeccao.prepararEmpresas(Math.min(100, Number(req.body?.quantas) || 30)).catch(() => {}); res.status(202).json(prospeccao.novos); }));
+app.get('/api/prospeccao/cadastro', ...admin((req, res) => res.json({ ...prospeccao.estadoCadastro(), importacao: cadastro.importacao })));
+app.post('/api/prospeccao/cadastro/importar', ...admin((req, res) => { cadastro.importar().catch(() => {}); res.status(202).json(cadastro.importacao); }));
 app.post('/api/prospeccao/procurar', ...admin((req, res) => { prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message)); res.status(202).json(prospeccao.job); }));
-app.get('/api/prospeccao/oferta', ...admin((req, res) => res.json({ ...prospeccao.oferta(), setores: prospeccao.SETORES, catalogo: Object.fromEntries(Object.keys(prospeccao.SERVICOS).map((k) => [k, { ...prospeccao.servicoDe(k), publico: prospeccao.SERVICOS[k].publico }])) })));
+app.get('/api/prospeccao/oferta', ...admin((req, res) => res.json({ ...prospeccao.oferta(), setores: prospeccao.SETORES, segmentos: Object.fromEntries(Object.entries(cadastro.SEGMENTOS).map(([k, v]) => [k, v.nome])), catalogo: Object.fromEntries(Object.keys(prospeccao.SERVICOS).map((k) => [k, { ...prospeccao.servicoDe(k), publico: prospeccao.SERVICOS[k].publico }])) })));
 app.put('/api/prospeccao/oferta', ...admin((req, res) => res.json(prospeccao.salvarOferta(req.body || {}))));
 app.put('/api/prospeccao/:id', ...admin((req, res) => {
   const lead = prospeccao.atualizarLead(req.params.id, req.body || {});
@@ -470,6 +475,7 @@ app.listen(PORT, () => {
   const rodarProspeccao = () => {
     if (lic.sync.rodando || process.env.PROSPECCAO_DESLIGADA) return;
     prospeccao.contatosPendentes().catch((e) => console.error('[prospeccao] contatos', e.message));
+    prospeccao.manterEstoqueNovos().catch((e) => console.error('[prospeccao] novos clientes', e.message));
     const base = process.env.BASE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : `http://localhost:${process.env.PORT || 3000}`);
     prospeccao.envioAutomatico(base).catch((e) => console.error('[prospeccao] envio automático', e.message));
     const ultima = Number(getConfig('prospeccao_ultima') || 0);
@@ -478,6 +484,12 @@ app.listen(PORT, () => {
     prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message));
   };
   setTimeout(rodarProspeccao, 15 * 60_000);
+  // cadastro da Receita (novos clientes): uma vez por mês, de madrugada (leva 1 a 2 horas)
+  setInterval(() => {
+    const hora = new Date(Date.now() - 3 * 3600_000).getUTCHours();
+    if (process.env.CADASTRO_DESLIGADO || lic.sync.rodando || cadastro.importacao.rodando || hora > 5 || !cadastro.precisaImportar()) return;
+    cadastro.importar().then((r) => console.log('[cadastro]', r.etapa, r.guardadas, r.erro || '')).catch((e) => console.error('[cadastro]', e.message));
+  }, 30 * 60_000);
   // lances das desclassificadas que já estavam no banco antes dessa leitura existir (relê as atas uma vez)
   setTimeout(() => prospeccao.completarLances(200).then((r) => r.atas && console.log('[prospeccao] lances completados', r)).catch((e) => console.error('[prospeccao] lances', e.message)), 2 * 60_000);
   // Atas de sessão (desclassificadas): rodada extra a cada 6 horas

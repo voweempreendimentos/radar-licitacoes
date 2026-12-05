@@ -151,3 +151,21 @@ test('atas: lance e posição da desclassificada na disputa (Digifred com coluna
   const licitar = lerAta(['Fornecedor JL SOLUCOES LTDA, CNPJ 52.555.529/0001-75 teve a proposta', 'desclassificada, melhor lance: R$ 9.000,0000. Motivo: Considerando o item 1.2']);
   assert.equal(licitar[0].lance, 9000);
 });
+
+test('cadastro da Receita: só matriz ativa, com e-mail, aberta há mais de 1 ano, no ramo certo', async () => {
+  const { filtrarEstabelecimento, segmentoDe, ramoDe } = await import('../lib/cadastro.js');
+  const linha = (o = {}) => { const f = Array(30).fill(''); Object.assign(f, { 0: '12345678', 1: '0001', 2: '90', 3: '1', 4: 'CONSTRUTORA X', 5: '02', 10: '20150301', 11: '4120400', 19: 'PA', 20: '0427', 21: '91', 22: '988887777', 27: 'obras@construtorax.com.br' }, o); return f; };
+  const r = filtrarEstabelecimento(linha(), '20251205');
+  assert.deepEqual([r.cnpj, r.segmento, r.uf, r.telefone, r.email], ['12345678000190', 'obras', 'PA', '91988887777', 'obras@construtorax.com.br']);
+  assert.equal(filtrarEstabelecimento(linha({ 3: '2' }), '20251205'), null, 'filial');
+  assert.equal(filtrarEstabelecimento(linha({ 5: '08' }), '20251205'), null, 'baixada');
+  assert.equal(filtrarEstabelecimento(linha({ 27: '' }), '20251205'), null, 'sem e-mail');
+  assert.equal(filtrarEstabelecimento(linha({ 27: 'fiscal@contabilidadeabc.com.br' }), '20251205'), null, 'e-mail do contador');
+  assert.equal(filtrarEstabelecimento(linha({ 10: '20260601' }), '20251205'), null, 'aberta há menos de 1 ano');
+  assert.equal(filtrarEstabelecimento(linha({ 11: '9602501' }), '20251205'), null, 'cabeleireiro não é ramo escolhido');
+  assert.equal(segmentoDe('4744001'), 'material');
+  assert.equal(segmentoDe('8121400'), 'servicos');
+  assert.equal(segmentoDe('4761003'), 'comercio');
+  assert.equal(ramoDe('4321500').rotulo, 'instalações elétricas');
+  assert.equal(ramoDe('4120400').rotulo, 'construção e reformas');
+});

@@ -247,3 +247,7 @@ mark { padding: 0 .15em; background: #fef3c7; border-radius: 3px; }
 .filtro-ganhando.ativo { background: #fde9b8; border-color: #d97706; }
 .selo-ganhando { display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .6rem; border-radius: 999px; background: #fde9b8; color: #92400e; font-weight: 700; font-size: .8rem; }
 .card-ganhando { border-left: 4px solid #d97706 !important; }
+@media (max-width: 480px) {
+  .seg-tipo a { font-size: .8rem; padding: .5rem .25rem; white-space: normal; line-height: 1.2; }
+  .seg-tipo a i { display: none; }
+}

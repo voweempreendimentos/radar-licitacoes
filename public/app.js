@@ -1400,11 +1400,11 @@ const NO_CELULAR = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const modoWhats = () => { const p = NO_CELULAR ? 'celular' : 'app'; try { return localStorage.getItem('modoWhats') || p; } catch { return p; } };
 
 async function pgProspeccao(params) {
-  view.innerHTML = `${cabecalho('Prospecção', 'Quem perdeu licitação (principalmente quem estava ganhando no lance) e quem acabou de vencer obras.')}<div id="corpo"></div>`;
+  view.innerHTML = `${cabecalho('Prospecção', 'Quem perdeu licitação (principalmente quem estava ganhando no lance), empresas que ainda não vendem para o governo e quem acabou de vencer obras.')}<div id="corpo"></div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = vazio('bi-lock', 'Área restrita ao administrador.'); return; }
   const status = STATUS_LEAD[params.status] ? params.status : 'novo';
   let tipoSalvo = ''; try { tipoSalvo = localStorage.getItem('prospTipo') || ''; } catch {}
-  const tipo = (params.tipo || tipoSalvo) === 'vencedor' ? 'vencedor' : 'desclassificado'; // padrão: quem perdeu
+  const tipo = ['vencedor', 'empresa'].includes(params.tipo || tipoSalvo) ? (params.tipo || tipoSalvo) : 'desclassificado'; // padrão: quem perdeu
   try { localStorage.setItem('prospTipo', tipo); } catch {}
   const servicoFiltro = params.servico || '';
   const setorFiltro = params.setor || '';
@@ -1414,20 +1414,22 @@ async function pgProspeccao(params) {
   $('#corpo').innerHTML = `
     <div class="seg-tipo mb-3" role="group">
       <a class="${tipo === 'desclassificado' ? 'ativo' : ''}" href="#prospeccao?tipo=desclassificado"><i class="bi bi-x-octagon"></i> Perderam <span class="badge" data-tipo="desclassificado"></span></a>
-      <a class="${tipo === 'vencedor' ? 'ativo' : ''}" href="#prospeccao?tipo=vencedor"><i class="bi bi-trophy"></i> Venceram obras <span class="badge" data-tipo="vencedor"></span></a>
+      <a class="${tipo === 'empresa' ? 'ativo' : ''}" href="#prospeccao?tipo=empresa"><i class="bi bi-shop"></i> Novos clientes <span class="badge" data-tipo="empresa"></span></a>
+      <a class="${tipo === 'vencedor' ? 'ativo' : ''}" href="#prospeccao?tipo=vencedor"><i class="bi bi-trophy"></i> Venceram <span class="badge" data-tipo="vencedor"></span></a>
     </div>
+    ${tipo === 'empresa' ? '<div class="small text-muted mb-2">Empresas do seu interesse que ainda <b>não</b> são fornecedoras do governo (não estão no SICAF) — tiradas do cadastro de CNPJ da Receita Federal. Oferta: começar a vender para o governo.</div><div id="boxCadastro" class="mb-3"></div>' : ''}
     ${tipo === 'desclassificado' ? `<div class="d-flex gap-2 mb-3" id="boxGanhando"></div>` : ''}
     <div class="abas-rolam mb-2" id="abasLead">
       ${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<a class="${k === status ? 'ativo' : ''}" href="${hashCom({ status: k })}">${t} <span data-cont="${k}"></span></a>`).join('')}
     </div>
     <div class="row g-2 mb-2">
-      ${tipo === 'desclassificado' ? `<div class="col-6 col-md-3"><select class="form-select form-select-sm" id="selSetor" aria-label="Setor"></select></div>
-      <div class="col-6 col-md-3"><select class="form-select form-select-sm" id="selServico" aria-label="Serviço"></select></div>` : ''}
+      ${tipo !== 'vencedor' ? `<div class="col-6 col-md-3"><select class="form-select form-select-sm" id="selSetor" aria-label="Setor"></select></div>` : ''}
+      ${tipo === 'desclassificado' ? `<div class="col-6 col-md-3"><select class="form-select form-select-sm" id="selServico" aria-label="Serviço"></select></div>` : ''}
       <div class="col-12 col-md"><input class="form-control form-control-sm" id="qLead" placeholder="Filtrar empresa, cidade…" value="${esc(params.q || '')}"></div>
     </div>
     <div class="d-flex flex-wrap gap-2 mb-3">
       <button class="btn btn-success btn-sm" id="btnSeq" title="Uma empresa por vez: abre o WhatsApp com a mensagem pronta e já passa para a próxima"><i class="bi bi-whatsapp"></i> WhatsApp em sequência</button>
-      <button class="btn btn-ghost btn-sm" id="btnProcurar"><i class="bi bi-search"></i> Procurar agora</button>
+      <button class="btn btn-ghost btn-sm ${tipo === 'empresa' ? 'd-none' : ''}" id="btnProcurar"><i class="bi bi-search"></i> Procurar agora</button>
     </div>
     <div id="seqBox"></div>
     <div id="jobBox"></div><div id="listaLeads">${loading(120)}</div>
@@ -1456,7 +1458,7 @@ async function pgProspeccao(params) {
         <div class="d-flex flex-wrap align-items-center gap-3">
           <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" name="envioAutomatico" id="cAuto" ${of.envioAutomatico ? 'checked' : ''}>
             <label class="form-check-label fw-semibold" for="cAuto">Envio automático de e-mail</label></div>
-          <select class="form-select form-select-sm" style="width:auto" name="envioTipos">${opts({ ambos: 'Vencedores e desclassificadas', vencedor: 'Só vencedores', desclassificado: 'Só desclassificadas' }, of.envioTipos, '').replace('<option value=""></option>', '')}</select>
+          <select class="form-select form-select-sm" style="width:auto" name="envioTipos">${opts({ ambos: 'Todos (vencedores, desclassificadas e novos clientes)', vencedor: 'Só vencedores', desclassificado: 'Só desclassificadas', empresa: 'Só novos clientes' }, of.envioTipos, '').replace('<option value=""></option>', '')}</select>
           <div class="form-check m-0"><input class="form-check-input" type="checkbox" name="envioContabilidade" id="cContab" ${of.envioContabilidade ? 'checked' : ''}><label class="form-check-label small" for="cContab">Mandar também para e-mails de contabilidade</label></div>
         </div>
         <div class="small text-muted mt-2">De segunda a sexta, das 8h às 18h, o sistema manda sozinho para as empresas <b>novas</b> que têm e-mail, espalhando os envios ao longo do dia até o "máximo de e-mails por dia". Nunca manda duas vezes para a mesma empresa; quem se descadastrar não recebe mais. As empresas enviadas passam para "Contatados".</div>
@@ -1491,6 +1493,12 @@ async function pgProspeccao(params) {
         <div class="d-flex flex-wrap gap-3" id="setoresDes">${Object.entries(of.setores || {}).map(([k, nome]) => `<div class="form-check m-0"><input class="form-check-input" type="checkbox" id="st_${k}" data-setor="${k}" ${!of.setoresDesclassificados?.length || of.setoresDesclassificados.includes(k) ? 'checked' : ''}>
           <label class="form-check-label small" for="st_${k}">${esc(nome)}</label></div>`).join('')}
           <button type="button" class="btn btn-sm btn-ghost py-0" id="stTodos">marcar todos</button></div></div>
+      <div class="col-12"><div class="fw-semibold small mb-1" style="color:var(--ink)">Novos clientes (empresas que não vendem para o governo)</div>
+        <div class="small text-muted mb-1">Ramos e estados das empresas separadas do cadastro da Receita. O sistema mantém um estoque de empresas prontas e consulta o SICAF de cada uma antes.</div>
+        <div class="d-flex flex-wrap gap-3 mb-2" id="segNovos">${Object.entries(of.segmentos || {}).map(([k, nome]) => `<div class="form-check m-0"><input class="form-check-input" type="checkbox" id="sg_${k}" data-segmento="${k}" ${!of.segmentosNovos?.length || of.segmentosNovos.includes(k) ? 'checked' : ''}>
+          <label class="form-check-label small" for="sg_${k}">${esc(nome)}</label></div>`).join('')}</div>
+        <div class="row g-2"><div class="col-md-6"><label class="form-label small text-muted mb-1">Estados (vazio = Brasil todo; ex.: PA AM)</label><input class="form-control form-control-sm" name="ufsNovos" value="${esc((of.ufsNovos || []).join(' '))}"></div>
+          <div class="col-md-6"><label class="form-label small text-muted mb-1">Manter quantas empresas novas prontas (0 = parar)</label><input class="form-control form-control-sm" type="number" min="0" max="500" name="estoqueNovos" value="${esc(of.estoqueNovos ?? 40)}"></div></div></div>
       <div class="col-12 d-flex flex-wrap align-items-center gap-3"><div class="form-check"><input class="form-check-input" type="checkbox" name="incluirAssinados" id="cAssin" ${of.incluirAssinados ? 'checked' : ''}>
         <label class="form-check-label small" for="cAssin">Incluir obras com contrato já assinado (oferecer planilha de medição/aditivo)</label></div>
         <button class="btn btn-sm btn-primary ms-auto">Salvar</button><span id="msgOferta" class="small"></span></div></form>`;
@@ -1512,6 +1520,8 @@ async function pgProspeccao(params) {
     body.servicos = Object.fromEntries([...f.querySelectorAll('[data-servico]')].map((el) => [el.dataset.servico, {
       ativo: el.querySelector('[data-sv="ativo"]').checked, texto: el.querySelector('[data-sv="texto"]').value,
       prazo: el.querySelector('[data-sv="prazo"]').value, preco: el.querySelector('[data-sv="preco"]').value }])); body.incluirAssinados = f.incluirAssinados.checked; body.setoresDesclassificados = [...f.querySelectorAll('[data-setor]')].filter((x) => x.checked).map((x) => x.dataset.setor);
+    body.segmentosNovos = [...f.querySelectorAll('[data-segmento]')].filter((x) => x.checked).map((x) => x.dataset.segmento);
+    if (!body.segmentosNovos.length) { $('#msgOferta').innerHTML = '<span class="text-danger">Marque ao menos um ramo dos novos clientes.</span>'; return; }
     if (!body.setoresDesclassificados.length) { $('#msgOferta').innerHTML = '<span class="text-danger">Marque ao menos um setor.</span>'; return; }
     body.envioAutomatico = f.envioAutomatico.checked; body.envioContabilidade = f.envioContabilidade.checked;
     body.lerCaixa = f.lerCaixa.checked; body.followup = f.followup.checked;
@@ -1556,14 +1566,17 @@ async function pgProspeccao(params) {
     dados = d;
     if (!viva()) return;
     desenharResultados(r);
-    for (const t of ['vencedor', 'desclassificado']) { const el = document.querySelector(`[data-tipo="${t}"]`); if (el) el.textContent = dados.porTipo?.[t] || ''; }
+    if ($('#boxCadastro')) desenharCadastro(dados.cadastro || {});
+    for (const t of ['vencedor', 'desclassificado', 'empresa']) { const el = document.querySelector(`[data-tipo="${t}"]`); if (el) el.textContent = dados.porTipo?.[t] || ''; }
     for (const [k] of Object.entries(STATUS_LEAD)) { const el = document.querySelector(`[data-cont="${k}"]`); if (el) el.textContent = dados.contagem[k] || ''; }
     desenharJob(dados.job);
     if ($('#selSetor')) {
       const pst = Object.entries(dados.porSetor || {}).sort((x, y) => y[1] - x[1]);
       const sel = $('#selSetor');
-      sel.innerHTML = `<option value="">Todos os setores</option>${pst.map(([k, n]) => `<option value="${k}" ${setorFiltro === k ? 'selected' : ''}>${esc(dados.setores?.[k] || k)} (${n})${dados.setoresAtivos?.length && !dados.setoresAtivos.includes(k) ? ' ⊘' : ''}</option>`).join('')}`;
+      sel.innerHTML = `<option value="">${tipo === 'empresa' ? 'Todos os ramos' : 'Todos os setores'}</option>${pst.map(([k, n]) => `<option value="${k}" ${setorFiltro === k ? 'selected' : ''}>${esc(dados.setores?.[k] || k)} (${n})${dados.setoresAtivos?.length && !dados.setoresAtivos.includes(k) ? ' ⊘' : ''}</option>`).join('')}`;
       sel.onchange = () => { location.hash = hashCom({ setor: sel.value }); };
+    }
+    if ($('#selServico')) {
       const ps = Object.entries(dados.porServico || {}).sort((x, y) => y[1] - x[1]);
       const ss = $('#selServico');
       ss.innerHTML = `<option value="">Todos os serviços</option>${ps.map(([k, n]) => `<option value="${k}" ${servicoFiltro === k ? 'selected' : ''}>${esc(dados.servicos[k]?.nome || k)} (${n})${dados.servicos[k]?.ativo === false ? ' ⊘' : ''}</option>`).join('')}`;
@@ -1590,6 +1603,7 @@ async function pgProspeccao(params) {
   };
   const cartaoLead = (l) => {
     const lic = l.licitacao, c = l.contato || {}, pv = l.previa, q = pv && QUALIDADE[pv.qualidade];
+    if (l.tipo === 'empresa') return cartaoEmpresa(l);
     if (l.tipo !== 'vencedor') return cartaoPerdeu(l);
     return `<div class="panel p-3 mb-2" data-lead="${l.id}">
       <div class="d-flex flex-wrap gap-3">
@@ -1629,6 +1643,53 @@ async function pgProspeccao(params) {
       </div>
       <div data-painel></div></div>`;
   };
+  // novos clientes: estado do cadastro da Receita e botão para separar mais empresas
+  const desenharCadastro = (c) => {
+    const imp = c.importacao || {}, nv = c.novos || {};
+    $('#boxCadastro').innerHTML = `<div class="panel p-3 small">
+      ${c.total ? `<div><b>${Number(c.total).toLocaleString('pt-BR')}</b> empresas no cadastro${c.mes ? ` (Receita, ${esc(c.mes)})` : ''} · <b>${c.leads}</b> já separadas · ${c.jaFornecem} já eram fornecedoras (saíram)</div>`
+        : '<div>O cadastro de empresas ainda não foi baixado. Ele é importado sozinho de madrugada, uma vez por mês (leva de 1 a 2 horas).</div>'}
+      ${imp.rodando ? `<div class="mt-1 text-muted"><span class="spinner-border spinner-border-sm"></span> ${esc(imp.etapa)} ${esc(imp.arquivo || '')} · ${Number(imp.linhas).toLocaleString('pt-BR')} lidas · ${Number(imp.guardadas).toLocaleString('pt-BR')} guardadas</div>` : imp.erro ? `<div class="mt-1 text-danger">Importação falhou: ${esc(imp.erro)}</div>` : ''}
+      ${nv.rodando ? `<div class="mt-1 text-muted"><span class="spinner-border spinner-border-sm"></span> Consultando o SICAF… ${nv.checadas} consultadas · ${nv.criadas} novas · ${nv.jaFornecem} já fornecem</div>` : nv.erro ? `<div class="mt-1 text-danger">${esc(nv.erro)}</div>` : ''}
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        ${c.total ? `<button class="btn btn-sm btn-primary" id="btnNovos" ${nv.rodando ? 'disabled' : ''}><i class="bi bi-plus-lg"></i> Separar mais 30 empresas</button>` : ''}
+        ${!imp.rodando ? `<button class="btn btn-sm btn-ghost" id="btnImportar">${c.total ? 'Atualizar cadastro agora' : 'Baixar o cadastro agora'}</button>` : ''}
+      </div></div>`;
+    $('#btnNovos')?.addEventListener('click', async () => { await api('/api/prospeccao/novos/preparar', { method: 'POST', body: { quantas: 30 } }); toast('Separando empresas: leva uns 2 minutos (consulta o SICAF uma por uma).'); setTimeout(() => viva() && carregar(), 3000); });
+    $('#btnImportar')?.addEventListener('click', async () => { if (!confirm('Baixar o cadastro de CNPJ da Receita agora? Leva de 1 a 2 horas e roda no servidor; você pode fechar a página.')) return; await api('/api/prospeccao/cadastro/importar', { method: 'POST', body: {} }); setTimeout(() => viva() && carregar(), 3000); });
+    if ((imp.rodando || nv.rodando) && !dados.job?.rodando) setTimeout(() => viva() && carregar(), 8000);
+  };
+  const cartaoEmpresa = (l) => {
+    const lic = l.licitacao, c = l.contato || {}, pv = l.previa, q = pv && QUALIDADE[pv.qualidade];
+    const anos = lic.abertura ? Math.floor((Date.now() - Date.parse(`${lic.abertura.slice(0, 4)}-${lic.abertura.slice(4, 6)}-${lic.abertura.slice(6, 8)}`)) / (365.25 * 86400_000)) : null;
+    return `<div class="panel p-3 mb-2" data-lead="${l.id}">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+        <span class="chip"><i class="bi bi-tag"></i> ${esc(dados.setores?.[l.setor] || '')}</span>
+        ${l.porte ? `<span class="chip">${esc(l.porte)}</span>` : ''}
+        <span class="badge text-bg-light ms-auto" title="Consultado no SICAF">fora do SICAF</span>
+      </div>
+      <div class="fw-semibold fs-6" style="color:var(--ink)">${esc(c.fantasia || l.empresa)}</div>
+      <div class="small text-muted">${c.fantasia ? `${esc(l.empresa)} · ` : ''}CNPJ ${esc(fmtDoc(l.cnpj))}${lic.municipio ? ` · ${esc(lic.municipio)}/${esc(lic.uf)}` : ''}${anos != null ? ` · ${anos} ano(s) de empresa` : ''}${lic.capital ? ` · capital ${fmtR(lic.capital)}` : ''}</div>
+      <div class="small mt-2">${esc(String(lic.objeto || ''))}</div>
+      <div class="small mt-2">Oferecer: <span class="chip chip-amber">${esc(dados.servicos?.[l.servico]?.nome || '')}</span></div>
+      ${l.resposta && l.resposta.tipo !== 'voltou' ? `<div class="small mt-2 p-2 rounded-2 ${l.resposta.tipo === 'sair' ? 'text-muted' : ''}" style="background:${l.resposta.tipo === 'sair' ? 'var(--bg)' : '#e8f7ee'}">
+        <b>${l.resposta.tipo === 'sair' ? '<i class="bi bi-slash-circle"></i> Pediu para não receber mais' : '<i class="bi bi-reply"></i> Respondeu'}</b> ${fmtData(l.resposta.data)} · ${esc(l.resposta.de || '')}
+        ${l.resposta.trecho && l.resposta.tipo !== 'sair' ? `<div class="mt-1" style="white-space:pre-line">${esc(l.resposta.trecho.slice(0, 400))}${l.resposta.trecho.length > 400 ? '…' : ''}</div>` : ''}</div>` : ''}
+      <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
+        ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
+        ${c.fixos?.length ? `<span class="text-muted" title="Telefone fixo — normalmente sem WhatsApp"><i class="bi bi-telephone"></i> ${c.fixos.map(fmtTel).join(' · ')} <span class="chip">fixo</span></span>` : ''}
+        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}
+        ${c.email ? `<span title="${c.emailFonte ? `Fonte: ${esc(c.emailFonte)}` : ''}"><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailInvalido === c.email ? ' <span class="badge text-bg-danger" title="O e-mail voltou: endereço inválido ou caixa cheia">voltou</span>' : ''}${c.emailContador ? ' <span class="chip chip-amber" title="Parece ser o e-mail do escritório de contabilidade">contabilidade</span>' : ''}</span>` : ''}
+        ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
+        <span class="ms-auto d-flex flex-wrap gap-2">
+          ${l.tipo !== 'vencedor' ? '' : `<button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>`}
+          <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
+          <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
+        </span>
+      </div>
+      <div data-painel></div></div>`;
+  };
+
   // card de quem perdeu: primeiro se estava ganhando no lance, o lance e o motivo
   const cartaoPerdeu = (l) => {
     const lic = l.licitacao, c = l.contato || {}, pv = l.previa, q = pv && QUALIDADE[pv.qualidade];
