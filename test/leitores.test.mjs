@@ -179,3 +179,16 @@ test('vencedor: proposta readequada já publicada no PNCP depois do resultado (o
     assert.equal(propostaPublicada(t(x), '2026-11-20').enviada, false, x);
   assert.equal(propostaPublicada(t('Planilha readequada.pdf', '2026-10-01'), '2026-11-20').enviada, false, 'publicada antes do resultado');
 });
+
+test('perdeu por não enviar a planilha / proposta ajustada (e não por preço ou documento)', async () => {
+  const { semPlanilha, classificar } = await import('../lib/prospeccao.js');
+  for (const m of ['Desclassificada por não enviar a proposta readequada no prazo estabelecido.', 'A empresa não apresentou a planilha de composição de custos dentro do prazo.',
+    'Deixou de anexar a proposta ajustada ao valor do lance.', 'Proposta ajustada não foi enviada no prazo concedido pelo pregoeiro.', 'Inércia da licitante em encaminhar a proposta final.',
+    'Não enviou a proposta no prazo estabelecido após convocação no sistema.', 'Recusada: não anexou o cronograma físico-financeiro.'])
+    assert.equal(semPlanilha(m), true, m);
+  for (const m of ['Preço acima do valor estimado.', 'Planilha com valores unitários superiores ao orçamento.', 'Não enviou os documentos de habilitação no prazo.',
+    'Proposta inexequível conforme planilha apresentada.', 'Não enviou a proposta técnica.', 'Erro na composição do BDI apresentado.'])
+    assert.equal(semPlanilha(m), false, m);
+  assert.deepEqual(classificar({ tipo: 'desclassificada', motivo: 'Não apresentou a planilha readequada', objeto: 'Reforma da escola' }), { categoria: 'planilha', servico: 'engenharia' });
+  assert.deepEqual(classificar({ tipo: 'inabilitada', motivo: 'Não enviou a proposta ajustada', objeto: 'Aquisição de material de limpeza' }), { categoria: 'planilha', servico: 'propostas' });
+});

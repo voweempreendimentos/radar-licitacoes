@@ -1410,7 +1410,8 @@ async function pgProspeccao(params) {
   const setorFiltro = params.setor || '';
   const ganhandoFiltro = tipo === 'desclassificado' && params.ganhando === '1';
   const semPropostaFiltro = tipo === 'vencedor' && params.semProposta === '1';
-  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...(semPropostaFiltro ? { semProposta: '1' } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
+  const semPlanilhaFiltro = tipo === 'desclassificado' && params.semPlanilha === '1';
+  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...(semPropostaFiltro ? { semProposta: '1' } : {}), ...(semPlanilhaFiltro ? { semPlanilha: '1' } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
   const viva = paginaViva();
   $('#corpo').innerHTML = `
     <div class="seg-tipo mb-3" role="group">
@@ -1419,7 +1420,7 @@ async function pgProspeccao(params) {
       <a class="${tipo === 'vencedor' ? 'ativo' : ''}" href="#prospeccao?tipo=vencedor"><i class="bi bi-trophy"></i> Venceram <span class="badge" data-tipo="vencedor"></span></a>
     </div>
     ${tipo === 'empresa' ? '<div class="small text-muted mb-2">Empresas do seu interesse que ainda <b>não</b> são fornecedoras do governo (não estão no SICAF) — tiradas do cadastro de CNPJ da Receita Federal. Oferta: começar a vender para o governo.</div><div id="boxCadastro" class="mb-3"></div>' : ''}
-    ${tipo === 'desclassificado' ? `<div class="d-flex gap-2 mb-3" id="boxGanhando"></div>` : ''}
+    ${tipo === 'desclassificado' ? `<div class="d-flex flex-wrap gap-2 mb-3" id="boxGanhando"></div>` : ''}
     ${tipo === 'vencedor' ? `<div class="d-flex gap-2 mb-3" id="boxSemProposta"></div>` : ''}
     <div class="abas-rolam mb-2" id="abasLead">
       ${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<a class="${k === status ? 'ativo' : ''}" href="${hashCom({ status: k })}">${t} <span data-cont="${k}"></span></a>`).join('')}
@@ -1564,7 +1565,7 @@ async function pgProspeccao(params) {
         : `<div class="small text-muted">Ainda não há respostas nem clientes nesta lista. Quando uma empresa responder, marque o status dela como "Respondeu" ou "Cliente" para aparecer aqui.</div>`}`;
   };
   const carregar = async () => {
-    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, ganhando: ganhandoFiltro ? '1' : '', semProposta: semPropostaFiltro ? '1' : '', q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
+    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, ganhando: ganhandoFiltro ? '1' : '', semProposta: semPropostaFiltro ? '1' : '', semPlanilha: semPlanilhaFiltro ? '1' : '', q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
     dados = d;
     if (!viva()) return;
     desenharResultados(r);
@@ -1592,7 +1593,9 @@ async function pgProspeccao(params) {
     if ($('#boxGanhando')) {
       const n = dados.ganhandoTotal || 0;
       $('#boxGanhando').innerHTML = `<a class="filtro-ganhando ${ganhandoFiltro ? 'ativo' : ''}" href="${hashCom({ ganhando: ganhandoFiltro ? '' : '1' })}">
-        <i class="bi bi-trophy-fill"></i><span><b>${n}</b> estavam ganhando no lance (ou mais baratas que o vencedor) e perderam<small>${ganhandoFiltro ? 'mostrando só essas — toque para ver todas' : n ? 'toque para ver só essas' : 'nenhuma ainda nesta lista'}</small></span></a>`;
+        <i class="bi bi-trophy-fill"></i><span><b>${n}</b> estavam ganhando no lance (ou mais baratas que o vencedor) e perderam<small>${ganhandoFiltro ? 'mostrando só essas — toque para ver todas' : n ? 'toque para ver só essas' : 'nenhuma ainda nesta lista'}</small></span></a>`
+        + `<a class="filtro-ganhando filtro-planilha ${semPlanilhaFiltro ? 'ativo' : ''}" href="${hashCom({ semPlanilha: semPlanilhaFiltro ? '' : '1' })}">
+        <i class="bi bi-file-earmark-x-fill"></i><span><b>${dados.semPlanilhaTotal || 0}</b> perderam por não enviar a planilha / proposta ajustada<small>${semPlanilhaFiltro ? 'mostrando só essas — toque para ver todas' : dados.semPlanilhaTotal ? 'é exatamente o serviço que você faz — toque para ver só essas' : 'nenhuma ainda nesta lista'}</small></span></a>`;
     }
     const cx = dados.caixa || {};
     if ($('#caixaStatus')) $('#caixaStatus').innerHTML = !cx.configurada ? '<span class="text-muted">Precisa do e-mail (SMTP) configurado no Railway.</span>'
@@ -1709,8 +1712,9 @@ async function pgProspeccao(params) {
     const lic = l.licitacao, c = l.contato || {}, pv = l.previa, q = pv && QUALIDADE[pv.qualidade];
     const ref = l.lanceOutro && l.lancePosicao === 1 ? `o 2º colocado ofereceu ${fmtR(l.lanceOutro)}` : l.lanceOutro ? `o melhor lance foi ${fmtR(l.lanceOutro)}` : '';
     const homolog = l.valorHomologado && l.lance && l.lance < l.valorHomologado ? `o vencedor levou por ${fmtR(l.valorHomologado)}` : '';
-    return `<div class="panel p-3 mb-2 ${l.ganhandoLance ? 'card-ganhando' : ''}" data-lead="${l.id}">
+    return `<div class="panel p-3 mb-2 ${l.ganhandoLance || l.semPlanilha ? 'card-ganhando' : ''}" data-lead="${l.id}">
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        ${l.semPlanilha ? '<span class="selo-ganhando selo-planilha"><i class="bi bi-file-earmark-x-fill"></i> Não enviou a planilha</span>' : ''}
         ${l.ganhandoLance ? `<span class="selo-ganhando"><i class="bi bi-trophy-fill"></i> ${l.lancePosicao === 1 ? `Estava ganhando no lance${l.lanceParticipantes ? ` · 1º de ${l.lanceParticipantes}` : ''}` : `Mais barata que o vencedor${l.lancePosicao ? ` · ${l.lancePosicao}º no lance` : ''}`}</span>`
           : l.lancePosicao ? `<span class="chip">${l.lancePosicao}º de ${l.lanceParticipantes} no lance</span>` : ''}
         <span class="badge ${l.tipo === 'inabilitada' ? 'text-bg-warning' : 'text-bg-danger'} ms-auto">${l.tipo === 'inabilitada' ? 'Inabilitada' : 'Desclassificada'}</span>

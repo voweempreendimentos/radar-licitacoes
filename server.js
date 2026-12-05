@@ -395,7 +395,7 @@ app.get('/api/clientes/:id/documentos/:did/arquivo', ...meu((req, res) => {
 /* ---------- Agente de prospecção (só administrador) ---------- */
 const urlBase = (req) => process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
 const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
-app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || ''), setor: String(req.query.setor || ''), ganhando: req.query.ganhando === '1' ? '1' : '', semProposta: req.query.semProposta === '1' ? '1' : '' }) })));
+app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || ''), setor: String(req.query.setor || ''), ganhando: req.query.ganhando === '1' ? '1' : '', semProposta: req.query.semProposta === '1' ? '1' : '', semPlanilha: req.query.semPlanilha === '1' ? '1' : '' }) })));
 // Resumo diário: prévia (HTML) e envio agora
 app.get('/api/prospeccao/resumo', ...admin((req, res) => res.type('html').send(resumo.html(resumo.dados(), urlBase(req)))));
 app.post('/api/prospeccao/resumo', ...admin(async (req, res) => res.json(await resumo.enviar(urlBase(req)))));

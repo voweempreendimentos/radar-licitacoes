@@ -244,6 +244,11 @@ mark { padding: 0 .15em; background: #fef3c7; border-radius: 3px; }
 .filtro-ganhando { flex: 1; display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; border-radius: 12px; border: 1px solid #f5d28a; background: var(--amber-50); color: var(--ink); text-decoration: none; }
 .filtro-ganhando i { font-size: 1.4rem; color: #d97706; }
 .filtro-ganhando small { display: block; color: var(--muted); }
+.filtro-ganhando { min-width: 260px; }
+.filtro-planilha { border-color: #f3b4b4; background: #fdf0f0; }
+.filtro-planilha i { color: #c0392b; }
+.filtro-planilha.ativo { background: #fadcdc; border-color: #c0392b; }
+.selo-planilha { background: #fdf0f0 !important; color: #a5281b !important; border-color: #f3b4b4 !important; }
 .filtro-ganhando.ativo { background: #fde9b8; border-color: #d97706; }
 .selo-ganhando { display: inline-flex; align-items: center; gap: .35rem; padding: .25rem .6rem; border-radius: 999px; background: #fde9b8; color: #92400e; font-weight: 700; font-size: .8rem; }
 .card-ganhando { border-left: 4px solid #d97706 !important; }
