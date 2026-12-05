@@ -1409,7 +1409,8 @@ async function pgProspeccao(params) {
   const servicoFiltro = params.servico || '';
   const setorFiltro = params.setor || '';
   const ganhandoFiltro = tipo === 'desclassificado' && params.ganhando === '1';
-  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
+  const semPropostaFiltro = tipo === 'vencedor' && params.semProposta === '1';
+  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...(semPropostaFiltro ? { semProposta: '1' } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
   const viva = paginaViva();
   $('#corpo').innerHTML = `
     <div class="seg-tipo mb-3" role="group">
@@ -1419,6 +1420,7 @@ async function pgProspeccao(params) {
     </div>
     ${tipo === 'empresa' ? '<div class="small text-muted mb-2">Empresas do seu interesse que ainda <b>não</b> são fornecedoras do governo (não estão no SICAF) — tiradas do cadastro de CNPJ da Receita Federal. Oferta: começar a vender para o governo.</div><div id="boxCadastro" class="mb-3"></div>' : ''}
     ${tipo === 'desclassificado' ? `<div class="d-flex gap-2 mb-3" id="boxGanhando"></div>` : ''}
+    ${tipo === 'vencedor' ? `<div class="d-flex gap-2 mb-3" id="boxSemProposta"></div>` : ''}
     <div class="abas-rolam mb-2" id="abasLead">
       ${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<a class="${k === status ? 'ativo' : ''}" href="${hashCom({ status: k })}">${t} <span data-cont="${k}"></span></a>`).join('')}
     </div>
@@ -1562,7 +1564,7 @@ async function pgProspeccao(params) {
         : `<div class="small text-muted">Ainda não há respostas nem clientes nesta lista. Quando uma empresa responder, marque o status dela como "Respondeu" ou "Cliente" para aparecer aqui.</div>`}`;
   };
   const carregar = async () => {
-    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, ganhando: ganhandoFiltro ? '1' : '', q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
+    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, ganhando: ganhandoFiltro ? '1' : '', semProposta: semPropostaFiltro ? '1' : '', q: $('#qLead')?.value || '' })), api('/api/prospeccao/resultados')]);
     dados = d;
     if (!viva()) return;
     desenharResultados(r);
@@ -1581,6 +1583,11 @@ async function pgProspeccao(params) {
       const ss = $('#selServico');
       ss.innerHTML = `<option value="">Todos os serviços</option>${ps.map(([k, n]) => `<option value="${k}" ${servicoFiltro === k ? 'selected' : ''}>${esc(dados.servicos[k]?.nome || k)} (${n})${dados.servicos[k]?.ativo === false ? ' ⊘' : ''}</option>`).join('')}`;
       ss.onchange = () => { location.hash = hashCom({ servico: ss.value }); };
+    }
+    if ($('#boxSemProposta')) {
+      const n = dados.semPropostaTotal || 0;
+      $('#boxSemProposta').innerHTML = `<a class="filtro-ganhando ${semPropostaFiltro ? 'ativo' : ''}" href="${hashCom({ semProposta: semPropostaFiltro ? '' : '1' })}">
+        <i class="bi bi-hourglass-split"></i><span><b>${n}</b> ainda não enviaram a proposta readequada<small>${semPropostaFiltro ? 'mostrando só essas — toque para ver todas' : 'quem já enviou tem quem faça: fica no fim da lista e fora do envio automático'}</small></span></a>`;
     }
     if ($('#boxGanhando')) {
       const n = dados.ganhandoTotal || 0;
@@ -1605,7 +1612,14 @@ async function pgProspeccao(params) {
     const lic = l.licitacao, c = l.contato || {}, pv = l.previa, q = pv && QUALIDADE[pv.qualidade];
     if (l.tipo === 'empresa') return cartaoEmpresa(l);
     if (l.tipo !== 'vencedor') return cartaoPerdeu(l);
-    return `<div class="panel p-3 mb-2" data-lead="${l.id}">
+    const pa = l.propostaArquivo;
+    const seloProposta = l.propostaEnviada === true
+      ? `<div class="small mb-2 p-2 rounded-2" style="background:var(--bg)"><i class="bi bi-check2-circle text-success"></i> <b>${pa?.contrato ? 'Contrato já publicado' : 'Já enviou a proposta readequada'}</b> — já tem quem faça.
+          ${pa?.url ? `<a href="${esc(pa.url)}" target="_blank" rel="noopener">${esc(String(pa.titulo || 'ver arquivo').slice(0, 60))}</a>` : ''}${pa?.data ? ` · ${fmtDia(pa.data)}` : ''}</div>`
+      : l.propostaEnviada === false ? '<div class="mb-2"><span class="selo-ganhando"><i class="bi bi-hourglass-split"></i> Ainda não enviou a proposta readequada</span></div>'
+      : '<div class="small text-muted mb-2"><i class="bi bi-clock"></i> conferindo se já enviou a proposta…</div>';
+    return `<div class="panel p-3 mb-2 ${l.propostaEnviada === false ? 'card-ganhando' : ''}" data-lead="${l.id}" ${l.propostaEnviada === true ? 'style="opacity:.7"' : ''}>
+      ${seloProposta}
       <div class="d-flex flex-wrap gap-3">
         <div class="flex-grow-1" style="min-width:260px">
           <div class="fw-semibold" style="color:var(--ink)">${esc(c.fantasia || l.empresa)} ${l.porte ? `<span class="chip">${esc(l.porte)}</span>` : ''}</div>

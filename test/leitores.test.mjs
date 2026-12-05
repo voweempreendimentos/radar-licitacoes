@@ -169,3 +169,13 @@ test('cadastro da Receita: só matriz ativa, com e-mail, aberta há mais de 1 an
   assert.equal(ramoDe('4321500').rotulo, 'instalações elétricas');
   assert.equal(ramoDe('4120400').rotulo, 'construção e reformas');
 });
+
+test('vencedor: proposta readequada já publicada no PNCP depois do resultado (ou contrato)', async () => {
+  const { propostaPublicada } = await import('../lib/prospeccao.js');
+  const t = (titulo, data = '2026-12-01', tipo = 'Outros Documentos') => [{ titulo, data, tipo, url: 'u' }];
+  for (const x of ['Cronograma_da_proposta_vencedora', 'Detalhamento_do_BDI_da_proposta_vencedora', 'PARECER_TCNICO_DA_PROPOSTA_AJUSTADA', 'Planilha readequada.pdf', '3_contrato_n_12__sao_jose.pdf'])
+    assert.equal(propostaPublicada(t(x), '2026-11-20').enviada, true, x);
+  for (const x of ['TR_TERMO_REFERENCIA_ajustado', 'propostas_(orcamento_e_preco)', 'Proposta', 'Minuta do contrato', 'contrato social da empresa'])
+    assert.equal(propostaPublicada(t(x), '2026-11-20').enviada, false, x);
+  assert.equal(propostaPublicada(t('Planilha readequada.pdf', '2026-10-01'), '2026-11-20').enviada, false, 'publicada antes do resultado');
+});
