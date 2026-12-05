@@ -407,6 +407,8 @@ app.put('/api/crm/:id', ...admin((req, res) => {
 app.get('/api/crm/:id/historico', ...admin((req, res) => res.json(crm.historico(req.params.id))));
 app.post('/api/crm/:id/nota', ...admin((req, res) => res.json(crm.anotar(req.params.id, req.body?.texto))));
 app.delete('/api/crm/:id/nota/:nota', ...admin((req, res) => res.json(crm.apagarNota(req.params.id, req.params.nota))));
+app.get('/api/prospeccao/email', ...admin(async (req, res) => res.json(await prospeccao.estadoEmail())));
+app.post('/api/prospeccao/email/teste', ...admin(async (req, res) => res.json(await prospeccao.emailTeste(String(req.body?.para || req.usuario.email).trim()))));
 app.get('/api/prospeccao/achar', ...admin((req, res) => res.json(prospeccao.achar(req.query.q))));
 // Resumo diário: prévia (HTML) e envio agora
 app.get('/api/prospeccao/resumo', ...admin((req, res) => res.type('html').send(resumo.html(resumo.dados(), urlBase(req)))));

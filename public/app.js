@@ -1524,6 +1524,43 @@ function ligarAchar() {
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(t); buscar(); } });
 }
 
+/* Situação do envio de e-mail: de onde sai, para onde vão as respostas, teste */
+async function painelEmail() {
+  const box = $('#boxEmail');
+  if (!box) return;
+  let e;
+  try { e = await api('/api/prospeccao/email'); } catch { return; }
+  if (!box.isConnected) return;
+  const ok = e.configurado && e.conexao?.ok;
+  const situacao = !e.configurado ? '<span class="badge text-bg-danger">não configurado</span>'
+    : ok ? '<span class="badge text-bg-success"><i class="bi bi-check-circle"></i> funcionando</span>'
+    : `<span class="badge text-bg-danger">com erro</span>`;
+  box.innerHTML = `<details class="panel p-3 email-box" ${ok ? '' : 'open'}>
+    <summary class="d-flex flex-wrap align-items-center gap-2" style="cursor:pointer">
+      <span class="fw-semibold" style="color:var(--ink)"><i class="bi bi-envelope-check"></i> E-mail de envio</span> ${situacao}
+      ${e.remetente ? `<span class="small text-muted">sai de <b>${esc(e.remetente)}</b></span>` : ''}
+      <span class="small text-muted ms-auto">hoje ${e.enviadosHoje}/${e.limiteDia}</span></summary>
+    <div class="small mt-2" style="color:var(--ink-2)">
+      ${!e.configurado ? 'Falta configurar o SMTP no Railway (SMTP_HOST, SMTP_USER, SMTP_PASS e SMTP_FROM). Enquanto isso, use o WhatsApp ou "Copiar".'
+        : `<div><b>Remetente (quem a empresa vê):</b> ${esc(e.remetente || '—')}</div>
+           <div><b>Respostas vão para:</b> ${esc(e.responderPara || '—')} <span class="text-muted">(muda em "Sua oferta", campo e-mail para respostas)</span></div>
+           ${e.conexao && !e.conexao.ok ? `<div class="text-danger mt-1"><i class="bi bi-exclamation-triangle"></i> Não foi possível entrar no servidor de e-mail: ${esc(e.conexao.erro)}. Confira SMTP_HOST, SMTP_USER e SMTP_PASS (senha de app) no Railway.</div>` : ''}
+           <div class="mt-1"><b>Enviados:</b> ${e.totalEnviados} no total${e.ultimos.length ? ` · último para ${esc(e.ultimos[0].empresa || e.ultimos[0].para)} em ${esc(fmtData(String(e.ultimos[0].em).replace(' ', 'T') + 'Z'))}` : ' · nenhum ainda'}</div>
+           ${e.falhas ? `<div class="text-danger"><b>${e.falhas} falha(s) nos últimos 7 dias</b>${e.ultimaFalha ? `: ${esc(e.ultimaFalha.erro)}` : ''}</div>` : ''}`}
+    </div>
+    ${e.configurado ? `<form class="d-flex flex-wrap gap-2 mt-2" id="fTesteEmail"><input class="form-control form-control-sm" style="max-width:280px" name="para" type="email" value="${esc(USUARIO?.email || '')}" placeholder="seu e-mail">
+      <button class="btn btn-sm btn-outline-primary"><i class="bi bi-send"></i> Enviar e-mail de teste</button><span class="small align-self-center" id="testeMsg"></span></form>` : ''}
+  </details>`;
+  $('#fTesteEmail')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const b = ev.target.querySelector('button'), msg = $('#testeMsg');
+    b.disabled = true; msg.innerHTML = '<span class="spinner-border spinner-border-sm"></span> enviando…';
+    try { const r = await api('/api/prospeccao/email/teste', { method: 'POST', body: { para: ev.target.para.value } }); msg.innerHTML = `<span class="text-success"><i class="bi bi-check-circle"></i> Enviado para ${esc(r.para)}. Veja a caixa de entrada (e o spam).</span>`; }
+    catch (err) { msg.innerHTML = `<span class="text-danger">${esc(err.message)}</span>`; }
+    finally { b.disabled = false; }
+  });
+}
+
 async function pgProspeccao(params) {
   view.innerHTML = `${cabecalho('Prospecção', 'Quem perdeu licitação (principalmente quem estava ganhando no lance), empresas que ainda não vendem para o governo, quem acabou de vencer obras e contratos com reajuste a receber.')}<div id="corpo"></div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = vazio('bi-lock', 'Área restrita ao administrador.'); return; }
@@ -1547,6 +1584,7 @@ async function pgProspeccao(params) {
         <input class="form-control" id="qAchar" autocomplete="off" placeholder="Cole o número do WhatsApp, o e-mail ou o nome da empresa"></div>
       <div id="acharRes"></div>
     </div>
+    <div id="boxEmail" class="mb-3"></div>
     <div class="seg-tipo mb-3" role="group">
       <a class="${tipo === 'desclassificado' ? 'ativo' : ''}" href="#prospeccao?tipo=desclassificado"><i class="bi bi-x-octagon"></i> Perderam <span class="badge" data-tipo="desclassificado"></span></a>
       <a class="${tipo === 'empresa' ? 'ativo' : ''}" href="#prospeccao?tipo=empresa"><i class="bi bi-shop"></i> Novos clientes <span class="badge" data-tipo="empresa"></span></a>
@@ -2113,6 +2151,7 @@ async function pgProspeccao(params) {
   $('#btnProcurar').addEventListener('click', async () => { desenharJob(await api(tipo === 'reequilibrio' ? '/api/prospeccao/reequilibrio/procurar' : '/api/prospeccao/procurar', { method: 'POST', body: {} })); setTimeout(carregar, 1500); });
   let t; $('#qLead').addEventListener('input', () => { clearTimeout(t); t = setTimeout(carregar, 350); });
   ligarAchar();
+  painelEmail();
   carregar().then(() => { if (leadUnico) $('#listaLeads')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }).catch((e) => { $('#listaLeads').innerHTML = erro(e.message); });
 }
 
