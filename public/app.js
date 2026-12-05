@@ -128,6 +128,7 @@ function cardLicitacao(it, q) {
         <span class="${it.valor ? 'valor' : ''}">${fmtMoeda(it.valor)}</span>
         <div class="acoes">
           ${it.linkPncp ? `<a class="btn btn-sm btn-ghost" href="${esc(it.linkPncp)}" target="_blank" rel="noopener">PNCP <i class="bi bi-box-arrow-up-right"></i></a>` : ''}
+          <button class="btn btn-sm btn-ghost" data-zap="${esc(it.id)}" title="Resumo dos itens para mandar no WhatsApp"><i class="bi bi-whatsapp text-success"></i></button>
           <button class="btn btn-sm btn-outline-primary" data-det="${esc(it.id)}">Ver detalhes</button>
         </div>
       </div>
@@ -149,6 +150,8 @@ function bindLista(container, items) {
       } catch (err) { toast(err.message); }
       return;
     }
+    const zap = e.target.closest('[data-zap]');
+    if (zap) { abrirDetalhe(byId[zap.dataset.zap], { resumo: true }); return; }
     const det = e.target.closest('[data-det]');
     if (det) abrirDetalhe(byId[det.dataset.det]);
   });
@@ -165,7 +168,7 @@ function paginacao(total, pagina, tam, link) {
 }
 
 /* ---------- Detalhe ---------- */
-async function abrirDetalhe(it) {
+async function abrirDetalhe(it, { resumo = false } = {}) {
   $('#detTitulo').textContent = `${it.titulo} — ${it.orgao}`;
   const info = [
     ['Órgão', `${it.orgao} (CNPJ ${it.orgaoCnpj})`], ['Unidade', it.unidade], ['Local', `${it.municipio}/${it.uf}`],
@@ -182,7 +185,9 @@ async function abrirDetalhe(it) {
       <button class="btn btn-outline-primary btn-sm" id="btnOrcar"><i class="bi bi-clipboard-data"></i> Montar orçamento (obra)</button>
       <button class="btn btn-outline-primary btn-sm" id="btnProdutos"><i class="bi bi-box-seam"></i> Calcular preço (produtos)</button>
       <button class="btn btn-outline-primary btn-sm" id="btnPrecificar"><i class="bi bi-calculator"></i> Precificar lances</button>
+      <button class="btn btn-outline-success btn-sm" id="btnZap" disabled><i class="bi bi-whatsapp"></i> Resumo no WhatsApp</button>
     </div>
+    <div id="detZap"></div>
     <h6 class="section-title">Documentos e edital</h6><div id="detArq">${loading(40)}</div>
     <h6 class="section-title">Itens</h6><div id="detItens">${loading(80)}</div>`;
   bootstrap.Modal.getOrCreateInstance('#detalheModal').show();
@@ -199,6 +204,9 @@ async function abrirDetalhe(it) {
   }).catch((e) => { $('#detArq').innerHTML = erro(e.message); });
 
   api(`${base}/itens`).then((itens) => {
+    $('#btnZap').disabled = false;
+    $('#btnZap').onclick = () => mostrarResumoZap(it, itens || []);
+    if (resumo) mostrarResumoZap(it, itens || []);
     if (!itens?.length) { $('#detItens').innerHTML = '<p class="text-muted">Nenhum item informado.</p>'; return; }
     const total = itens.reduce((s, i) => s + (Number(i.valorTotal) || 0), 0);
     $('#detItens').innerHTML = `<div class="table-responsive"><table class="table table-sm align-middle small">
@@ -209,6 +217,63 @@ async function abrirDetalhe(it) {
       <tfoot><tr><th colspan="5" class="text-end">Total estimado</th><th class="text-end">${fmtMoeda(total)}</th><th></th></tr></tfoot>
     </table></div>`;
   }).catch((e) => { $('#detItens').innerHTML = erro(e.message); });
+}
+
+/* ---------- Resumo da licitação para o WhatsApp ---------- */
+function textoResumoZap(it, itens, max = 30) {
+  const cap = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const curto = (t, n) => { const x = cap(t); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
+  const objeto = cap(it.objeto).replace(/^\[[^\]]+\]\s*-\s*/, '');
+  const total = itens.reduce((s, i) => s + (Number(i.valorTotal) || 0), 0);
+  const linhas = [
+    `*${cap(it.modalidade)} ${cap(it.titulo).replace(/^Edital\s*/i, '')}*`,
+    `🏛️ ${cap(it.orgao)} — ${cap(it.municipio)}/${it.uf}`,
+    '',
+    `📌 *Objeto:* ${curto(objeto, 400)}`,
+    '',
+    `📅 *Propostas até:* ${fmtData(it.encerramentoPropostas)}`,
+    it.aberturaPropostas ? `🟢 *Abertura:* ${fmtData(it.aberturaPropostas)}` : null,
+    `💰 *Valor estimado:* ${it.valor ? fmtMoeda(it.valor) : total ? fmtMoeda(total) : 'sigiloso / não informado'}`,
+    it.srp ? '📋 Registro de preços' : null,
+  ].filter((l) => l != null);
+  if (itens.length) {
+    linhas.push('', `*Itens (${itens.length}):*`);
+    for (const i of itens.slice(0, max)) {
+      const ref = i.orcamentoSigiloso ? 'valor sigiloso' : i.valorUnitarioEstimado ? `ref. ${fmtMoeda(i.valorUnitarioEstimado)}/${/^(unidade|und?|un\.?)$/i.test(cap(i.unidadeMedida)) || cap(i.unidadeMedida).length > 10 || !cap(i.unidadeMedida) ? 'un.' : cap(i.unidadeMedida).toLowerCase()}` : '';
+      const ben = /exclusiv|cota/i.test(i.tipoBeneficioNome || '') ? ` · _${cap(i.tipoBeneficioNome)}_` : '';
+      linhas.push(`${i.numeroItem}) ${curto(i.descricao, 110)} — ${fmtNum(i.quantidade)} ${cap(i.unidadeMedida)}${ref ? ` · ${ref}` : ''}${ben}`);
+    }
+    if (itens.length > max) linhas.push(`… e mais ${itens.length - max} itens (lista completa no edital)`);
+  }
+  if (it.linkPncp) linhas.push('', `🔗 ${it.linkPncp}`);
+  return linhas.join('\n').trim();
+}
+
+function mostrarResumoZap(it, itens) {
+  const box = $('#detZap');
+  if (!box) return;
+  const max = itens.length > 30 ? 30 : itens.length;
+  box.innerHTML = `<div class="panel p-3 mt-3" style="border-color:#25d366">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2"><b style="color:var(--ink)"><i class="bi bi-whatsapp text-success"></i> Resumo para o WhatsApp</b>
+      ${itens.length > 30 ? `<label class="small text-muted ms-auto">Itens no resumo <select class="form-select form-select-sm d-inline-block" style="width:auto" id="zapMax">${[10, 30, 60, 100].filter((n) => n < itens.length).concat(itens.length).map((n) => `<option value="${n}" ${n === max ? 'selected' : ''}>${n === itens.length ? `todos (${n})` : n}</option>`).join('')}</select></label>` : ''}</div>
+    <textarea class="form-control form-control-sm" rows="10" id="zapTexto"></textarea>
+    <div class="d-flex flex-wrap gap-2 mt-2">
+      <a class="btn btn-success btn-sm" id="zapAbrir" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> Enviar no WhatsApp</a>
+      <button class="btn btn-outline-secondary btn-sm" id="zapCopiar"><i class="bi bi-clipboard"></i> Copiar</button>
+      ${navigator.share ? '<button class="btn btn-outline-secondary btn-sm" id="zapShare"><i class="bi bi-share"></i> Compartilhar</button>' : ''}
+      <span class="small text-muted align-self-center">Você pode editar o texto antes de enviar.</span></div></div>`;
+  const ta = $('#zapTexto');
+  const atualizarLink = () => { $('#zapAbrir').href = `https://wa.me/?text=${encodeURIComponent(ta.value)}`; };
+  const gerar = (n) => { ta.value = textoResumoZap(it, itens, n); atualizarLink(); };
+  gerar(max);
+  ta.addEventListener('input', atualizarLink);
+  $('#zapMax')?.addEventListener('change', (e) => gerar(Number(e.target.value)));
+  $('#zapCopiar').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(ta.value); } catch { ta.select(); document.execCommand('copy'); }
+    toast('Resumo copiado — cole no WhatsApp');
+  });
+  $('#zapShare')?.addEventListener('click', () => navigator.share({ text: ta.value }).catch(() => {}));
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 /* ---------- Estatísticas (atualiza enquanto sincroniza) ---------- */
