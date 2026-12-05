@@ -1454,6 +1454,14 @@ async function pgProspeccao(params) {
           <div class="row g-1 mt-1"><div class="col-md-6"><input class="form-control form-control-sm" data-sv="prazo" value="${esc(sv.prazo || '')}" placeholder="Prazo deste serviço (vazio = o prazo geral)"></div>
             <div class="col-md-6"><input class="form-control form-control-sm" data-sv="preco" value="${esc(sv.preco || '')}" placeholder="Preço deste serviço (vazio = o preço geral)"></div></div></div>`).join('')}</div>
       ${campo('prazo', 'Prazo geral (ex.: Entrega em até 24 horas.)')}${campo('preco', 'Preço geral (opcional, ex.: A partir de R$ 800.)')}${campo('telefone', 'Seu WhatsApp para resposta')}
+      <div class="col-12"><div class="border rounded-3 p-2">
+        <div class="d-flex flex-wrap align-items-center gap-2"><div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" name="exito" id="cExito" ${of.exito !== false ? 'checked' : ''}>
+          <label class="form-check-label fw-semibold small" for="cExito">Só paga no êxito</label></div><span class="small text-muted">entra em todas as mensagens, com a garantia logo depois</span></div>
+        <div class="row g-1 mt-1">
+          <div class="col-md-4"><label class="small text-muted">Para quem venceu</label><textarea class="form-control form-control-sm" rows="3" data-exito="vencedor">${esc(of.exitoTexto?.vencedor || '')}</textarea></div>
+          <div class="col-md-4"><label class="small text-muted">Para quem perdeu</label><textarea class="form-control form-control-sm" rows="3" data-exito="desclassificado">${esc(of.exitoTexto?.desclassificado || '')}</textarea></div>
+          <div class="col-md-4"><label class="small text-muted">Para novos clientes</label><textarea class="form-control form-control-sm" rows="3" data-exito="empresa">${esc(of.exitoTexto?.empresa || '')}</textarea></div>
+          <div class="col-12"><label class="small text-muted">Garantia (vazio = não fala de garantia)</label><textarea class="form-control form-control-sm" rows="2" name="garantia">${esc(of.garantia ?? '')}</textarea></div></div></div></div>
       ${campo('assinatura', 'Assinatura (nome, empresa, CREA/CAU)', 'textarea')}
       ${campo('emailResposta', 'E-mail para respostas', 'email')}${campo('valorMinimo', 'Valor mínimo da obra (R$)', 'number', 'min="0" step="1000"')}${campo('descontoMinimo', 'Desconto mínimo (%)', 'number', 'min="0" max="90" step="0.5"')}
       ${campo('ufs', 'Estados (vazio = Brasil todo; ex.: SC RS PR)')}${campo('dias', 'Licitações dos últimos (dias)', 'number', 'min="7" max="180"')}${campo('limiteDia', 'Máximo de e-mails por dia', 'number', 'min="1" max="200"')}
@@ -1489,7 +1497,7 @@ async function pgProspeccao(params) {
           <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" name="followup" id="cFollow" ${of.followup ? 'checked' : ''}>
             <label class="form-check-label fw-semibold" for="cFollow">Follow-up automático</label></div>
           <span class="small">para quem não respondeu em</span><input class="form-control form-control-sm" style="width:70px" type="number" min="2" max="30" name="followupDias" value="${esc(of.followupDias || 5)}"><span class="small">dias</span></div>
-        <div class="small text-muted mt-1">Um segundo e-mail, curto, na mesma conversa do primeiro (só um por empresa, no mesmo horário e dentro do mesmo limite diário). Pode usar: {empresa} {data} {licitacao} {servico} {assinatura} {whatsapp}.</div>
+        <div class="small text-muted mt-1">Um segundo e-mail, curto, na mesma conversa do primeiro (só um por empresa, no mesmo horário e dentro do mesmo limite diário). Pode usar: {empresa} {data} {licitacao} {servico} {exito} {assinatura} {whatsapp}.</div>
         <textarea class="form-control form-control-sm mt-1" rows="4" name="followupTexto">${esc(of.followupTexto || '')}</textarea></div></div>
       <div class="col-12"><div class="fw-semibold small mb-1" style="color:var(--ink)">Setores das desclassificadas</div>
         <div class="small text-muted mb-1">Marque os tipos de licitação em que você quer encontrar empresas desclassificadas. Os desmarcados não são buscados nem entram no envio automático.</div>
@@ -1528,6 +1536,7 @@ async function pgProspeccao(params) {
     if (!body.setoresDesclassificados.length) { $('#msgOferta').innerHTML = '<span class="text-danger">Marque ao menos um setor.</span>'; return; }
     body.envioAutomatico = f.envioAutomatico.checked; body.envioContabilidade = f.envioContabilidade.checked;
     body.lerCaixa = f.lerCaixa.checked; body.followup = f.followup.checked;
+    body.exito = f.exito.checked; body.exitoTexto = Object.fromEntries([...f.querySelectorAll('[data-exito]')].map((x) => [x.dataset.exito, x.value]));
     body.resumoAtivo = f.resumoAtivo.checked; body.resumoWhatsApp = f.resumoWhatsApp.checked;
     if (body.envioAutomatico && !of.envioAutomatico && !confirm(`Ligar o envio automático? Até ${body.limiteDia || of.limiteDia} e-mails por dia serão enviados sozinhos para empresas novas.`)) { f.envioAutomatico.checked = false; body.envioAutomatico = false; }
     of.envioAutomatico = body.envioAutomatico;
