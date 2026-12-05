@@ -239,6 +239,21 @@ test('reequilíbrio: ciclos de 12 meses, reajuste já concedido, prazo e valor e
   assert.equal(c.ciclos[0].aniversario, '2025-01-01');
 });
 
+test('reequilíbrio: a mensagem para a empresa não entrega índice, percentual, lei nem datas', async () => {
+  const { db } = await import('../lib/db.js');
+  const P = await import('../lib/prospeccao.js');
+  const dados = { contrato: { numero: '12/2025', assinatura: '2025-01-10', inicio: '2025-01-15', fimOriginal: '2027-01-15', valorInicial: 9_000_000, categoria: 'Serviços', objeto: 'Transporte escolar' },
+    compra: { abertura: '2024-12-04' }, termos: [] };
+  const lic = { orgao: 'MUNICIPIO DE TESTE', municipio: 'TESTE', uf: 'PR', objeto: 'Transporte escolar' };
+  const r = db.prepare("INSERT INTO leads (licitacao_id, cnpj, empresa, licitacao, tipo, servico, reeq) VALUES ('teste-msg-reeq', '11222333000181', 'EMPRESA TESTE LTDA', ?, 'reequilibrio', 'reequilibrio', ?)").run(JSON.stringify(lic), JSON.stringify(dados));
+  const m = P.mensagem(Number(r.lastInsertRowid), 'http://localhost');
+  for (const t of [m.assunto, m.texto, m.textoWhatsApp]) {
+    assert.doesNotMatch(t, /IPCA|INPC|IGP|INCC|SINAPI|%|Lei \d|art\.|\d{2}\/\d{2}\/\d{4}/, t);
+  }
+  assert.match(m.texto, /reajuste/);
+  assert.match(m.texto, /mais de R\$ \d/);
+});
+
 test('reequilíbrio: o requerimento sai com os fundamentos e o cálculo', async () => {
   const R = await import('../lib/reequilibrio.js');
   const { requerimento } = await import('../lib/reequilibrio-doc.js');
