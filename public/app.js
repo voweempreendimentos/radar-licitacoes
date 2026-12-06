@@ -471,7 +471,29 @@ const MKT_TEMAS = {
 };
 const MKT_CHAMADA = { semana: 'Quer participar? Nós cuidamos da sua proposta.', destaque: 'Quer participar? Nós cuidamos da sua proposta.', fechando: 'Chame a gente e preparamos a sua proposta a tempo.', numeros: 'Quer vender para o governo? Fale com a gente.', reajuste: 'Quer saber se a sua empresa tem? Fale com a gente.' };
 const mktValor = (v) => { const n = Number(v) || 0; if (n >= 1e9) return `R$ ${(n / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} bilhões`; if (n >= 1e6) return `R$ ${(n / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} milhões`; if (n >= 1e3) return `R$ ${Math.round(n / 1e3).toLocaleString('pt-BR')} mil`; return n ? `R$ ${Math.round(n)}` : ''; };
-const mktCurto = (t, n) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); const f = s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(); return f.length > n ? `${f.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : f; };
+const MKT_PREFIXOS = [
+  /^\[[^\]]+\]\s*-\s*/, /^licita[cç][aã]o\s+\S+\s+n[ºo°.]*\s*[\d/.-]+\s*(-\s*[\w/]+\s*)?-\s*/i,
+  /^despesa\s+referente\s+ao\s+pagamento\s+d[aeo]\s+/i,
+  /^(registro\s+de\s+pre[cç]os?|rp)\s*(-|:)?\s*/i, /^(visando|objetivando|para|referente)\s+(a|à|ao)?\s*/i,
+  /^(futuras?|eventua(l|is)|parcelad[ao]s?)\b\s*(,|e\b)?\s*/i,
+  /^(contrata[cç][aã]o|credenciamento)(\s+semi-?\s?integrada|\s+integrada)?\s*/i,
+  /^(de\s+)?(empresas?|pessoas?\s+jur[ií]dicas?|institui[cç](ão|ões|ao|oes))(\s*\(s\))?\s*/i,
+  /^(especializadas?|de\s+engenharia)(\s*\(s\))?\s*/i,
+  /^,?\s*ou\s+cons[oó]rcios?\s*,?\s*/i, /^(com\s+vistas?\s+[àa]o?|visando\s+[àa]o?|objetivando\s+[àa]o?)\s+/i,
+  /^(em|para|na|no|nos|nas|de|d[ao]s?)\s+(a\s+|o\s+)?(?=\S)/i,
+  /^(presta[cç][aã]o|execu[cç][aã]o|realiza[cç][aã]o|fornecimento|aquisi[cç](ã|a)o|aquisi[cç](õ|o)es|aquis\.?)\s+(de|da|do|dos|das)\s+/i,
+  /^obras?\s+de\s+engenharia\s+(para|de)\s+(a\s+|o\s+)?(?=\S)/i,
+  /^servi[cç]os?\s+de\s+engenharia\s+(para|na|no)\s+(a\s+|o\s+)?/i,
+];
+/** Objeto sem o "Contratação de empresa especializada para…": vai direto ao que será feito/comprado */
+function mktObjeto(t) {
+  const orig = String(t || '').replace(/\s+/g, ' ').trim();
+  let s = orig, antes;
+  do { antes = s; for (const re of MKT_PREFIXOS) s = s.replace(re, '').trim(); } while (s !== antes);
+  s = s.replace(/^[,;:.\-–\s]+/, '');
+  return s.length >= 5 ? s : orig.replace(MKT_PREFIXOS[0], '');
+}
+const mktCurto = (t, n) => { const s = mktObjeto(t); const f = s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(); return f.length > n ? `${f.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : f; };
 const mktCidade = (x) => `${String(x.municipio || '').toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos)\b/g, (w) => w.toLowerCase())}/${x.uf}`;
 const mktDia = (d) => (d ? String(d).slice(0, 10).split('-').reverse().slice(0, 2).join('/') : '');
 
@@ -510,6 +532,7 @@ function mktDesenhar(cv, o, t) {
   const story = o.formato === 'story';
   let y = story ? 200 : P + 10;
   const fonte = (peso, tam) => { ctx.font = `${peso} ${tam}px ${F}`; };
+  const cabe = (t, peso, tam, larg = LW) => { let z = tam; fonte(peso, z); while (z > 40 && ctx.measureText(t).width > larg) { z -= 4; fonte(peso, z); } return z; };
   const texto = (t, x, yy, cor) => { ctx.fillStyle = cor; ctx.fillText(t, x, yy); };
   const tag = (t) => entra(() => { fonte(700, 30); const w = ctx.measureText(t).width + 48; ctx.fillStyle = T.tag; mktRet(ctx, P, y, w, 58, 29); ctx.fill(); texto(t, P + 24, y + 40, T.tagTexto); y += 58 + 48; });
   const bloco = (t, peso, tam, cor, max, entre = 1.18) => entra(() => { fonte(peso, tam); for (const l of mktLinhas(ctx, t, LW, max)) { y += tam; texto(l, P, y, cor); y += tam * (entre - 1); } });
@@ -523,15 +546,20 @@ function mktDesenhar(cv, o, t) {
     fonte(800, 44); for (const l of cta) { yy += 50; texto(l, P, yy, T.texto); yy += 4; }
     fonte(600, 30); yy += 50; texto([o.marca, o.contato].filter(Boolean).join('  ·  '), P, yy, T.suave);
   });
+  // cartão: valor grande no topo (o que chama atenção), o que é em seguida, cidade e prazo embaixo
   const cartoes = (lista, meta) => {
     for (const x of lista) {
-      fonte(700, 34); const linhas = mktLinhas(ctx, mktCurto(x.objeto, 160), LW - 56, 2);
-      const h = 36 + linhas.length * 42 + 44;
+      const valor = mktValor(x.valor);
+      fonte(600, 32); const linhas = mktLinhas(ctx, mktCurto(x.objeto, 140), LW - 72, 2);
+      const h = 30 + (valor ? 66 : 0) + linhas.length * 40 + 50;
       if (y + h > limite) break;
       entra(() => {
-        fonte(700, 34); ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 24); ctx.fill();
-        let yy = y + 26; for (const l of linhas) { yy += 36; texto(l, P + 28, yy, T.texto); yy += 6; }
-        fonte(500, 28); texto(meta(x), P + 28, yy + 38, T.suave);
+        ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 24); ctx.fill();
+        ctx.fillStyle = T.destaque; mktRet(ctx, P, y, 12, h, 6); ctx.fill();
+        let yy = y + 26;
+        if (valor) { cabe(valor, 800, 58, LW - 72); yy += 54; texto(valor, P + 40, yy, T.destaque); yy += 12; }
+        fonte(600, 32); for (const l of linhas) { yy += 36; texto(l, P + 40, yy, T.texto); yy += 4; }
+        fonte(500, 27); texto(meta(x), P + 40, yy + 40, T.suave);
       });
       y += h + 18;
     }
@@ -542,18 +570,24 @@ function mktDesenhar(cv, o, t) {
     entra((e) => { fonte(800, story ? 220 : 190); y += story ? 190 : 160; texto(fmtNum(Math.round((D.total || 0) * e)), P, y, T.destaque); y += 24; });
     bloco(`licitações abertas para ${D.rotulo} ${onde}`, 700, 50, T.texto, 3);
     y += 18; bloco([D.valorTotal ? `${mktValor(D.valorTotal)} em disputa` : '', D.fechamSemana ? `${fmtNum(D.fechamSemana)} fecham em ${D.dias} dias` : ''].filter(Boolean).join('  ·  '), 600, 34, T.suave, 2);
-    y += 40; cartoes(D.exemplos || [], (x) => [mktCidade(x), mktValor(x.valor), x.encerramento ? `até ${mktDia(x.encerramento)}` : ''].filter(Boolean).join('  ·  '));
+    y += 40; cartoes(D.exemplos || [], (x) => [mktCidade(x), x.encerramento ? `propostas até ${mktDia(x.encerramento)}` : ''].filter(Boolean).join('  ·  '));
   } else if (o.modelo === 'destaque') {
     const x = o.lic || {};
     tag(o.titulo || 'LICITAÇÃO ABERTA');
-    bloco(mktCurto(x.objeto, 260), 800, story ? 64 : 58, T.texto, story ? 7 : 5, 1.16);
+    if (x.valor) entra(() => { fonte(600, 32); texto('VALOR ESTIMADO', P, y + 30, T.suave); const v = mktValor(x.valor), z = cabe(v, 800, story ? 140 : 120); y += 40 + z; texto(v, P, y, T.destaque); y += 50; });
+    bloco(mktCurto(x.objeto, 200), 800, story ? 60 : 52, T.texto, story ? 6 : 4, 1.16);
     y += 40;
-    const linha = (rot, val) => { if (!val) return; entra(() => { fonte(600, 30); texto(rot.toUpperCase(), P, y + 30, T.suave); fonte(800, 52); texto(val, P, y + 92, rot === 'Valor estimado' ? T.destaque : T.texto); y += 132; }); };
-    linha('Onde', mktCidade(x)); linha('Valor estimado', mktValor(x.valor)); linha('Propostas até', x.encerramento ? fmtData(x.encerramento) : '');
+    const linha = (rot, val) => { if (!val) return; entra(() => { fonte(600, 30); texto(rot.toUpperCase(), P, y + 30, T.suave); fonte(800, 50); texto(val, P, y + 90, T.texto); y += 128; }); };
+    linha('Onde', mktCidade(x)); linha('Propostas até', x.encerramento ? fmtData(x.encerramento) : '');
   } else if (o.modelo === 'fechando') {
     tag(o.titulo || 'ÚLTIMOS DIAS');
-    bloco(`Ainda dá tempo: licitações de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias`, 800, 52, T.texto, 4);
-    y += 36; cartoes(D.fechando || [], (x) => [`até ${mktDia(x.encerramento)}`, mktCidade(x), mktValor(x.valor)].filter(Boolean).join('  ·  '));
+    if (D.valorFechando) {
+      const pv = mktPartes(D.valorFechando);
+      const final = `R$ ${(D.valorFechando / pv.d).toLocaleString('pt-BR', { minimumFractionDigits: pv.casas, maximumFractionDigits: pv.casas })}${pv.u ? ` ${pv.u}` : ''}`;
+      entra((e) => { const z = cabe(final, 800, story ? 150 : 124); y += z * 0.92; texto(`R$ ${(D.valorFechando * e / pv.d).toLocaleString('pt-BR', { minimumFractionDigits: pv.casas, maximumFractionDigits: pv.casas })}${pv.u ? ` ${pv.u}` : ''}`, P, y, T.destaque); y += 22; });
+      bloco(`em ${fmtNum(D.fechamSemana)} licitações de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias. Ainda dá tempo:`, 700, 40, T.texto, 3);
+    } else bloco(`Ainda dá tempo: licitações de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias`, 800, 52, T.texto, 4);
+    y += 30; cartoes(D.fechando || [], (x) => [`propostas até ${mktDia(x.encerramento)}`, mktCidade(x)].filter(Boolean).join('  ·  '));
   } else if (o.modelo === 'numeros') {
     tag(o.titulo || 'O GOVERNO ESTÁ COMPRANDO');
     bloco(`Agora, ${onde}, para ${D.rotulo}:`, 700, 46, T.suave, 2);
@@ -605,12 +639,12 @@ function mktLegenda(o) {
   const tagRamo = String(D.rotulo || '').split(/\s+e\s+|,\s*/)[0].normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '');
   const tags = ['#licitacao', '#licitacoes', '#pregaoeletronico', '#vendaparaogoverno', tagRamo && `#${tagRamo.toLowerCase()}`, D.uf && `#${D.uf.toLowerCase()}`].filter(Boolean).join(' ');
   const contato = [o.contato && `📲 ${o.contato}`].filter(Boolean).join('\n');
-  const ex = (D.exemplos || []).slice(0, 3).map((x) => `• ${mktCurto(x.objeto, 90)} — ${mktCidade(x)}${x.valor ? ` (${mktValor(x.valor)})` : ''}`).join('\n');
+  const ex = (D.exemplos || []).slice(0, 3).map((x) => `• ${x.valor ? `💰 ${mktValor(x.valor)} — ` : ''}${mktCurto(x.objeto, 90)} (${mktCidade(x)})`).join('\n');
   const x = o.lic || {};
   const corpo = {
     semana: `📢 ${fmtNum(D.total)} licitações abertas agora para ${D.rotulo} ${onde}${D.valorTotal ? `, somando ${mktValor(D.valorTotal)}` : ''}.\n\nAlgumas delas:\n${ex}\n\nSua empresa pode estar disputando essas vendas. ${o.chamada}`,
-    destaque: `📢 Licitação aberta: ${mktCurto(x.objeto, 200)}\n\n📍 ${mktCidade(x)}${x.valor ? `\n💰 Valor estimado: ${mktValor(x.valor)}` : ''}${x.encerramento ? `\n📅 Propostas até ${fmtData(x.encerramento)}` : ''}\n\n${o.chamada}`,
-    fechando: `⏳ Ainda dá tempo! Licitações de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias:\n${(D.fechando || []).slice(0, 4).map((y) => `• ${mktCurto(y.objeto, 80)} — ${mktCidade(y)}, até ${mktDia(y.encerramento)}`).join('\n')}\n\n${o.chamada}`,
+    destaque: `📢 Licitação aberta${x.valor ? ` de ${mktValor(x.valor)}` : ''}: ${mktCurto(x.objeto, 200)}\n\n📍 ${mktCidade(x)}${x.valor ? `\n💰 Valor estimado: ${mktValor(x.valor)}` : ''}${x.encerramento ? `\n📅 Propostas até ${fmtData(x.encerramento)}` : ''}\n\n${o.chamada}`,
+    fechando: `⏳ Ainda dá tempo! ${D.valorFechando ? `${mktValor(D.valorFechando)} em ${fmtNum(D.fechamSemana)} licitações` : 'Licitações'} de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias:\n${(D.fechando || []).slice(0, 4).map((y) => `• ${y.valor ? `💰 ${mktValor(y.valor)} — ` : ''}${mktCurto(y.objeto, 80)} (${mktCidade(y)}, até ${mktDia(y.encerramento)})`).join('\n')}\n\n${o.chamada}`,
     numeros: `🏛️ O governo está comprando: ${fmtNum(D.total)} licitações abertas ${onde} para ${D.rotulo}${D.valorTotal ? `, ${mktValor(D.valorTotal)} em disputa` : ''}${D.cidades ? `, em ${fmtNum(D.cidades)} cidades` : ''}.\n\nVender para o governo é para empresas de todos os tamanhos. ${o.chamada}`,
     reajuste: '📄 Sua empresa tem contrato com o governo há mais de 1 ano?\n\nPode haver um reajuste parado — e esse pedido tem prazo. Muita empresa nem sabe que pode pedir.\n\nAnalisamos o seu contrato e, se houver direito, cuidamos de todo o pedido junto ao órgão. ' + o.chamada,
   }[o.modelo];
