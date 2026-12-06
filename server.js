@@ -473,7 +473,7 @@ app.post('/api/importacao/procurar', ...admin((req, res) => {
   res.json(importacao.job);
 }));
 app.get('/api/importacao/job', ...admin((req, res) => res.json(importacao.job)));
-app.get('/api/importacao/auto', ...admin(async (req, res) => res.json({ ...importacao.estadoAuto(), fila: (await importacao.filaAuto()).length })));
+app.get('/api/importacao/auto', ...admin(async (req, res) => res.json({ ...importacao.estadoAuto(), fila: (await importacao.filaAuto()).length, caixa: { configurada: caixa.caixaConfigurada(), erro: caixa.estado.erro, ultima: caixa.estado.ultima } })));
 app.put('/api/importacao/auto', ...admin(async (req, res) => res.json({ ...importacao.salvarAuto(req.body || {}), fila: (await importacao.filaAuto()).length })));
 app.post('/api/importacao/auto/agora', ...admin(async (req, res) => res.json(await importacao.envioAutomatico(`${req.protocol}://${req.get('host')}`, { ignorarHorario: true }))));
 app.get('/api/importacao/empresas/:cnpj', ...admin(async (req, res) => res.json(await importacao.empresa(req.params.cnpj))));

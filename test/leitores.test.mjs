@@ -675,3 +675,29 @@ test('importação: desligar o envio automático mantém os outros números', as
   assert.deepEqual(imp.salvarAuto({ ativo: false }).config, { ativo: false, limiteDia: 30, margemMin: 40, naMesaMin: 5000 });
   setConfig('imp_auto', antes || '{}');
 });
+
+test('importação: resposta da empresa liga sozinha (Respondeu), SAIR bloqueia e e-mail que voltou é marcado', async () => {
+  const imp = await import('../lib/importacao.js');
+  const caixa = await import('../lib/caixa.js');
+  const { db } = await import('../lib/db.js');
+  const A = '99888777000101', B = '99888777000282', C = '99888777000363';
+  for (const [c, para, id] of [[A, 'compras@empresa-a.com.br', '<msg-a@teste>'], [B, 'joao@gmail.com', '<msg-b@teste>'], [C, 'vendas@empresa-c.com.br', '<msg-c@teste>']]) {
+    imp.atualizarEmpresa(c, { status: 'contatado', contato: { email: para } });
+    db.prepare('INSERT INTO imp_envios (cnpj, para, msg_id, assunto) VALUES (?, ?, ?, ?)').run(c, para, id, 'Teste');
+  }
+  // responde de outro endereço do mesmo domínio: liga pelo domínio
+  assert.equal(await caixa.processarMensagem({ de: 'diretor@empresa-a.com.br', assunto: 'Re: Teste', texto: 'Tenho interesse, me liga.\n\nEm seg, 1 de dez, Radar escreveu:\n> texto', data: '2026-12-07T12:00:00Z', chave: 'imp-t1' }), 'resposta');
+  assert.equal(db.prepare('SELECT status FROM imp_empresas WHERE cnpj = ?').get(A).status, 'respondeu');
+  assert.equal(imp.respostasDe(A)[0].trecho, 'Tenho interesse, me liga.');
+  // gmail: só pelo Message-ID respondido
+  assert.equal(await caixa.processarMensagem({ de: 'outra@gmail.com', assunto: 'Re: Teste', texto: 'sair', idsRelacionados: ['<msg-b@teste>'], data: '2026-12-07T12:00:00Z', chave: 'imp-t2' }), 'sair');
+  assert.equal(db.prepare('SELECT status FROM imp_empresas WHERE cnpj = ?').get(B).status, 'descartado');
+  assert.ok(db.prepare('SELECT 1 FROM leads_bloqueio WHERE chave = ?').get(B));
+  // a mesma mensagem lida de novo não duplica
+  assert.equal(await caixa.processarMensagem({ de: 'diretor@empresa-a.com.br', assunto: 'Re: Teste', texto: 'Tenho interesse', data: '2026-12-07T12:00:00Z', chave: 'imp-t1' }), null);
+  // e-mail que voltou
+  assert.equal(await caixa.processarMensagem({ de: 'MAILER-DAEMON@x.com', assunto: 'Delivery Status Notification (Failure)', texto: 'vendas@empresa-c.com.br address not found', data: '2026-12-07T12:00:00Z', chave: 'imp-t3' }), 'voltou');
+  assert.equal(JSON.parse(db.prepare('SELECT contato FROM imp_empresas WHERE cnpj = ?').get(C).contato).emailInvalido, 'vendas@empresa-c.com.br');
+  for (const c of [A, B, C]) { for (const t of ['imp_empresas', 'imp_envios', 'imp_respostas']) db.prepare(`DELETE FROM ${t} WHERE cnpj = ?`).run(c); db.prepare('DELETE FROM leads_bloqueio WHERE chave = ?').run(c); }
+  db.prepare("DELETE FROM leads_bloqueio WHERE chave = 'outra@gmail.com'").run();
+});

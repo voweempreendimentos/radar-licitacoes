@@ -464,3 +464,8 @@ Desenvolvimento:
 - Mensagem agora oferece o produto: "conseguimos esses mesmos produtos direto da China por um custo menor: podemos fornecer ou cuidar de toda a importação".
 - WhatsApp continua manual (automático só com a API oficial).
 - Rotas: GET/PUT `/api/importacao/auto`, POST `/api/importacao/auto/agora`.
+
+## radar-v51 — Importação: respostas ligadas sozinhas
+- O leitor da caixa de entrada (lib/caixa.js, IMAP somente leitura, a cada 15 min) agora também reconhece respostas aos e-mails da Importação: pelo Message-ID respondido (guardado em `imp_envios.msg_id`), pelo endereço ou pelo domínio (gmail/hotmail só pelo Message-ID).
+- Resposta → status **Respondeu** e o trecho aparece no cartão da empresa; pedido de SAIR → bloqueio (vale para a Prospecção) e **Descartado**; e-mail que voltou → `contato.emailInvalido`, o envio automático pula. Tabela `imp_respostas`; `processarMensagem` virou async.
+- Painel do envio automático mostra se a leitura da caixa está configurada (IMAP_HOST/IMAP_USER/IMAP_PASS ou SMTP).
