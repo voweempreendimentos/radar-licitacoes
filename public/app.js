@@ -497,6 +497,25 @@ const mktCurto = (t, n) => { const s = mktObjeto(t); const f = s.charAt(0).toUpp
 const mktCidade = (x) => `${String(x.municipio || '').toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos)\b/g, (w) => w.toLowerCase())}/${x.uf}`;
 const mktDia = (d) => (d ? String(d).slice(0, 10).split('-').reverse().slice(0, 2).join('/') : '');
 
+// ilustração automática: ícone do produto/serviço pelo texto (fonte Bootstrap Icons desenhada no canvas)
+const MKT_ICONES = [
+  [/fotovolt|solar/i, ''], [/paviment|asfalt|recape|estrada|rodovi|calçament|calcament|\bvias?\b|tapa-buraco/i, ''],
+  [/manuten|conserva|reparo|corretiva|preventiva/i, ''], [/projet|arquitet|topograf|levantamento|sondagem|fiscaliza/i, ''], [/el[eé]tric|ilumina|energia|subesta/i, ''],
+  [/hidr[aá]ul|[aá]gua|saneament|esgot|drenag|abastecimento/i, ''], [/medicament|f[aá]rmac|comprimido|c[aá]psula|\bmg\b/i, ''],
+  [/sa[uú]de|m[eé]dic|hospital|exame|odonto|enfermag|cl[ií]nic/i, ''], [/aliment|merenda|refei|g[eê]neros|hortifr|carne|p[aã]o|lanche/i, ''],
+  [/combust|gasolina|diesel|etanol/i, ''], [/transporte escolar|[oô]nibus|micro-?[oô]nibus/i, ''], [/ve[ií]cul|autom[oó]v|caminh|frota|pneu/i, ''],
+  [/inform[aá]tic|computad|notebook|software|sistema de gest|\bti\b|tecnologia|impressora/i, ''], [/limpeza|res[ií]duo|lixo|coleta|varri/i, ''],
+  [/vigil[aâ]n|seguran[cç]a|monitoramento/i, ''], [/escolar|uniforme|ensino|educa|did[aá]tic|livro/i, ''], [/gr[aá]fic|impress/i, ''],
+  [/inc[eê]ndio|bombeir|extintor/i, ''], [/pintura/i, ''],
+  [/reforma|constru|obra|edifica|amplia|alvenaria|engenharia|demoli/i, ''], [/mobili|cadeira|mesa|arm[aá]rio/i, ''],
+];
+const mktIcone = (t) => (MKT_ICONES.find(([re]) => re.test(String(t || ''))) || [0, ''])[1];
+// foto própria (dos seus produtos/obras), guardada só neste navegador
+let MKT_FOTO = null;
+const mktCarregarFoto = (url) => new Promise((ok) => { if (!url) { MKT_FOTO = null; return ok(null); } const im = new Image(); im.onload = () => { MKT_FOTO = im; ok(im); }; im.onerror = () => { MKT_FOTO = null; ok(null); }; im.src = url; });
+const mktFotoSalva = () => { try { return localStorage.getItem('mktFoto') || ''; } catch { return ''; } };
+const mktFontes = async () => { try { await Promise.all([document.fonts.load('800 60px Inter'), document.fonts.load('600 30px Inter'), document.fonts.load('60px bootstrap-icons', '')]); } catch { /* fonte do sistema */ } if (!MKT_FOTO && mktFotoSalva()) await mktCarregarFoto(mktFotoSalva()); };
+
 function mktLinhas(ctx, texto, largura, max) {
   const palavras = String(texto || '').split(/\s+/).filter(Boolean), linhas = [];
   let atual = '';
@@ -532,6 +551,24 @@ function mktDesenhar(cv, o, t) {
   const story = o.formato === 'story';
   let y = story ? 200 : P + 10;
   const fonte = (peso, tam) => { ctx.font = `${peso} ${tam}px ${F}`; };
+  const D0 = o.dados || {};
+  const assunto = o.modelo === 'destaque' ? o.lic?.objeto : [o.q, D0.rotulo, ...(D0.exemplos || []).slice(0, 3).map((x) => x.objeto)].join(' ');
+  const foto = o.usarFoto !== false && o.modelo !== 'reajuste' ? (o.foto || MKT_FOTO) : null;
+  if (foto) {
+    // foto no topo (corte que preenche a faixa), com degradê para o fundo da peça
+    const hb = story ? 640 : o.formato === 'quadrado' ? 300 : 380;
+    const k = Math.max(W / foto.width, hb / foto.height), fw = foto.width * k, fh = foto.height * k;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, hb); ctx.clip();
+    ctx.drawImage(foto, (W - fw) / 2, (hb - fh) / 2 - (t == null ? 0 : Math.min(t, 6) * 4), fw, fh); ctx.restore();
+    const gf = ctx.createLinearGradient(0, hb * 0.35, 0, hb); gf.addColorStop(0, 'rgba(0,0,0,0)'); gf.addColorStop(1, T.fundo[0]);
+    ctx.fillStyle = gf; ctx.fillRect(0, 0, W, hb + 1);
+    y = hb - 70;
+  } else if (o.modelo !== 'reajuste') {
+    // sem foto: ilustração grande do assunto no canto
+    const tam = story ? 420 : 330;
+    ctx.save(); ctx.globalAlpha = o.tema === 'claro' ? 0.10 : 0.13; ctx.fillStyle = T.destaque; ctx.font = `${tam}px bootstrap-icons`; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(mktIcone(assunto), W - tam * 0.92, (story ? 160 : 40) + tam * 0.95); ctx.restore();
+  }
   const cabe = (t, peso, tam, larg = LW) => { let z = tam; fonte(peso, z); while (z > 40 && ctx.measureText(t).width > larg) { z -= 4; fonte(peso, z); } return z; };
   const texto = (t, x, yy, cor) => { ctx.fillStyle = cor; ctx.fillText(t, x, yy); };
   const tag = (t) => entra(() => { fonte(700, 30); const w = ctx.measureText(t).width + 48; ctx.fillStyle = T.tag; mktRet(ctx, P, y, w, 58, 29); ctx.fill(); texto(t, P + 24, y + 40, T.tagTexto); y += 58 + 48; });
@@ -550,16 +587,20 @@ function mktDesenhar(cv, o, t) {
   const cartoes = (lista, meta) => {
     for (const x of lista) {
       const valor = mktValor(x.valor);
-      fonte(600, 32); const linhas = mktLinhas(ctx, mktCurto(x.objeto, 140), LW - 72, 2);
+      fonte(600, 32); const linhas = mktLinhas(ctx, mktCurto(x.objeto, 140), LW - 72 - 104, 2);
       const h = 30 + (valor ? 66 : 0) + linhas.length * 40 + 50;
       if (y + h > limite) break;
       entra(() => {
         ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 24); ctx.fill();
         ctx.fillStyle = T.destaque; mktRet(ctx, P, y, 12, h, 6); ctx.fill();
         let yy = y + 26;
-        if (valor) { cabe(valor, 800, 58, LW - 72); yy += 54; texto(valor, P + 40, yy, T.destaque); yy += 12; }
+        if (valor) { cabe(valor, 800, 58, LW - 72 - 104); yy += 54; texto(valor, P + 40, yy, T.destaque); yy += 12; }
         fonte(600, 32); for (const l of linhas) { yy += 36; texto(l, P + 40, yy, T.texto); yy += 4; }
         fonte(500, 27); texto(meta(x), P + 40, yy + 40, T.suave);
+        // ícone do produto/serviço à direita
+        const cx = P + LW - 30 - 44, cy = y + h / 2;
+        ctx.save(); ctx.globalAlpha = 0.18; ctx.fillStyle = T.destaque; ctx.beginPath(); ctx.arc(cx, cy, 46, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        ctx.save(); ctx.fillStyle = T.destaque; ctx.font = '48px bootstrap-icons'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(mktIcone(x.objeto), cx, cy + 3); ctx.restore();
       });
       y += h + 18;
     }
@@ -575,9 +616,9 @@ function mktDesenhar(cv, o, t) {
     const x = o.lic || {};
     tag(o.titulo || 'LICITAÇÃO ABERTA');
     if (x.valor) entra(() => { fonte(600, 32); texto('VALOR ESTIMADO', P, y + 30, T.suave); const v = mktValor(x.valor), z = cabe(v, 800, story ? 140 : 120); y += 40 + z; texto(v, P, y, T.destaque); y += 50; });
-    bloco(mktCurto(x.objeto, 200), 800, story ? 60 : 52, T.texto, story ? 6 : 4, 1.16);
+    bloco(mktCurto(x.objeto, 200), 800, story ? 60 : 52, T.texto, story ? (foto ? 4 : 6) : (foto ? 2 : 4), 1.16);
     y += 40;
-    const linha = (rot, val) => { if (!val) return; entra(() => { fonte(600, 30); texto(rot.toUpperCase(), P, y + 30, T.suave); fonte(800, 50); texto(val, P, y + 90, T.texto); y += 128; }); };
+    const linha = (rot, val) => { if (!val || y + 128 > limite + 70) return; entra(() => { fonte(600, 30); texto(rot.toUpperCase(), P, y + 30, T.suave); fonte(800, 50); texto(val, P, y + 90, T.texto); y += 128; }); };
     linha('Onde', mktCidade(x)); linha('Propostas até', x.encerramento ? fmtData(x.encerramento) : '');
   } else if (o.modelo === 'fechando') {
     tag(o.titulo || 'ÚLTIMOS DIAS');
@@ -682,6 +723,10 @@ async function pgMarketing(params) {
         <div class="col-6" data-so="fechando semana"><label class="form-label small mb-1">"Fecham em"</label><select class="form-select form-select-sm" name="dias">${[3, 7, 15].map((d) => `<option value="${d}" ${Number(o.dias) === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></div>
         <div class="col-6"><label class="form-label small mb-1">Formato</label><select class="form-select form-select-sm" name="formato">${Object.entries(MKT_FORMATOS).map(([k, f]) => `<option value="${k}" ${k === o.formato ? 'selected' : ''}>${f[2]}</option>`).join('')}</select></div>
         <div class="col-12"><label class="form-label small mb-1">Cores</label><div class="d-flex gap-2">${Object.entries(MKT_TEMAS).map(([k, t]) => `<button type="button" class="mkt-tema ${k === o.tema ? 'ativo' : ''}" data-tema="${k}" style="background:linear-gradient(135deg,${t.fundo[0]},${t.fundo[1]})" title="${k}"><span style="background:${t.destaque}"></span></button>`).join('')}</div></div>
+        <div class="col-12"><label class="form-label small mb-1">Foto dos seus produtos / obras (opcional)</label>
+          <div class="d-flex flex-wrap gap-2 align-items-center"><label class="btn btn-sm btn-ghost mb-0"><i class="bi bi-image"></i> Escolher foto<input type="file" accept="image/*" id="mktFotoArq" hidden></label>
+            <span id="mktFotoInfo" class="small text-muted"></span></div>
+          <div class="form-text">Sem foto, a peça usa uma ilustração do produto/serviço (obra, saúde, alimentação, veículos…). Use fotos suas ou com direito de uso.</div></div>
         <div class="col-12"><label class="form-label small mb-1">Etiqueta do topo (opcional)</label><input class="form-control form-control-sm" name="titulo" maxlength="34" placeholder="padrão do modelo"></div>
         <div class="col-12"><label class="form-label small mb-1">Chamada</label><input class="form-control form-control-sm" name="chamada" maxlength="90" value=""></div>
         <div class="col-7"><label class="form-label small mb-1">Sua marca</label><input class="form-control form-control-sm" name="marca" maxlength="40" value="${esc(o.marca)}" placeholder="Nome da empresa"></div>
@@ -698,6 +743,22 @@ async function pgMarketing(params) {
       <button class="btn btn-sm btn-ghost mt-2" id="mktCopiar"><i class="bi bi-clipboard"></i> Copiar legenda</button></div>
   </div>`;
   const f = $('#fMkt'), cv = $('#cvMkt');
+  const fotoUi = () => {
+    $('#mktFotoInfo').innerHTML = MKT_FOTO ? `<label class="form-check-label"><input type="checkbox" class="form-check-input me-1" id="mktUsarFoto" ${o.usarFoto !== false ? 'checked' : ''}>usar a foto</label> · <a href="#" id="mktTirarFoto">remover</a>` : '';
+    $('#mktUsarFoto')?.addEventListener('change', (e) => { o.usarFoto = e.target.checked; desenhar(); });
+    $('#mktTirarFoto')?.addEventListener('click', (e) => { e.preventDefault(); try { localStorage.removeItem('mktFoto'); } catch { /* */ } MKT_FOTO = null; fotoUi(); desenhar(); });
+  };
+  $('#mktFotoArq').addEventListener('change', async (e) => {
+    const arq = e.target.files?.[0]; if (!arq) return;
+    // reduz para 1080 px de largura (JPEG) antes de guardar
+    const url = URL.createObjectURL(arq); const im = await mktCarregarFoto(url); URL.revokeObjectURL(url);
+    if (!im) { toast('Não consegui abrir essa imagem.'); return; }
+    const c2 = document.createElement('canvas'), k = Math.min(1, 1080 / im.width); c2.width = Math.round(im.width * k); c2.height = Math.round(im.height * k);
+    c2.getContext('2d').drawImage(im, 0, 0, c2.width, c2.height);
+    const dado = c2.toDataURL('image/jpeg', 0.82); await mktCarregarFoto(dado);
+    try { localStorage.setItem('mktFoto', dado); } catch { toast('Foto usada agora, mas não coube para guardar neste navegador.'); }
+    o.usarFoto = true; fotoUi(); desenhar(); e.target.value = '';
+  });
   // cada modelo tem a sua chamada padrão; o que o usuário escrever fica guardado só para aquele modelo
   const acertarChamada = () => { o.chamada = o.chamadas[o.modelo] || MKT_CHAMADA[o.modelo]; f.chamada.value = o.chamada; f.chamada.placeholder = MKT_CHAMADA[o.modelo]; };
   acertarChamada();
@@ -752,7 +813,7 @@ async function pgMarketing(params) {
   $('#mktShare')?.addEventListener('click', async () => { const file = await arquivo(); if (navigator.canShare({ files: [file] })) navigator.share({ files: [file], text: $('#mktLegenda').value }).catch(() => {}); else toast('Este aparelho não compartilha imagens; use "Baixar imagem".'); });
   $('#mktCopiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#mktLegenda').value); toast('Legenda copiada'); } catch { $('#mktLegenda').select(); document.execCommand('copy'); } });
   mostrarCampos();
-  try { await document.fonts.load('800 60px Inter'); await document.fonts.load('600 30px Inter'); } catch { /* usa a fonte do sistema */ }
+  await mktFontes(); fotoUi();
   buscar();
 }
 
@@ -870,7 +931,7 @@ async function campanhaDetalhe(id, viva) {
   // um canvas só (fora da tela) para desenhar, gravar e gerar as miniaturas
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;left:-99999px;top:0'; document.body.appendChild(cv);
   const sair = () => { if (!viva()) { cv.remove(); return true; } return false; };
-  try { await document.fonts.load('800 60px Inter'); } catch { /* fonte do sistema */ }
+  await mktFontes();
   const mini = document.createElement('canvas');
   for (const [i, p] of c.posts.entries()) {
     if (sair()) return;
