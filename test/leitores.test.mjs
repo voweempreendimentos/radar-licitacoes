@@ -438,3 +438,39 @@ test('prospecção: CNPJ com dígito errado é detectado e o nome sai sem a posi
   const r = lerAta(['DESCLASSIFICADAS', '6º BIMEX RS COMERCIO DE MEDICAMENTOS LTDA CNPJ 42.040.380/0001-38 desclassificada por não enviar a planilha']);
   if (r.length) assert.ok(!/^6/.test(r[0].empresa), r[0].empresa);
 });
+
+test('prospecção: contato pelo site da empresa (WhatsApp, e-mail, Instagram) e domínio só de empresa', async () => {
+  const p = await import('../lib/prospeccao.js');
+  assert.equal(p.dominioEmpresa('fulano@gmail.com'), null);
+  assert.equal(p.dominioEmpresa('fiscal@contabilidadexyz.com.br'), null);
+  assert.equal(p.dominioEmpresa('vendas@construtoraabc.com.br'), 'construtoraabc.com.br');
+  const x = p.extrairContatosHtml(`<a href="https://api.whatsapp.com/send?phone=5548999887766&amp;text=Oi">WhatsApp</a>
+    <a href="tel:(48) 3333-2222">ligue</a> licitacao@construtoraabc.com.br logo@2x.png pessoa@gmail.com
+    <a href="https://instagram.com/p/abc">post</a> <a href="https://www.instagram.com/construtora.abc/">siga</a>`, 'construtoraabc.com.br');
+  assert.deepEqual(x.whatsapp, ['5548999887766']);
+  assert.deepEqual(x.telefones, ['4833332222']);
+  assert.deepEqual(x.emails, ['licitacao@construtoraabc.com.br']);
+  assert.equal(x.instagram, 'https://instagram.com/construtora.abc');
+  assert.deepEqual(p.organizarContato({ telefones: x.whatsapp }).celulares, ['48999887766']);
+});
+
+test('prospecção: site em endereço interno não é lido (proteção do servidor)', async () => {
+  const p = await import('../lib/prospeccao.js');
+  assert.equal(await p.contatoDoSite('localhost'), null);
+});
+
+test('prospecção: se a BrasilAPI falhar, usa outra base aberta da Receita', async () => {
+  const p = await import('../lib/prospeccao.js');
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('brasilapi')) return new Response('erro', { status: 503 });
+    if (u.includes('minhareceita')) return new Response('erro', { status: 502 });
+    if (u.includes('cnpj.ws')) return new Response(JSON.stringify({ razao_social: 'EMPRESA TESTE LTDA', estabelecimento: { email: 'X@EMPRESA.COM.BR', ddd1: '48', telefone1: '99887766', cidade: { nome: 'Araranguá' }, estado: { sigla: 'SC' } } }), { status: 200 });
+    return new Response('', { status: 404 });
+  };
+  try {
+    const c = await p.contatoCnpj('42040380000138');
+    assert.equal(c.razao, 'EMPRESA TESTE LTDA'); assert.equal(c.email, 'x@empresa.com.br'); assert.deepEqual(c.telefones, ['4899887766']); assert.equal(c.uf, 'SC');
+  } finally { globalThis.fetch = original; }
+});

@@ -231,6 +231,9 @@ de habilitação em dia e calcular lances.
 
 - **Leitura da cláusula**: primeiro o PDF do contrato; se o órgão não publicou o contrato no PNCP (comum) ou ele não traz o índice, lê a **minuta do contrato / edital / termo de referência** da licitação (até 3 PDFs). Contratos marcados como não lidos na versão antiga são relidos sozinhos. Objeto de obra com "conservação"/"mão de obra" (ex.: conservação rodoviária) não é mais tratado como mão de obra dedicada; obra rodoviária (DNIT/DER) perde 1 ponto de confiança (índices próprios e reajuste nas medições).
 
+
+- **Contatos dos leads** (fontes, nesta ordem): SICAF, Receita (BrasilAPI → minhareceita.org → cnpj.ws, se uma falhar), cadastro de empresas importado na base, o que veio na ata e, sem celular, o **site da empresa** (domínio do e-mail, exceto gmail/hotmail e escritórios de contabilidade): links de WhatsApp, telefones, e-mails do domínio e Instagram (só endereços públicos; no máximo 20 s). CNPJ com dígito verificador errado (ata) é corrigido por outro lead da mesma raiz e nome ou pelo dígito recalculado conferido na Receita. Cada card tem buscas prontas (Google, Maps, Instagram, LinkedIn).
+
 ## 3. Arquitetura
 
 - **Node.js 22** (usa o SQLite embutido `node:sqlite`), **Express**, **Nodemailer**.

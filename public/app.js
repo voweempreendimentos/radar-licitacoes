@@ -730,6 +730,18 @@ const MKT_PASSOS_META = `<ol class="mt-2 mb-1 ps-3">
   <li>Troque por um token de longa duração (no <b>Depurador de token de acesso</b> → "Estender token de acesso") e, com ele, consulte <code>me/accounts</code> no Explorador: o <code>access_token</code> da sua Página <b>não expira</b>.</li>
   <li>No <b>Railway</b> → serviço → Variables, crie <code>META_TOKEN</code> com esse token da Página e confira se <code>BASE_URL</code> tem o endereço do site (https://…railway.app). Não cole o token aqui no chat.</li>
 </ol>`;
+// onde mais procurar o contato: o site e o Instagram achados + buscas prontas (você abre e confere)
+function buscaContato(l, c) {
+  const nome = c.fantasia || l.empresa || '', cidade = c.cidade || l.licitacao?.municipio || '';
+  const q = encodeURIComponent(`${nome} ${cidade} ${c.uf || l.licitacao?.uf || ''}`.trim());
+  const achados = [c.site && `<a href="${esc(c.site)}" target="_blank" rel="noopener"><i class="bi bi-globe"></i> site</a>`, c.instagram && `<a href="${esc(c.instagram)}" target="_blank" rel="noopener"><i class="bi bi-instagram"></i> Instagram</a>`, c.whatsappSite && '<span class="text-success"><i class="bi bi-whatsapp"></i> WhatsApp tirado do site da empresa</span>'].filter(Boolean);
+  const precisa = !c.celulares?.length || !c.email;
+  return `<div class="small mt-1 d-flex flex-wrap gap-2 align-items-center">${achados.join(' · ')}${precisa ? `${achados.length ? ' · ' : ''}<span class="text-muted">Procurar:</span>
+    <a href="https://www.google.com/search?q=${q}%20whatsapp" target="_blank" rel="noopener">Google</a>
+    <a href="https://www.google.com/maps/search/${q}" target="_blank" rel="noopener">Maps</a>
+    <a href="https://www.google.com/search?q=site%3Ainstagram.com%20${encodeURIComponent(nome)}" target="_blank" rel="noopener">Instagram</a>
+    <a href="https://www.google.com/search?q=site%3Alinkedin.com%2Fcompany%20${encodeURIComponent(nome)}" target="_blank" rel="noopener">LinkedIn</a>` : ''}</div>`;
+}
 const mktData = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
 const DIA_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 async function pgCampanhas(params) {
@@ -2482,7 +2494,7 @@ async function pgProspeccao(params) {
       <div class="d-flex flex-wrap gap-3">
         <div class="flex-grow-1" style="min-width:260px">
           <div class="fw-semibold" style="color:var(--ink)">${esc(c.fantasia || l.empresa)} ${l.porte ? `<span class="chip">${esc(l.porte)}</span>` : ''}</div>
-          <div class="small text-muted">${esc(l.empresa)} · CNPJ ${esc(fmtDoc(l.cnpj))}${c.cidade ? ` · ${esc(c.cidade)}/${esc(c.uf)}` : ''}</div>
+          <div class="small text-muted">${esc(l.empresa)} · CNPJ ${esc(fmtDoc(c.cnpjCorrigido?.para || l.cnpj))}${c.cidade ? ` · ${esc(c.cidade)}/${esc(c.uf)}` : ''}</div>
           <div class="small mt-2">${esc(String(lic.objeto || '').replace(/^\[[^\]]+\]\s*-\s*/, '').slice(0, 220))}</div>
           <div class="small text-muted">${esc(lic.modalidade || '')} · ${esc(lic.orgao)} · ${esc(lic.municipio)}/${esc(lic.uf)} · <a href="${esc(lic.linkPncp)}" target="_blank" rel="noopener">PNCP</a></div>
         </div>
@@ -2505,7 +2517,7 @@ async function pgProspeccao(params) {
       <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
         ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
         ${c.fixos?.length ? `<span class="text-muted" title="Telefone fixo — normalmente sem WhatsApp"><i class="bi bi-telephone"></i> ${c.fixos.map(fmtTel).join(' · ')} <span class="chip">fixo</span></span>` : ''}
-        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}${c.cnpjInvalido ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> O CNPJ que veio na ata tem dígito errado e não deu para achar o certo: confira o CNPJ na ata e procure a empresa pelo nome.</div>' : c.cnpjCorrigido ? `<div class="small text-muted"><i class="bi bi-check2"></i> CNPJ corrigido: a ata trazia ${esc(fmtDoc(c.cnpjCorrigido.de))} (dígito errado).</div>` : ''}
+        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}${c.cnpjInvalido ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> O CNPJ que veio na ata tem dígito errado e não deu para achar o certo: confira o CNPJ na ata e procure a empresa pelo nome.</div>' : c.cnpjCorrigido ? `<div class="small text-muted"><i class="bi bi-check2"></i> CNPJ corrigido: a ata trazia ${esc(fmtDoc(c.cnpjCorrigido.de))} (dígito errado).</div>` : ''}${buscaContato(l, c)}
         ${c.email ? `<span title="${c.emailFonte ? `Fonte: ${esc(c.emailFonte)}` : ''}"><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailInvalido === c.email ? ' <span class="badge text-bg-danger" title="O e-mail voltou: endereço inválido ou caixa cheia">voltou</span>' : ''}${c.emailContador ? ' <span class="chip chip-amber" title="Parece ser o e-mail do escritório de contabilidade">contabilidade</span>' : ''}</span>` : ''}
         ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
@@ -2544,7 +2556,7 @@ async function pgProspeccao(params) {
         <span class="badge text-bg-light ms-auto" title="Consultado no SICAF">fora do SICAF</span>
       </div>
       <div class="fw-semibold fs-6" style="color:var(--ink)">${esc(c.fantasia || l.empresa)}</div>
-      <div class="small text-muted">${c.fantasia ? `${esc(l.empresa)} · ` : ''}CNPJ ${esc(fmtDoc(l.cnpj))}${lic.municipio ? ` · ${esc(lic.municipio)}/${esc(lic.uf)}` : ''}${anos != null ? ` · ${anos} ano(s) de empresa` : ''}${lic.capital ? ` · capital ${fmtR(lic.capital)}` : ''}</div>
+      <div class="small text-muted">${c.fantasia ? `${esc(l.empresa)} · ` : ''}CNPJ ${esc(fmtDoc(c.cnpjCorrigido?.para || l.cnpj))}${lic.municipio ? ` · ${esc(lic.municipio)}/${esc(lic.uf)}` : ''}${anos != null ? ` · ${anos} ano(s) de empresa` : ''}${lic.capital ? ` · capital ${fmtR(lic.capital)}` : ''}</div>
       <div class="small mt-2">${esc(String(lic.objeto || ''))}</div>
       <div class="small mt-2">Oferecer: <span class="chip chip-amber">${esc(dados.servicos?.[l.servico]?.nome || '')}</span></div>
       ${l.resposta && l.resposta.tipo !== 'voltou' ? `<div class="small mt-2 p-2 rounded-2 ${l.resposta.tipo === 'sair' ? 'text-muted' : ''}" style="background:${l.resposta.tipo === 'sair' ? 'var(--bg)' : '#e8f7ee'}">
@@ -2553,7 +2565,7 @@ async function pgProspeccao(params) {
       <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
         ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
         ${c.fixos?.length ? `<span class="text-muted" title="Telefone fixo — normalmente sem WhatsApp"><i class="bi bi-telephone"></i> ${c.fixos.map(fmtTel).join(' · ')} <span class="chip">fixo</span></span>` : ''}
-        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}${c.cnpjInvalido ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> O CNPJ que veio na ata tem dígito errado e não deu para achar o certo: confira o CNPJ na ata e procure a empresa pelo nome.</div>' : c.cnpjCorrigido ? `<div class="small text-muted"><i class="bi bi-check2"></i> CNPJ corrigido: a ata trazia ${esc(fmtDoc(c.cnpjCorrigido.de))} (dígito errado).</div>` : ''}
+        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}${c.cnpjInvalido ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> O CNPJ que veio na ata tem dígito errado e não deu para achar o certo: confira o CNPJ na ata e procure a empresa pelo nome.</div>' : c.cnpjCorrigido ? `<div class="small text-muted"><i class="bi bi-check2"></i> CNPJ corrigido: a ata trazia ${esc(fmtDoc(c.cnpjCorrigido.de))} (dígito errado).</div>` : ''}${buscaContato(l, c)}
         ${c.email ? `<span title="${c.emailFonte ? `Fonte: ${esc(c.emailFonte)}` : ''}"><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailInvalido === c.email ? ' <span class="badge text-bg-danger" title="O e-mail voltou: endereço inválido ou caixa cheia">voltou</span>' : ''}${c.emailContador ? ' <span class="chip chip-amber" title="Parece ser o e-mail do escritório de contabilidade">contabilidade</span>' : ''}</span>` : ''}
         ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
@@ -2582,7 +2594,7 @@ async function pgProspeccao(params) {
         <span class="chip">${a.lei === '8666' ? 'Lei 8.666' : a.lei === '13303' ? 'Lei 13.303' : 'Lei 14.133'}</span>
         <span class="badge text-bg-light ms-auto">${esc(ct.categoria || '')}</span></div>
       <div class="fw-semibold fs-6" style="color:var(--ink)">${esc(c.fantasia || l.empresa)}</div>
-      <div class="small text-muted">${c.fantasia ? `${esc(l.empresa)} · ` : ''}CNPJ ${esc(fmtDoc(l.cnpj))}${c.cidade ? ` · ${esc(c.cidade)}/${esc(c.uf)}` : ''}</div>
+      <div class="small text-muted">${c.fantasia ? `${esc(l.empresa)} · ` : ''}CNPJ ${esc(fmtDoc(c.cnpjCorrigido?.para || l.cnpj))}${c.cidade ? ` · ${esc(c.cidade)}/${esc(c.uf)}` : ''}</div>
       ${est.total > 0 ? `<div class="mt-2 p-2 rounded-2" style="background:var(--amber-50)"><span class="small text-muted">A empresa pode pedir (estimado):</span> <b class="fs-5" style="color:var(--ink)">${fmtR(est.total)}</b>
         <div class="small text-muted">${fmtR(est.retroativo)} de diferenças já vencidas + ${fmtR(est.futuro)} até o fim do contrato (${fmtDia(a.fim)})</div>${motivosConfianca(a.confianca)}</div>` : ''}
       <div class="small mt-2"><b>Contrato ${esc(ct.numero || '')}</b> · ${esc(lic.orgao)} · ${esc(lic.municipio)}/${esc(lic.uf)} · ${fmtR(ct.valorInicial)} · vigência ${fmtDia(a.inicio)} a ${fmtDia(a.fim)}${a.prorrogacoes ? ` (${a.prorrogacoes} prorrogação(ões))` : ''}</div>
@@ -2602,7 +2614,7 @@ async function pgProspeccao(params) {
       <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
         ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
         ${c.fixos?.length ? `<span class="text-muted" title="Telefone fixo — normalmente sem WhatsApp"><i class="bi bi-telephone"></i> ${c.fixos.map(fmtTel).join(' · ')} <span class="chip">fixo</span></span>` : ''}
-        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}${c.cnpjInvalido ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> O CNPJ que veio na ata tem dígito errado e não deu para achar o certo: confira o CNPJ na ata e procure a empresa pelo nome.</div>' : c.cnpjCorrigido ? `<div class="small text-muted"><i class="bi bi-check2"></i> CNPJ corrigido: a ata trazia ${esc(fmtDoc(c.cnpjCorrigido.de))} (dígito errado).</div>` : ''}
+        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}${c.cnpjInvalido ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> O CNPJ que veio na ata tem dígito errado e não deu para achar o certo: confira o CNPJ na ata e procure a empresa pelo nome.</div>' : c.cnpjCorrigido ? `<div class="small text-muted"><i class="bi bi-check2"></i> CNPJ corrigido: a ata trazia ${esc(fmtDoc(c.cnpjCorrigido.de))} (dígito errado).</div>` : ''}${buscaContato(l, c)}
         ${c.email ? `<span><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailInvalido === c.email ? ' <span class="badge text-bg-danger">voltou</span>' : ''}${c.emailContador ? ' <span class="chip chip-amber">contabilidade</span>' : ''}</span>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
           <button class="btn btn-sm btn-ghost" data-acao="pedido" title="Requerimento em Word, memória de cálculo em Excel e roteiro de conferência"><i class="bi bi-file-earmark-zip"></i> Pedido pronto</button>
@@ -2628,7 +2640,7 @@ async function pgProspeccao(params) {
         <span class="badge ${l.tipo === 'inabilitada' ? 'text-bg-warning' : 'text-bg-danger'} ms-auto">${l.tipo === 'inabilitada' ? 'Inabilitada' : 'Desclassificada'}</span>
       </div>
       <div class="fw-semibold fs-6" style="color:var(--ink)">${esc(c.fantasia || l.empresa)} ${l.porte ? `<span class="chip">${esc(l.porte)}</span>` : ''}</div>
-      <div class="small text-muted">${c.fantasia ? `${esc(l.empresa)} · ` : ''}CNPJ ${esc(fmtDoc(l.cnpj))}${c.cidade ? ` · ${esc(c.cidade)}/${esc(c.uf)}` : ''}</div>
+      <div class="small text-muted">${c.fantasia ? `${esc(l.empresa)} · ` : ''}CNPJ ${esc(fmtDoc(c.cnpjCorrigido?.para || l.cnpj))}${c.cidade ? ` · ${esc(c.cidade)}/${esc(c.uf)}` : ''}</div>
       ${l.lance ? `<div class="mt-2"><span class="small text-muted">Lance:</span> <b style="color:var(--ink)">${fmtR(l.lance)}</b>${ref || homolog ? ` <span class="small text-muted">· ${[ref, homolog].filter(Boolean).join(' · ')}</span>` : ''}</div>` : ''}
       <div class="small mt-2 p-2 rounded-2" style="background:var(--bg)"><b>Perdeu por:</b> ${l.motivo ? esc(l.motivo.slice(0, 260)) + (l.motivo.length > 260 ? '…' : '') : '<span class="text-muted">motivo não escrito na ata — veja o documento</span>'}</div>
       <div class="small text-muted mt-2">${esc(String(lic.objeto || '').replace(/^\[[^\]]+\]\s*-\s*/, '').slice(0, 140))}${String(lic.objeto || '').length > 140 ? '…' : ''}</div>
@@ -2640,7 +2652,7 @@ async function pgProspeccao(params) {
       <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
         ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
         ${c.fixos?.length ? `<span class="text-muted" title="Telefone fixo — normalmente sem WhatsApp"><i class="bi bi-telephone"></i> ${c.fixos.map(fmtTel).join(' · ')} <span class="chip">fixo</span></span>` : ''}
-        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}${c.cnpjInvalido ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> O CNPJ que veio na ata tem dígito errado e não deu para achar o certo: confira o CNPJ na ata e procure a empresa pelo nome.</div>' : c.cnpjCorrigido ? `<div class="small text-muted"><i class="bi bi-check2"></i> CNPJ corrigido: a ata trazia ${esc(fmtDoc(c.cnpjCorrigido.de))} (dígito errado).</div>` : ''}
+        ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}${c.cnpjInvalido ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> O CNPJ que veio na ata tem dígito errado e não deu para achar o certo: confira o CNPJ na ata e procure a empresa pelo nome.</div>' : c.cnpjCorrigido ? `<div class="small text-muted"><i class="bi bi-check2"></i> CNPJ corrigido: a ata trazia ${esc(fmtDoc(c.cnpjCorrigido.de))} (dígito errado).</div>` : ''}${buscaContato(l, c)}
         ${c.email ? `<span title="${c.emailFonte ? `Fonte: ${esc(c.emailFonte)}` : ''}"><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailInvalido === c.email ? ' <span class="badge text-bg-danger" title="O e-mail voltou: endereço inválido ou caixa cheia">voltou</span>' : ''}${c.emailContador ? ' <span class="chip chip-amber" title="Parece ser o e-mail do escritório de contabilidade">contabilidade</span>' : ''}</span>` : ''}
         ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
