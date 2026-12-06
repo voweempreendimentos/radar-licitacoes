@@ -450,3 +450,6 @@ Desenvolvimento:
 
 ## radar-v47 — Importação: preço vendido e margem no cartão da empresa
 - Cada empresa da aba Empresas mostra, por produto (até 4): quantidade, preço médio vendido por unidade, custo importado (FOB × 2) e margem (% e R$/un, colorida). O resto fica no Comparativo.
+
+## radar-v48 — Importação: rótulo "No Brasil (FOB × 2)"
+- Todos os rótulos de custo viraram **No Brasil (FOB × 2)** (tela, cartão, comparativo, mensagem e PDF), sem explicação de frete/impostos.

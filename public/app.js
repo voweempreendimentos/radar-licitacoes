@@ -4469,7 +4469,7 @@ async function impEmpresas(params) {
       ${kpi('green', 'bi-cash-stack', fmtCompacto(r.totais.naMesa), 'Deixado na mesa (estimativa, 12 meses): o que essas empresas ganhariam a mais importando', '#importacao')}
       ${kpi('blue', 'bi-building', fmtNum(r.totais.empresas), 'Empresas que vendem produtos importáveis ao governo', '#importacao')}
       ${kpi('amber', 'bi-bag-check', fmtCompacto(r.totais.faturamento), 'Quanto elas venderam desses produtos', '#importacao')}
-      ${kpi('red', 'bi-currency-dollar', `R$ ${Number(r.cambio).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, `Dólar PTAX. Custo no Brasil = preço FOB × ${r.multiplicador}`, '#importacao?aba=produtos')}
+      ${kpi('red', 'bi-currency-dollar', `R$ ${Number(r.cambio).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, `Dólar PTAX. No Brasil = FOB × ${r.multiplicador}`, '#importacao?aba=produtos')}
     </div>
     <div class="panel p-3 mb-3">
       <form class="d-flex flex-wrap gap-2 align-items-center" id="impFiltro">
@@ -4507,7 +4507,7 @@ function impCartao(e) {
         <div class="small text-muted">CNPJ ${esc(e.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'))} · ${esc(e.ufs)} · ${fmtNum(e.vendas)} vendas para ${fmtNum(e.orgaos)} órgão(s) · última em ${esc(String(e.ultima || '').split('-').reverse().join('/'))}</div>
         <div class="small mt-1">Vendeu <b>${fmtR(e.faturamento)}</b> ao governo nestes produtos:</div>
         <div class="d-flex flex-column gap-1 mt-1">${e.produtos.slice(0, 4).map((p) => { const cor = p.conferir || p.margemPct == null ? 'text-muted' : p.margemPct >= 30 ? 'text-success' : p.margemPct > 0 ? 'text-warning' : 'text-danger';
-          return `<div class="small border rounded px-2 py-1"><b>${esc(p.nome)}</b> · ${fmtNum(p.quantidade)} un · vendeu a <b>${fmtR(p.precoMedio)}</b>/un · custo importado ${p.custoMedio ? `<b>${fmtR(p.custoMedio)}</b>` : '—'} · margem <b class="${cor}">${p.conferir ? 'cotar antes' : p.margemPct == null ? '—' : `${p.margemPct}% (${fmtR(p.precoMedio - p.custoMedio)}/un)`}</b></div>`; }).join('')}${e.produtos.length > 4 ? `<div class="small text-muted">+ ${e.produtos.length - 4} produto(s) no Comparativo</div>` : ''}</div>
+          return `<div class="small border rounded px-2 py-1"><b>${esc(p.nome)}</b> · ${fmtNum(p.quantidade)} un · vendeu a <b>${fmtR(p.precoMedio)}</b>/un · no Brasil (FOB × 2) ${p.custoMedio ? `<b>${fmtR(p.custoMedio)}</b>` : '—'} · margem <b class="${cor}">${p.conferir ? 'cotar antes' : p.margemPct == null ? '—' : `${p.margemPct}% (${fmtR(p.precoMedio - p.custoMedio)}/un)`}</b></div>`; }).join('')}${e.produtos.length > 4 ? `<div class="small text-muted">+ ${e.produtos.length - 4} produto(s) no Comparativo</div>` : ''}</div>
         ${c.email || c.telefones?.length ? `<div class="small mt-1"><i class="bi bi-person-lines-fill"></i> ${[c.email && esc(c.email), ...(c.telefones || []).map((t) => esc(t))].filter(Boolean).join(' · ')}</div>` : ''}
       </div>
       <div class="text-end"><div class="small text-muted">deixa na mesa (estimativa)</div><div class="fs-4 fw-bold" style="color:var(--brand,#0f766e)">${fmtR(e.naMesa)}</div></div>
@@ -4527,7 +4527,7 @@ function impCartao(e) {
 
 function impTabela(e) {
   return `<div class="table-responsive mt-2"><table class="table table-sm small align-middle mb-1">
-    <thead><tr><th>Produto</th><th class="text-end">Qtd.</th><th class="text-end">Preço vendido</th><th class="text-end">FOB China</th><th class="text-end">Custo no Brasil (×2)</th><th class="text-end">Margem</th><th class="text-end">Na mesa</th></tr></thead>
+    <thead><tr><th>Produto</th><th class="text-end">Qtd.</th><th class="text-end">Preço vendido</th><th class="text-end">FOB China</th><th class="text-end">No Brasil (FOB × 2)</th><th class="text-end">Margem</th><th class="text-end">Na mesa</th></tr></thead>
     <tbody>${e.produtos.map((p) => `<tr><td>${esc(p.nome)}${p.china?.fonte === 'cotacao' ? ' <span class="badge text-bg-success">sua cotação</span>' : ''}${p.china?.fornecedor ? `<div class="text-muted">${esc(p.china.fornecedor)}</div>` : ''}</td>
       <td class="text-end">${fmtNum(p.quantidade)}</td><td class="text-end">${fmtR(p.precoMedio)}</td>
       <td class="text-end">${p.china?.fobUsd ? `${impUsd(p.china.fobUsd)}<div class="text-muted">${fmtR(p.china.fobBrl)}</div>` : '—'}</td>
@@ -4535,7 +4535,7 @@ function impTabela(e) {
       <td class="text-end ${p.margemPct == null ? '' : p.margemPct >= 30 ? 'text-success' : p.margemPct > 0 ? 'text-warning' : 'text-danger'}">${p.margemPct == null || p.conferir ? '—' : `${p.margemPct}%`}</td>
       <td class="text-end fw-semibold">${p.conferir ? '<span class="badge text-bg-warning" title="O preço médio do NCM ficou muito abaixo do vendido: provavelmente outro padrão de produto. Coloque a sua cotação em Produtos e fornecedores.">cotar antes</span>' : fmtR(p.naMesa)}</td></tr>
       ${p.exemplos.map((x) => `<tr class="text-muted"><td colspan="7" class="ps-3" style="font-size:.75rem">↳ ${esc(String(x.data).split('-').reverse().join('/'))} · ${esc(x.orgao)} (${esc(x.municipio)}/${esc(x.uf)}) · ${fmtNum(x.quantidade)} ${esc(x.unidade || 'un')} × ${fmtR(x.valorUnit)} — ${esc(String(x.descricao).slice(0, 140))} ${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">PNCP</a>` : ''}</td></tr>`).join('')}`).join('')}</tbody></table></div>
-    <div class="small text-muted">FOB = preço médio por kg que as empresas brasileiras pagaram à China por esse NCM (Comex Stat, 12 meses) × peso típico, ou a sua cotação. Custo no Brasil = FOB × 2. São estimativas: a conta exata sai com a cotação.</div>`;
+    <div class="small text-muted">FOB = preço médio por kg que as empresas brasileiras pagaram à China por esse NCM (Comex Stat, 12 meses) × peso típico, ou a sua cotação. No Brasil = FOB × 2. São estimativas: a conta exata sai com a cotação.</div>`;
 }
 
 async function impAcoes(ev) {
@@ -4587,11 +4587,11 @@ async function impProdutos() {
   let r; try { r = await api('/api/importacao/catalogo'); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
   if (!viva()) return;
   $('#corpo').innerHTML = `<div class="panel p-3 mb-3 small">
-      <b>Como o preço China é calculado:</b> média do que as empresas brasileiras pagaram por kg ao importar esse NCM da China (Comex Stat/MDIC, ${esc(r.produtos.find((p) => p.preco?.periodo)?.preco.periodo || 'últimos 12 meses')}) × peso típico do produto. <b>Preço médio vendido</b> = média do que os órgãos pagaram por unidade nas licitações (12 meses); <b>margem</b> = quanto desse preço sobra depois do custo no Brasil.
-      Quando você coloca a <b>sua cotação FOB</b> (US$ por unidade), ela substitui a média. <b>Custo no Brasil = FOB × ${r.multiplicador}</b> (frete, seguro, impostos e despesas). Dólar PTAX R$ ${Number(r.cambio.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}${r.cambio.data ? ` (${esc(r.cambio.data)})` : ''}.
+      <b>Como o preço China é calculado:</b> média do que as empresas brasileiras pagaram por kg ao importar esse NCM da China (Comex Stat/MDIC, ${esc(r.produtos.find((p) => p.preco?.periodo)?.preco.periodo || 'últimos 12 meses')}) × peso típico do produto. <b>Preço médio vendido</b> = média do que os órgãos pagaram por unidade nas licitações (12 meses); <b>margem</b> = quanto desse preço sobra depois do valor no Brasil (FOB × 2).
+      Quando você coloca a <b>sua cotação FOB</b> (US$ por unidade), ela substitui a média. <b>No Brasil = FOB × ${r.multiplicador}</b>. Dólar PTAX R$ ${Number(r.cambio.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}${r.cambio.data ? ` (${esc(r.cambio.data)})` : ''}.
     </div>
     <div class="table-responsive panel p-0"><table class="table table-sm small align-middle mb-0">
-      <thead><tr><th>Usar</th><th>Produto</th><th>NCM</th><th class="text-end">Peso típico</th><th class="text-end">FOB médio China</th><th class="text-end">Custo no Brasil</th><th class="text-end">Preço médio vendido (licitações)</th><th class="text-end">Margem importando</th><th style="min-width:110px">Sua cotação FOB (US$/un)</th><th style="min-width:200px">Fornecedor</th><th class="text-end">Vendas ao governo (12m)</th><th></th></tr></thead>
+      <thead><tr><th>Usar</th><th>Produto</th><th>NCM</th><th class="text-end">Peso típico</th><th class="text-end">FOB médio China</th><th class="text-end">No Brasil (FOB × 2)</th><th class="text-end">Preço médio vendido (licitações)</th><th class="text-end">Margem importando</th><th style="min-width:110px">Sua cotação FOB (US$/un)</th><th style="min-width:200px">Fornecedor</th><th class="text-end">Vendas ao governo (12m)</th><th></th></tr></thead>
       <tbody>${r.produtos.map((p) => `<tr data-prod="${p.chave}">
         <td><input type="checkbox" data-c="ativo" ${p.ativo ? 'checked' : ''}></td>
         <td class="fw-semibold">${esc(p.nome)}</td>
