@@ -33,6 +33,10 @@ de habilitação em dia e calcular lances.
   acompanhando, preparando, enviada, ganhou, perdeu), prazos dos trabalhos, documentos dos clientes vencendo,
   cobranças das mensalidades e reuniões/próximos passos do funil; filtro por cliente. Licitação entra na agenda
   pelo botão "Pôr na agenda do cliente" nos detalhes ou pela ficha do cliente (aba Licitações → "Agenda").
+- **Confiança do reajuste** (alta / média / baixa) em cada contrato do Reequilíbrio, com os motivos: índice lido
+  no PDF ou confirmado, data-base conhecida, órgão que publica termos aditivos, anos sem reajuste publicado, risco de
+  preclusão (prorrogado sem pedir), vigência acabando, valor fora da realidade, variação pequena. Lista ordenada por
+  confiança; painel e Raio-X somam só alta/média.
 - **Raio-X da empresa** (Prospecção): contratos da empresa no PNCP (pelo CNPJ), quais têm reajuste a receber
   (botão "Levar para o Reequilíbrio"), licitações abertas no ramo dela (CNAE ou palavras dos contratos) e
   mensagem pronta oferecendo propostas e o pedido de reajuste.

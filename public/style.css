@@ -318,3 +318,6 @@ a.raiox-item:hover { border-color: var(--brand, #0f766e); }
 .cal-ev:hover { color: #fff; filter: brightness(.92); }
 .cal-mais { font-size: .7rem; color: var(--muted, #6b7280); }
 @media (max-width: 640px) { .cal-dia { min-height: 64px; padding: .15rem; } .cal-ev { font-size: 0; height: 6px; padding: 0; } .cal-cab { padding: .3rem .2rem; } }
+.conf-alta { background: #e8f7ee; color: #157347; border-color: #bfe6cf; }
+.conf-media { background: var(--blue-50, #eff6ff); color: var(--blue, #1d4ed8); border-color: #c7dbfb; }
+.conf-baixa { background: var(--red-50, #fef2f2); color: var(--red, #b91c1c); border-color: #f6caca; }

@@ -301,3 +301,14 @@ test('painel e agenda: estados válidos e cobrança mensal no calendário', asyn
     assert.deepEqual(r.eventos.filter((e) => e.tipo === 'cobranca').map((e) => e.data), ['2027-02-28', '2027-03-31']);
   } finally { db.prepare('DELETE FROM clientes WHERE id = ?').run(cid); db.prepare('DELETE FROM usuarios WHERE id = ?').run(uid); }
 });
+
+test('reequilíbrio: nota de confiança sobe com cláusula lida e cai com risco de preclusão e valor absurdo', async () => {
+  const { confianca } = await import('../lib/reequilibrio.js');
+  const a = { situacao: 'pendente', indice: 'IPCA', alertas: [], diasParaFim: 300, mensal: 100000, percentual: 0.05, pendentes: 1 };
+  const base = { contrato: { valorInicial: 1.2e6 }, compra: { abertura: '2024-01-10' }, termos: [{ vigencia: true }], checadoEm: '2026-12-01' };
+  assert.equal(confianca({ ...base, clausula: { indice: 'IPCA' } }, a).nivel, 'alta');
+  assert.equal(confianca({ ...base }, a).nivel, 'media');
+  assert.equal(confianca({ ...base }, { ...a, alertas: ['Já foi prorrogado depois do aniversário sem reajuste: peça antes'] }).nivel, 'baixa');
+  assert.equal(confianca({ ...base, contrato: { valorInicial: 900e6 }, clausula: { indice: 'IPCA' } }, a).nivel, 'media');
+  assert.equal(confianca(base, { ...a, situacao: 'em_dia' }).nivel, 'baixa');
+});

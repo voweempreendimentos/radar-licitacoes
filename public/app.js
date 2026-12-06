@@ -339,6 +339,10 @@ const lerUfsPainel = () => { try { return JSON.parse(localStorage.getItem('paine
 const linhaLic = (x) => `<a class="raiox-item d-block text-reset text-decoration-none" href="#licitacao?id=${encodeURIComponent(x.id)}">
   <div class="d-flex gap-2"><span class="flex-grow-1">${esc(x.objeto.slice(0, 140))}${x.objeto.length > 140 ? '…' : ''}</span><span class="fw-semibold text-nowrap">${x.valor ? fmtR(x.valor) : ''}</span></div>
   <div class="text-muted">${esc(x.municipio)}/${esc(x.uf)}${x.encerramento ? ` · propostas até <b>${fmtData(x.encerramento)}</b>` : ''}</div></a>`;
+const CONF = { alta: ['conf-alta', 'bi-shield-check', 'Confiança alta'], media: ['conf-media', 'bi-shield', 'Confiança média'], baixa: ['conf-baixa', 'bi-shield-exclamation', 'Confiança baixa'] };
+const seloConfianca = (cf) => (cf && CONF[cf.nivel] ? `<span class="chip ${CONF[cf.nivel][0]}" title="${esc((cf.motivos || []).map((m) => `${m.tipo === 'pro' ? '+' : m.tipo === 'contra' ? '−' : '•'} ${m.texto}`).join('\n'))}"><i class="bi ${CONF[cf.nivel][1]}"></i> ${CONF[cf.nivel][2]}</span>` : '');
+const motivosConfianca = (cf) => (cf?.motivos?.length ? `<details class="small mt-1"><summary class="text-muted" style="cursor:pointer">Por que confiança ${cf.nivel === 'media' ? 'média' : cf.nivel}?</summary>
+  <ul class="mb-0 ps-3">${cf.motivos.map((m) => `<li class="${m.tipo === 'pro' ? 'text-success' : m.tipo === 'contra' ? 'text-danger' : 'text-muted'}">${esc(m.texto)}</li>`).join('')}</ul></details>` : '');
 const COR_EVENTO = { licitacao: ['ev-lic', 'bi-megaphone', 'Licitação do cliente'], trabalho: ['ev-trab', 'bi-briefcase', 'Prazo de trabalho'], documento: ['ev-doc', 'bi-file-earmark-x', 'Documento vencendo'],
   cobranca: ['ev-cob', 'bi-cash-coin', 'Cobrança'], reuniao: ['ev-reu', 'bi-calendar-event', 'Reunião'], passo: ['ev-reu', 'bi-arrow-right-circle', 'Próximo passo'] };
 const linkEvento = (e) => (e.tipo === 'licitacao' ? `#licitacao?id=${encodeURIComponent(e.licitacaoId)}` : e.leadId ? `#funil?etapa=ativos&abrir=${e.leadId}` : `#cliente?id=${e.clienteId}`);
@@ -413,7 +417,7 @@ function pgPainel() {
       <div class="row g-3">
         ${kpi('amber', 'bi-calendar-check', fmtNum(n.funil.totalAgenda || 0), 'Para fazer hoje no funil', '#funil')}
         ${kpi('green', 'bi-reply', fmtNum(n.leads.responderam), `Responderam${n.respostas24h ? ` · ${n.respostas24h} nas últimas 24 h` : ''}`, '#prospeccao?status=respondeu')}
-        ${kpi('red', 'bi-graph-up-arrow', fmtCompacto(r.valor || 0), `Oportunidades de reajuste${r.pendente ? ` (${fmtNum(r.pendente)} contratos)` : ''} — o que as empresas podem pedir${r.valor && pctHon ? `. Seus honorários, se fechar todos: ~${fmtCompacto(r.valor * pctHon / 100)} (${String(pctHon).replace('.', ',')}%)` : ''}`, '#prospeccao?tipo=reequilibrio')}
+        ${kpi('red', 'bi-graph-up-arrow', fmtCompacto(r.valor || 0), `Oportunidades de reajuste${r.confiaveis ? ` (${fmtNum(r.confiaveis)} contratos de confiança alta/média)` : ''} — o que as empresas podem pedir${r.valor && pctHon ? `. Seus honorários, se fechar todos: ~${fmtCompacto(r.valor * pctHon / 100)} (${String(pctHon).replace('.', ',')}%)` : ''}`, '#prospeccao?tipo=reequilibrio&reeq=confiavel')}
         ${kpi('blue', 'bi-envelope', `${n.envios.email}/${n.envios.limite}`, `E-mails hoje · automático ${n.envios.automatico ? 'ligado' : 'desligado'}${n.envios.whatsapp ? ` · ${n.envios.whatsapp} WhatsApp` : ''}`, '#prospeccao')}
       </div>
       <div class="row g-3 mt-1">
@@ -427,7 +431,7 @@ function pgPainel() {
             <div><span>${fmtNum(n.leads.novos)}</span>empresas novas para contatar</div>
           </div>
           ${n.clientes.aReceber || n.clientes.docsVencendo || n.clientes.cobrancasSemana ? `<div class="small">${[n.clientes.aReceber ? `<a href="#clientes"><i class="bi bi-cash"></i> ${fmtR(n.clientes.aReceber)} a receber de trabalhos</a>` : '', n.clientes.cobrancasSemana ? `<a href="#agenda"><i class="bi bi-cash-coin"></i> ${n.clientes.cobrancasSemana} cobrança(s) nesta semana</a>` : '', n.clientes.docsVencendo ? `<a href="#clientes"><i class="bi bi-file-earmark-x"></i> ${n.clientes.docsVencendo} documento(s) de clientes vencendo</a>` : ''].filter(Boolean).join(' · ')}</div>` : ''}
-          ${(r.top || []).length ? `<div class="fw-semibold small mt-3 mb-1">Maiores oportunidades de reajuste <span class="fw-normal text-muted">(quanto a empresa pode pedir${pctHon ? ` · seus ${String(pctHon).replace('.', ',')}%` : ''})</span></div>${r.top.map((x) => `<a class="agenda-item" href="#prospeccao?tipo=reequilibrio&lead=${x.id}"><i class="bi bi-graph-up-arrow"></i><span class="flex-grow-1"><b>${esc(x.empresa)}</b> · ${esc(x.orgao)}/${esc(x.uf)}</span><span class="small fw-semibold text-end text-nowrap">${fmtCompacto(x.total)}${pctHon ? `<div class="text-muted fw-normal">você: ~${fmtCompacto(x.total * pctHon / 100)}</div>` : ''}</span></a>`).join('')}` : ''}
+          ${(r.top || []).length ? `<div class="fw-semibold small mt-3 mb-1">Maiores oportunidades de reajuste <span class="fw-normal text-muted">(quanto a empresa pode pedir${pctHon ? ` · seus ${String(pctHon).replace('.', ',')}%` : ''})</span></div>${r.top.map((x) => `<a class="agenda-item" href="#prospeccao?tipo=reequilibrio&lead=${x.id}"><i class="bi bi-graph-up-arrow"></i><span class="flex-grow-1"><b>${esc(x.empresa)}</b> · ${esc(x.orgao)}/${esc(x.uf)} ${seloConfianca({ nivel: x.confianca })}</span><span class="small fw-semibold text-end text-nowrap">${fmtCompacto(x.total)}${pctHon ? `<div class="text-muted fw-normal">você: ~${fmtCompacto(x.total * pctHon / 100)}</div>` : ''}</span></a>`).join('')}` : ''}
         </div></div>
       </div>`;
   };
@@ -1937,7 +1941,8 @@ async function pgProspeccao(params) {
     if ($('#boxReeq')) {
       const t = dados.reeqTotais || {};
       const filtro = (k, icone, num, texto, sub, cls = '') => `<a class="filtro-ganhando ${cls} ${reeqFiltro === k ? 'ativo' : ''}" href="${hashCom({ reeq: reeqFiltro === k ? '' : k })}"><i class="bi ${icone}"></i><span><b>${num}</b> ${texto}<small>${reeqFiltro === k ? 'mostrando só esses — toque para ver todos' : sub}</small></span></a>`;
-      $('#boxReeq').innerHTML = filtro('pendente', 'bi-cash-coin', t.pendente || 0, `${(t.pendente || 0) === 1 ? 'contrato' : 'contratos'} com reajuste a receber · ${fmtR(t.valor || 0)}`, 'valor estimado somado (diferenças + até o fim dos contratos)')
+      $('#boxReeq').innerHTML = filtro('confiavel', 'bi-shield-check', t.confiaveis || 0, `com confiança alta ou média · ${fmtR(t.valor || 0)}`, `o que as empresas podem pedir (${t.alta || 0} com confiança alta)`)
+        + filtro('pendente', 'bi-cash-coin', t.pendente || 0, `${(t.pendente || 0) === 1 ? 'contrato' : 'contratos'} com reajuste pendente`, `inclui ${fmtR(t.valorBaixa || 0)} de confiança baixa (confira antes)`)
         + filtro('urgente', 'bi-alarm-fill', t.urgente || 0, 'com prazo correndo', 'vigência acabando ou já prorrogado sem reajuste: o direito pode se perder', 'filtro-planilha')
         + filtro('em_breve', 'bi-calendar-event', t.emBreve || 0, 'fazem aniversário em até 120 dias', 'dá para deixar o pedido pronto antes');
       const b = dados.reeqBusca || {}, ix = dados.indices || {};
@@ -2099,13 +2104,13 @@ async function pgProspeccao(params) {
       : a.situacao === 'em_breve' ? `<span class="chip"><i class="bi bi-calendar-event"></i> Aniversário em ${fmtDia(a.proximo)}</span>`
       : a.situacao === 'em_dia' ? '<span class="chip">Reajuste já concedido</span>' : a.situacao === 'encerrado' ? '<span class="chip">Contrato encerrado</span>' : '';
     return `<div class="panel p-3 mb-2 ${a.situacao === 'pendente' ? 'card-ganhando' : ''}" data-lead="${l.id}" ${['em_dia', 'encerrado'].includes(a.situacao) ? 'style="opacity:.7"' : ''}>
-      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">${selo}
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">${selo}${['pendente', 'em_breve'].includes(a.situacao) ? seloConfianca(a.confianca) : ''}
         <span class="chip">${a.lei === '8666' ? 'Lei 8.666' : a.lei === '13303' ? 'Lei 13.303' : 'Lei 14.133'}</span>
         <span class="badge text-bg-light ms-auto">${esc(ct.categoria || '')}</span></div>
       <div class="fw-semibold fs-6" style="color:var(--ink)">${esc(c.fantasia || l.empresa)}</div>
       <div class="small text-muted">${c.fantasia ? `${esc(l.empresa)} · ` : ''}CNPJ ${esc(fmtDoc(l.cnpj))}${c.cidade ? ` · ${esc(c.cidade)}/${esc(c.uf)}` : ''}</div>
-      ${est.total > 0 ? `<div class="mt-2 p-2 rounded-2" style="background:var(--amber-50)"><span class="small text-muted">A receber (estimado):</span> <b class="fs-5" style="color:var(--ink)">${fmtR(est.total)}</b>
-        <div class="small text-muted">${fmtR(est.retroativo)} de diferenças já vencidas + ${fmtR(est.futuro)} até o fim do contrato (${fmtDia(a.fim)})</div></div>` : ''}
+      ${est.total > 0 ? `<div class="mt-2 p-2 rounded-2" style="background:var(--amber-50)"><span class="small text-muted">A empresa pode pedir (estimado):</span> <b class="fs-5" style="color:var(--ink)">${fmtR(est.total)}</b>
+        <div class="small text-muted">${fmtR(est.retroativo)} de diferenças já vencidas + ${fmtR(est.futuro)} até o fim do contrato (${fmtDia(a.fim)})</div>${motivosConfianca(a.confianca)}</div>` : ''}
       <div class="small mt-2"><b>Contrato ${esc(ct.numero || '')}</b> · ${esc(lic.orgao)} · ${esc(lic.municipio)}/${esc(lic.uf)} · ${fmtR(ct.valorInicial)} · vigência ${fmtDia(a.inicio)} a ${fmtDia(a.fim)}${a.prorrogacoes ? ` (${a.prorrogacoes} prorrogação(ões))` : ''}</div>
       <div class="small text-muted">${esc(String(ct.objeto || lic.objeto || '').slice(0, 160))}${String(ct.objeto || '').length > 160 ? '…' : ''} · <a href="${esc(lic.linkPncp)}" target="_blank" rel="noopener">contrato no PNCP</a>${lic.editalPncp ? ` · <a href="${esc(lic.editalPncp)}" target="_blank" rel="noopener">edital</a>` : ''}</div>
       <div class="d-flex flex-wrap align-items-center gap-2 small mt-2">
@@ -2196,7 +2201,7 @@ async function pgProspeccao(params) {
         <div class="text-muted">${esc(x.objeto.slice(0, 180))}${x.objeto.length > 180 ? '…' : ''}</div>
         <div class="d-flex flex-wrap gap-2 align-items-center mt-1">
           <span class="chip ${x.ativo ? 'chip-green' : ''}">${x.ativo ? 'Vigente' : 'Encerrado'} · ${fmtDia(x.inicio || x.assinatura)} a ${fmtDia(x.fim)}</span>
-          ${sit ? `<span class="chip ${sit[0]}">${sit[1]}${reaj && x.analise.total ? `: ~${fmtR(x.analise.total)}` : ''}</span>` : ''}
+          ${sit ? `<span class="chip ${sit[0]}">${sit[1]}${reaj && x.analise.total ? `: ~${fmtR(x.analise.total)}` : ''}</span>` : ''}${reaj ? seloConfianca(x.analise.confianca) : ''}
           <a href="${esc(x.link)}" target="_blank" rel="noopener">PNCP</a>
           ${x.leadReeq ? `<a class="btn btn-sm btn-ghost ms-auto" href="#prospeccao?tipo=reequilibrio&lead=${x.leadReeq}"><i class="bi bi-box-arrow-up-right"></i> Ver no Reequilíbrio</a>`
             : reaj ? `<button class="btn btn-sm btn-primary ms-auto" data-acao="rx-reeq" data-controle="${esc(x.controle)}"><i class="bi bi-graph-up-arrow"></i> Levar para o Reequilíbrio</button>` : ''}
@@ -2209,7 +2214,7 @@ async function pgProspeccao(params) {
       <div class="raiox-kpis">
         <div><span>${t.contratos}</span>contratos públicos${t.valor ? ` · ${fmtR(t.valor)}` : ''}</div>
         <div><span>${t.ativos}</span>vigentes</div>
-        <div class="${t.comReajuste ? 'quente' : ''}"><span>${t.comReajuste}</span>com reajuste a receber${t.valorReajuste ? ` · ~${fmtR(t.valorReajuste)}` : ''}</div>
+        <div class="${t.comReajuste ? 'quente' : ''}"><span>${t.comReajuste}</span>com reajuste provável (confiança alta/média)${t.valorReajuste ? ` · ~${fmtR(t.valorReajuste)}` : ''}</div>
         <div><span>${fmtNum(ab.total)}</span>licitações abertas no ramo${ab.uf ? ` em ${esc(ab.uf)}` : ''}${ab.totalBrasil ? ` (${fmtNum(ab.totalBrasil)} no Brasil)` : ''}</div>
       </div>
       ${r.mensagem ? `<div class="small fw-semibold mt-3 mb-1"><i class="bi bi-chat-text"></i> Mensagem pronta oferecendo o que apareceu</div>
