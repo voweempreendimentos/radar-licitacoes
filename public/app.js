@@ -1580,11 +1580,12 @@ async function pgProspeccao(params) {
   try { localStorage.setItem('prospTipo', tipo); } catch {}
   const servicoFiltro = params.servico || '';
   const setorFiltro = params.setor || '';
+  const ufFiltro = /^[A-Z]{2}$/.test(params.uf || '') ? params.uf : '';
   const ganhandoFiltro = tipo === 'desclassificado' && params.ganhando === '1';
   const semPropostaFiltro = tipo === 'vencedor' && params.semProposta === '1';
   const semPlanilhaFiltro = tipo === 'desclassificado' && params.semPlanilha === '1';
   const reeqFiltro = tipo === 'reequilibrio' && ['pendente', 'urgente', 'em_breve'].includes(params.reeq) ? params.reeq : '';
-  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...(semPropostaFiltro ? { semProposta: '1' } : {}), ...(semPlanilhaFiltro ? { semPlanilha: '1' } : {}), ...(reeqFiltro ? { reeq: reeqFiltro } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
+  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ufFiltro ? { uf: ufFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...(semPropostaFiltro ? { semProposta: '1' } : {}), ...(semPlanilhaFiltro ? { semPlanilha: '1' } : {}), ...(reeqFiltro ? { reeq: reeqFiltro } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
   const viva = paginaViva();
   const leadUnico = Number(params.lead) > 0 ? params.lead : '';
   $('#corpo').innerHTML = `
@@ -1611,7 +1612,8 @@ async function pgProspeccao(params) {
     <div class="row g-2 mb-2">
       ${tipo !== 'vencedor' ? `<div class="col-6 col-md-3"><select class="form-select form-select-sm" id="selSetor" aria-label="Setor"></select></div>` : ''}
       ${tipo === 'desclassificado' ? `<div class="col-6 col-md-3"><select class="form-select form-select-sm" id="selServico" aria-label="Serviço"></select></div>` : ''}
-      <div class="col-12 col-md"><input class="form-control form-control-sm" id="qLead" placeholder="Filtrar empresa, cidade…" value="${esc(params.q || '')}"></div>
+      <div class="col-6 col-md-2"><select class="form-select form-select-sm" id="selUf" aria-label="Estado"><option value="">Todos os estados</option></select></div>
+      <div class="col-12 col-md"><input class="form-control form-control-sm" id="qLead" placeholder="Filtrar empresa, cidade, órgão, CNPJ…" value="${esc(params.q || '')}"></div>
     </div>
     <div class="d-flex flex-wrap gap-2 mb-3">
       <button class="btn btn-success btn-sm" id="btnSeq" title="Uma empresa por vez: abre o WhatsApp com a mensagem pronta e já passa para a próxima"><i class="bi bi-whatsapp"></i> WhatsApp em sequência</button>
@@ -1768,7 +1770,7 @@ async function pgProspeccao(params) {
         : `<div class="small text-muted">Ainda não há respostas nem clientes nesta lista. Quando uma empresa responder, marque o status dela como "Respondeu" ou "Cliente" para aparecer aqui.</div>`}`;
   };
   const carregar = async () => {
-    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, ganhando: ganhandoFiltro ? '1' : '', semProposta: semPropostaFiltro ? '1' : '', semPlanilha: semPlanilhaFiltro ? '1' : '', reeq: reeqFiltro, q: $('#qLead')?.value || '', ...(leadUnico ? { lead: leadUnico } : {}) })), api('/api/prospeccao/resultados')]);
+    const [d, r] = await Promise.all([api('/api/prospeccao?' + new URLSearchParams({ status, tipo, servico: servicoFiltro, setor: setorFiltro, ganhando: ganhandoFiltro ? '1' : '', semProposta: semPropostaFiltro ? '1' : '', semPlanilha: semPlanilhaFiltro ? '1' : '', reeq: reeqFiltro, uf: ufFiltro, q: $('#qLead')?.value || '', ...(leadUnico ? { lead: leadUnico } : {}) })), api('/api/prospeccao/resultados')]);
     dados = d;
     if (!viva()) return;
     desenharResultados(r);
@@ -1790,6 +1792,11 @@ async function pgProspeccao(params) {
       const sel = $('#selSetor');
       sel.innerHTML = `<option value="">${tipo === 'empresa' ? 'Todos os ramos' : 'Todos os setores'}</option>${pst.map(([k, n]) => `<option value="${k}" ${setorFiltro === k ? 'selected' : ''}>${esc(dados.setores?.[k] || k)} (${n})${dados.setoresAtivos?.length && !dados.setoresAtivos.includes(k) ? ' ⊘' : ''}</option>`).join('')}`;
       sel.onchange = () => { location.hash = hashCom({ setor: sel.value }); };
+    }
+    if ($('#selUf')) {
+      const su = $('#selUf'), pu = dados.porUf || {};
+      su.innerHTML = `<option value="">Todos os estados</option>${META.ufs.filter((u) => pu[u] || u === ufFiltro).map((u) => `<option value="${u}" ${u === ufFiltro ? 'selected' : ''}>${u} (${pu[u] || 0})</option>`).join('')}`;
+      su.onchange = () => { location.hash = hashCom({ uf: su.value }); };
     }
     if ($('#selServico')) {
       const ps = Object.entries(dados.porServico || {}).sort((x, y) => y[1] - x[1]);
@@ -1820,6 +1827,7 @@ async function pgProspeccao(params) {
       : !dados.emailConfigurado ? '<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> Ligado, mas esperando o SMTP ser configurado no Railway.</span>'
       : `<span class="text-success"><i class="bi bi-check-circle"></i> Ligado</span> · ${dados.enviadosHoje}/${dados.limiteDia} nas últimas 24 h · ${a.naFila} empresa(s) na fila${a.ultimoEnvio ? ` · último envio ${fmtData(a.ultimoEnvio)}` : ''}${a.erro ? ` · <span class="text-danger">${esc(a.erro)}</span>` : ''}`;
     $('#listaLeads').innerHTML = dados.leads.length ? dados.leads.map(cartaoLead).join('')
+      : ($('#qLead')?.value || ufFiltro || setorFiltro) ? vazio('bi-funnel', `Nenhuma empresa com esses filtros${ufFiltro ? ` em ${ufFiltro}` : ''}${$('#qLead')?.value ? ` para "${esc($('#qLead').value)}"` : ''}. Tente menos palavras, outro estado ou "Todos os setores".`)
       : vazio('bi-send', status === 'novo' ? 'Nenhuma oportunidade nova. Clique em "Procurar agora" — a busca leva de 5 a 20 minutos (lê as atas das sessões).' : 'Nada aqui ainda.');
     if (dados.job?.rodando) setTimeout(() => viva() && carregar(), 4000);
   };
