@@ -723,6 +723,13 @@ async function pgMarketing(params) {
 }
 
 /* ---------- Marketing: campanhas (plano de posts com as peças prontas) ---------- */
+const MKT_PASSOS_META = `<ol class="mt-2 mb-1 ps-3">
+  <li>O Instagram precisa ser <b>Profissional</b> (Empresa ou Criador) e estar <b>ligado a uma Página do Facebook</b> (no app do Instagram: Configurações → Central de contas, ou na Página: Configurações → Contas vinculadas).</li>
+  <li>Em <b>developers.facebook.com</b> → Meus apps → Criar app (tipo <i>Empresa</i>). Adicione os produtos <i>Instagram</i> e <i>Login do Facebook para empresas</i>. Pode ficar em modo de desenvolvimento: ele já publica nas suas próprias contas.</li>
+  <li>No <b>Explorador da Graph API</b> (developers.facebook.com/tools/explorer), escolha o app e gere um token de usuário com as permissões <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>instagram_basic</code>, <code>instagram_content_publish</code> e <code>business_management</code>.</li>
+  <li>Troque por um token de longa duração (no <b>Depurador de token de acesso</b> → "Estender token de acesso") e, com ele, consulte <code>me/accounts</code> no Explorador: o <code>access_token</code> da sua Página <b>não expira</b>.</li>
+  <li>No <b>Railway</b> → serviço → Variables, crie <code>META_TOKEN</code> com esse token da Página e confira se <code>BASE_URL</code> tem o endereço do site (https://…railway.app). Não cole o token aqui no chat.</li>
+</ol>`;
 const mktData = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
 const DIA_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 async function pgCampanhas(params) {
@@ -786,23 +793,34 @@ async function campanhaDetalhe(id, viva) {
         <div class="small"><span class="chip">${p.tipo === 'video' ? '<i class="bi bi-camera-reels"></i> vídeo' : '<i class="bi bi-image"></i> imagem'}</span> <span class="chip">${MKT_FORMATOS[p.formato][2]}</span></div>
         ${p.licTitulo ? `<div class="small text-muted text-truncate" title="${esc(p.licTitulo)}">${esc(mktCurto(p.licTitulo, 90))}</div>` : ''}
         <div class="small text-danger d-none" data-aviso="${i}"></div>
+        <div data-st="${i}"></div>
         <div class="d-flex flex-wrap gap-1 mt-2">
           <button class="btn btn-sm btn-primary" data-baixar="${i}"><i class="bi bi-download"></i> ${p.tipo === 'video' ? 'Vídeo' : 'Imagem'}</button>
           <button class="btn btn-sm btn-ghost" data-alt="${i}">${p.tipo === 'video' ? 'Imagem' : 'Vídeo'}</button>
           <button class="btn btn-sm btn-ghost" data-legenda="${i}"><i class="bi bi-clipboard"></i> Legenda</button>
           <a class="btn btn-sm btn-ghost" href="#marketing?campanha=${c.id}&post=${i}"><i class="bi bi-pencil"></i> Editar</a>
           <label class="btn btn-sm btn-ghost mb-0"><input type="checkbox" class="form-check-input me-1" data-pub="${i}" ${p.publicado ? 'checked' : ''}>Publicado</label>
-        </div></div></div>`; };
+        </div><div class="d-flex flex-wrap gap-1 mt-1" data-ag="${i}"></div></div></div>`; };
   $('#corpo').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 mb-3"><a class="btn btn-sm btn-ghost" href="#marketing?aba=campanhas"><i class="bi bi-arrow-left"></i></a>
       <div class="flex-grow-1"><div class="fw-semibold fs-5">${esc(c.nome)}</div><div class="small text-muted">${mktData(cf.inicio)} a ${mktData(cf.fim)} · ${esc(cf.rotulo)}${cf.uf ? ` · ${cf.uf}` : ' · Brasil'} · <span id="campProg">${c.publicados} de ${c.total} publicados</span> · os posts também aparecem na <a href="#agenda">Agenda</a></div></div></div>
-    <div class="alert alert-light border small py-2"><i class="bi bi-info-circle"></i> Os números saem da base no momento em que você baixa. Baixe <b>no dia do post</b> para publicar os dados mais atuais (quantas abertas, quanto somam, o que fecha na semana).</div>
+    <div id="metaBox"></div>
+    <div class="alert alert-light border small py-2"><i class="bi bi-info-circle"></i> Os números de cada peça são calculados para o dia e a hora do post (licitações ainda abertas naquele momento). Ao abrir esta tela, as peças agendadas para os próximos 2 dias são refeitas com os dados mais novos.</div>
     <div id="campCorpo">${semanas.map((ps, k) => ps ? `<div class="small fw-semibold text-muted mt-3 mb-2">Semana ${k + 1}</div><div class="camp-grade">${ps.map(([p, i]) => card(p, i)).join('')}</div>` : '').join('')}</div>`;
   // dados atuais e licitações em destaque
-  const dados = await api('/api/marketing/dados?' + new URLSearchParams({ ramo: cf.ramo, q: cf.q, uf: cf.uf, dias: 7 })).catch(() => null);
+  const metaSt = await api('/api/marketing/meta').catch(() => ({ configurado: false }));
+  const conectado = metaSt.configurado && !metaSt.erro && metaSt.instagram;
+  $('#metaBox').innerHTML = conectado
+    ? `<div class="alert alert-success small py-2"><i class="bi bi-instagram"></i> Publicação automática ligada: Instagram <b>@${esc(metaSt.instagram.usuario)}</b> · Página <b>${esc(metaSt.pagina.nome)}</b>. Use <b>Agendar publicação</b> em cada post (ou <b>Agendar todos</b>) e o sistema posta sozinho no dia e hora. <button class="btn btn-sm btn-success ms-2" id="agTodos"><i class="bi bi-calendar-check"></i> Agendar todos</button></div>`
+    : metaSt.configurado ? `<div class="alert alert-warning small py-2"><i class="bi bi-exclamation-triangle"></i> Meta configurada, mas com problema: ${esc(metaSt.erro || 'a Página não tem Instagram Profissional ligado')}.</div>`
+    : `<details class="alert alert-light border small py-2"><summary><i class="bi bi-instagram"></i> <b>Publicação automática no Instagram/Facebook: não conectada.</b> Ver como ligar</summary>${MKT_PASSOS_META}</details>`;
+  const cacheDados = {};
+  const dadosDe = (p) => { const em = `${p.dia}T${p.hora}`; return (cacheDados[em] ||= api('/api/marketing/dados?' + new URLSearchParams({ ramo: cf.ramo, q: cf.q, uf: cf.uf, dias: 7, em })).catch(() => null)); };
+  const dadosPost = {};
+  await Promise.all(c.posts.map(async (p, i) => { dadosPost[i] = await dadosDe(p); }));
   const lics = {};
   await Promise.all(c.posts.filter((p) => p.licId).map(async (p) => { lics[p.licId] = await api(`/api/marketing/licitacao?id=${encodeURIComponent(p.licId)}`).catch(() => null); }));
   if (!viva()) return;
-  const peca = (p) => ({ modelo: p.modelo, formato: p.formato, tema: cf.tema, dados, lic: p.licId ? lics[p.licId] : null, marca: cf.marca, contato: cf.contato, titulo: '', chamada: chamadas[p.modelo] || MKT_CHAMADA[p.modelo] });
+  const peca = (p) => ({ modelo: p.modelo, formato: p.formato, tema: cf.tema, dados: dadosPost[c.posts.indexOf(p)], lic: p.licId ? lics[p.licId] : null, marca: cf.marca, contato: cf.contato, titulo: '', chamada: chamadas[p.modelo] || MKT_CHAMADA[p.modelo] });
   // um canvas só (fora da tela) para desenhar, gravar e gerar as miniaturas
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;left:-99999px;top:0'; document.body.appendChild(cv);
   const sair = () => { if (!viva()) { cv.remove(); return true; } return false; };
@@ -816,6 +834,75 @@ async function campanhaDetalhe(id, viva) {
     await new Promise((ok) => setTimeout(ok, 0));
   }
   let ocupado = false;
+  // situação de cada post na publicação automática
+  const SIT = { agendado: ['chip-green', 'bi-calendar-check', 'Agendado'], processando: ['chip-amber', 'bi-hourglass-split', 'Instagram processando o vídeo'], publicado: ['chip-green', 'bi-check-circle', 'Publicado automaticamente'], erro: ['chip-red', 'bi-x-circle', 'Não publicou'] };
+  const pintar = () => c.posts.forEach((p, i) => {
+    const st = $(`[data-st="${i}"]`), ag = $(`[data-ag="${i}"]`); if (!st) return;
+    const sit = p.agendado || p.situacao === 'publicado' ? SIT[p.situacao] : null;
+    const dest = [p.destinos?.instagram && 'Instagram', p.destinos?.facebook && 'Facebook'].filter(Boolean).join(' + ');
+    st.innerHTML = sit ? `<div class="small mt-1"><span class="chip ${sit[0]}"><i class="bi ${sit[1]}"></i> ${sit[2]}</span> ${p.situacao === 'publicado' ? [p.igLink && `<a href="${esc(p.igLink)}" target="_blank" rel="noopener">ver no Instagram</a>`, p.fbLink && `<a href="${esc(p.fbLink)}" target="_blank" rel="noopener">ver no Facebook</a>`].filter(Boolean).join(' · ') : `<span class="text-muted">${dest}${p.midia?.geradoEm ? ` · peça de ${mktData(p.midia.geradoEm)} ${p.midia.geradoEm.slice(11, 16)}` : ''}</span>`}
+      ${p.erro ? `<div class="text-danger">${esc(p.erro)}</div>` : ''}</div>` : '';
+    c.posts[i].publicado && (($(`[data-pub="${i}"]`) || {}).checked = true);
+    const fb = p.formato !== 'story', igAntes = $(`[data-ig="${i}"]`)?.checked ?? true, fbAntes = $(`[data-fb="${i}"]`)?.checked ?? false;
+    ag.innerHTML = !conectado || p.publicado ? '' : p.agendado && p.situacao !== 'erro'
+      ? `<button class="btn btn-sm btn-ghost text-danger" data-cancelar="${i}"><i class="bi bi-calendar-x"></i> Cancelar agendamento</button>`
+      : `<label class="small d-flex align-items-center gap-1"><input type="checkbox" class="form-check-input" data-ig="${i}" ${igAntes ? 'checked' : ''}> Instagram</label>
+         ${fb ? `<label class="small d-flex align-items-center gap-1 ms-1"><input type="checkbox" class="form-check-input" data-fb="${i}" ${fbAntes ? 'checked' : ''}> Facebook</label>` : ''}
+         <button class="btn btn-sm btn-success ms-1" data-agendar="${i}"><i class="bi bi-calendar-check"></i> ${p.situacao === 'erro' ? 'Tentar de novo' : 'Agendar publicação'}</button>`;
+  });
+  pintar();
+  // gera a peça (com os números do dia do post) e envia ao servidor
+  const enviarPeca = async (i, aoProgredir) => {
+    const p = c.posts[i], o = peca(p);
+    let file;
+    if (p.tipo === 'video') file = await mktAnimar(cv, o, { gravar: true, aoProgredir });
+    else { mktDesenhar(cv, o); const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.92)); file = new File([blob], 'peca.jpg', { type: 'image/jpeg' }); }
+    const r = await fetch(`/api/marketing/campanhas/${c.id}/posts/${i}/midia`, { method: 'POST', headers: { 'Content-Type': file.type, 'X-Radar-Upload': '1' }, body: file });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
+    c = j; return mktLegenda(o);
+  };
+  const agendar = async (i, b) => {
+    const p = c.posts[i], ig = $(`[data-ig="${i}"]`)?.checked ?? (p.destinos?.instagram ?? true), fb = $(`[data-fb="${i}"]`)?.checked ?? (p.destinos?.facebook ?? false);
+    if (!ig && !fb) { toast('Marque Instagram e/ou Facebook'); return false; }
+    const txt = b?.innerHTML;
+    try {
+      const legenda = await enviarPeca(i, (x) => { if (b) b.innerHTML = `<span class="spinner-border spinner-border-sm"></span> Gravando ${Math.round(x * 100)}%`; });
+      if (b) b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Agendando…';
+      c = await api(`/api/marketing/campanhas/${c.id}/posts/${i}/agendar`, { method: 'PUT', body: { agendado: true, legenda, instagram: ig, facebook: fb } });
+      return true;
+    } catch (err) { toast(err.message); if (b) b.innerHTML = txt; return false; } finally { pintar(); }
+  };
+  $('#campCorpo').addEventListener('click', async (e) => {
+    const ag = e.target.closest('[data-agendar]'), ca = e.target.closest('[data-cancelar]');
+    if (ag || ca) {
+      if (ocupado) { toast('Aguarde: ainda gerando outra peça.'); return; }
+      ocupado = true;
+      try {
+        if (ag) { if (await agendar(Number(ag.dataset.agendar), ag)) toast('Agendado: o sistema publica sozinho no dia e hora do post.'); }
+        else { c = await api(`/api/marketing/campanhas/${c.id}/posts/${ca.dataset.cancelar}/agendar`, { method: 'PUT', body: { agendado: false } }); pintar(); }
+      } catch (err) { toast(err.message); } finally { ocupado = false; }
+      return;
+    }
+  });
+  $('#agTodos')?.addEventListener('click', async (e) => {
+    if (ocupado) return; ocupado = true; const b = e.target.closest('button'), txt = b.innerHTML;
+    const hojeH = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 16);
+    const fila = c.posts.map((p, i) => [p, i]).filter(([p]) => !p.publicado && !(p.agendado && p.situacao !== 'erro') && `${p.dia}T${p.hora}` > hojeH);
+    let ok = 0;
+    for (const [n, [, i]] of fila.entries()) { if (sair()) return; b.innerHTML = `<span class="spinner-border spinner-border-sm"></span> ${n + 1} de ${fila.length}…`; if (await agendar(i)) ok++; }
+    b.innerHTML = txt; ocupado = false; toast(`${ok} post(s) agendado(s).`);
+  });
+  // peças agendadas para os próximos 2 dias e feitas há mais de 12 h: refaz com os números de agora
+  (async () => {
+    const agoraMs = Date.now() - 3 * 3600_000, em2 = new Date(agoraMs + 2 * 86400_000).toISOString().slice(0, 10), velho = new Date(agoraMs - 12 * 3600_000).toISOString().slice(0, 19);
+    const fila = c.posts.map((p, i) => [p, i]).filter(([p]) => p.agendado && !p.publicado && p.situacao === 'agendado' && p.dia <= em2 && p.midia && p.midia.geradoEm < velho);
+    for (const [, i] of fila) {
+      if (sair() || ocupado) return;
+      ocupado = true;
+      try { const legenda = await enviarPeca(i); c = await api(`/api/marketing/campanhas/${c.id}/posts/${i}/agendar`, { method: 'PUT', body: { agendado: true, legenda, instagram: c.posts[i].destinos?.instagram, facebook: c.posts[i].destinos?.facebook } }); pintar(); }
+      catch { /* tenta na próxima vez que abrir */ } finally { ocupado = false; }
+    }
+  })();
   $('#campCorpo').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-baixar],[data-alt],[data-legenda]'); if (!b) return;
     const i = Number(b.dataset.baixar ?? b.dataset.alt ?? b.dataset.legenda), p = c.posts[i], o = peca(p);

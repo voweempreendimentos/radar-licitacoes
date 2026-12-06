@@ -32,6 +32,7 @@ const crm = await import('./lib/crm.js');
 const agenda = await import('./lib/agenda.js');
 const painel = await import('./lib/painel.js');
 const marketing = await import('./lib/marketing.js');
+const meta = await import('./lib/meta.js');
 const precos = await import('./lib/precos.js');
 const cadastro = await import('./lib/cadastro.js');
 
@@ -44,6 +45,12 @@ const ANDROID_SHA256 = (process.env.ANDROID_SHA256 || '94:5D:89:00:16:D8:3B:3A:2
 app.get('/.well-known/assetlinks.json', (req, res) => res.json([{ relation: ['delegate_permission/common.handle_all_urls'],
   target: { namespace: 'android_app', package_name: 'app.radarlicitacoes.twa', sha256_cert_fingerprints: ANDROID_SHA256 } }]));
 app.use(express.static('public'));
+// imagens/vídeos dos posts agendados: endereço público (nome aleatório) para a Meta baixar na hora de publicar
+app.get('/midia/:arquivo', (req, res) => {
+  const c = marketing.caminhoMidia(req.params.arquivo);
+  if (!c) return res.status(404).end();
+  res.sendFile(c, { maxAge: '1h', headers: { 'Content-Type': c.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg' } }, (e) => { if (e && !res.headersSent) res.status(404).end(); });
+});
 app.use('/vendor/bootstrap', express.static('node_modules/bootstrap/dist'));
 app.use('/vendor/bootstrap-icons', express.static('node_modules/bootstrap-icons/font'));
 app.use(auth.carregarUsuario);
@@ -62,7 +69,7 @@ app.use((req, res, next) => {
 // Proteção simples contra CSRF: requisições que alteram dados precisam ser JSON
 // (o envio de arquivos usa um cabeçalho próprio, que outro site não consegue mandar sem permissão)
 app.use((req, res, next) => {
-  const upload = req.method === 'POST' && (['/api/documentos', '/api/orcamentos/ler-planilha', '/api/orcamentos/ler-edital', '/api/sinapi/importar'].includes(req.path) || /^\/api\/orcamentos\/\d+\/pacote$/.test(req.path) || /^\/api\/clientes\/\d+\/documentos$/.test(req.path)) && req.get('X-Radar-Upload') === '1';
+  const upload = req.method === 'POST' && (['/api/documentos', '/api/orcamentos/ler-planilha', '/api/orcamentos/ler-edital', '/api/sinapi/importar'].includes(req.path) || /^\/api\/orcamentos\/\d+\/pacote$/.test(req.path) || /^\/api\/clientes\/\d+\/documentos$/.test(req.path) || /^\/api\/marketing\/campanhas\/\d+\/posts\/\d+\/midia$/.test(req.path)) && req.get('X-Radar-Upload') === '1';
   if (['POST', 'PUT', 'PATCH'].includes(req.method) && !upload && !req.is('application/json')) {
     return res.status(415).json({ erro: 'Envie JSON' });
   }
@@ -88,7 +95,7 @@ app.get('/api/health', (req, res) => {
     const sf = fs.statfsSync(DATA_DIR);
     disco = { bancoMB: Math.round((tam(base) + tam(`${base}-wal`)) / 1048576), livreMB: Math.round((sf.bavail * sf.bsize) / 1048576) };
   } catch { /* sem informação de disco */ }
-  res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync(), temUsuarios: !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get(), itens: itensIdx.progresso().percentual, ...disco, email: emailConfigurado(),
+  res.json({ ok: true, abertas: lic.totalAbertas(), ultimaSync: lic.ultimaSync(), temUsuarios: !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get(), itens: itensIdx.progresso().percentual, ...disco, email: emailConfigurado(), instagram: meta.configurado(), ffmpeg: marketing.temFfmpeg(),
     historico: (() => { try { const h = historico.resumo(); return { acompanhando: h.acompanhando, precos: h.precos, desertas: h.desertas, pausadoPrecos: h.pausadoPrecos }; } catch { return null; } })() });
 });
 app.get('/api/meta', (req, res) => res.json({
@@ -425,12 +432,16 @@ const urlBase = (req) => process.env.BASE_URL || `${req.protocol}://${req.get('h
 const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
 // Marketing: dados reais para os criativos
 app.get('/api/marketing/ramos', ...admin((req, res) => res.json(marketing.ramos())));
-app.get('/api/marketing/dados', ...admin((req, res) => res.json(marketing.dados({ ramo: req.query.ramo, q: String(req.query.q || '').slice(0, 80), uf: String(req.query.uf || ''), dias: req.query.dias }))));
+app.get('/api/marketing/dados', ...admin((req, res) => res.json(marketing.dados({ ramo: req.query.ramo, q: String(req.query.q || '').slice(0, 80), uf: String(req.query.uf || ''), dias: req.query.dias, em: String(req.query.em || '') }))));
 app.get('/api/marketing/licitacao', ...admin((req, res) => res.json(marketing.licitacao(String(req.query.id || '')))));
 app.get('/api/marketing/campanhas', ...admin((req, res) => res.json(marketing.listarCampanhas(req.usuario.id))));
 app.post('/api/marketing/campanhas', ...admin((req, res) => res.json(marketing.criarCampanha(req.usuario.id, req.body || {}))));
 app.get('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketing.obterCampanha(req.usuario.id, req.params.id))));
 app.put('/api/marketing/campanhas/:id/posts/:i', ...admin((req, res) => res.json(marketing.marcarPost(req.usuario.id, req.params.id, req.params.i, req.body?.publicado))));
+app.get('/api/marketing/meta', ...admin(async (req, res) => res.json(await meta.status())));
+app.post('/api/marketing/campanhas/:id/posts/:i/midia', express.raw({ type: ['image/jpeg', 'video/mp4', 'video/webm'], limit: '60mb' }), ...admin(async (req, res) => res.json(await marketing.guardarMidia(req.usuario.id, req.params.id, req.params.i, { buffer: Buffer.isBuffer(req.body) ? req.body : null, tipoConteudo: String(req.get('Content-Type') || '').split(';')[0], base: `${req.protocol}://${req.get('host')}` }))));
+app.put('/api/marketing/campanhas/:id/posts/:i/agendar', ...admin((req, res) => res.json(marketing.agendarPost(req.usuario.id, req.params.id, req.params.i, req.body || {}))));
+app.post('/api/marketing/publicar-agora', ...admin(async (req, res) => res.json(await marketing.publicarAgendados())));
 app.delete('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketing.excluirCampanha(req.usuario.id, req.params.id))));
 app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || ''), setor: String(req.query.setor || ''), ganhando: req.query.ganhando === '1' ? '1' : '', semProposta: req.query.semProposta === '1' ? '1' : '', semPlanilha: req.query.semPlanilha === '1' ? '1' : '', reeqFiltro: ['pendente', 'urgente', 'em_breve'].includes(req.query.reeq) ? req.query.reeq : '', lead: String(req.query.lead || '') }) })));
 // Funil de vendas (CRM) das empresas que responderam
@@ -523,6 +534,8 @@ app.listen(PORT, () => {
   // Lembretes de sessão (a cada 5 min) e avisos de documentos vencendo (a cada 6 h)
   const seguro = (fn) => () => fn().catch((e) => console.error(e));
   setInterval(seguro(lances.enviarLembretes), 5 * 60_000);
+  // Posts agendados das campanhas de marketing (Instagram/Facebook): confere a cada minuto
+  setInterval(() => marketing.publicarAgendados().then((r) => r.feitos && console.log('[marketing] publicados', r.feitos)).catch((e) => console.error('[marketing]', e.message)), 60_000);
   setTimeout(seguro(documentos.avisarVencimentos), 60_000);
   // Indexação de itens: começa 2 min após subir e é retomada a cada 30 min (não roda junto com a carga principal)
   const indexarItens = () => { if (!lic.sync.rodando) itensIdx.indexar().catch((e) => console.error('[itens]', e.message)); };

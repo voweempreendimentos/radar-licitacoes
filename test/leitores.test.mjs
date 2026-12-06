@@ -340,3 +340,55 @@ test('marketing: campanha monta os dias certos e só destaca licitação aberta 
     assert.throws(() => mk.obterCampanha(uid + 1, c.id));
   } finally { mk.excluirCampanha(uid, c.id); }
 });
+
+test('marketing: publicação automática agenda, espera o vídeo processar e publica (Meta simulada)', async () => {
+  const http = await import('node:http');
+  const chamadas = []; let videoPronto = false;
+  const srv = http.createServer((req, res) => {
+    let corpo = ''; req.on('data', (d) => { corpo += d; }); req.on('end', () => {
+      const u = new URL(req.url, 'http://x'), p = u.pathname.replace(/^\/v[\d.]+\//, ''), params = Object.fromEntries(new URLSearchParams(corpo || u.search));
+      chamadas.push([req.method, p, params]);
+      const json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); };
+      if (p === 'me') return json({ id: 'PG1', name: 'Pagina Teste' });
+      if (p === 'PG1') return json({ id: 'PG1', name: 'Pagina Teste', instagram_business_account: { id: 'IG1', username: 'teste' } });
+      if (p === 'IG1/media') return json({ id: params.media_type === 'STORIES' ? 'CV' : 'CI' });
+      if (p === 'CV') { const st = videoPronto ? 'FINISHED' : 'IN_PROGRESS'; videoPronto = true; return json({ status_code: st }); }
+      if (p === 'IG1/media_publish') return json({ id: `M-${params.creation_id}` });
+      if (p.startsWith('M-')) return json({ permalink: `https://instagram.com/p/${p}` });
+      if (p === 'PG1/photos') return json({ id: 'F1', post_id: 'PG1_F1' });
+      res.statusCode = 404; json({ error: { message: 'nao', code: 100 } });
+    });
+  });
+  await new Promise((ok) => srv.listen(0, ok));
+  process.env.META_GRAPH_URL = `http://127.0.0.1:${srv.address().port}`; process.env.META_TOKEN = 'tk-teste';
+  const mk = await import('../lib/marketing.js'); const meta = await import('../lib/meta.js'); meta._limparCache();
+  const { db } = await import('../lib/db.js');
+  const uid = 999998;
+  const c = mk.criarCampanha(uid, { q: 'reforma', semanas: 1, porSemana: 7 });
+  try {
+    // dois posts "para agora": imagem no feed (Instagram + Facebook) e vídeo no story
+    const agora = new Date(Date.now() - 3 * 3600_000 - 60_000).toISOString();
+    const posts = JSON.parse(db.prepare('SELECT posts FROM mkt_campanhas WHERE id = ?').get(c.id).posts).slice(0, 2);
+    Object.assign(posts[0], { dia: agora.slice(0, 10), hora: agora.slice(11, 16), formato: 'feed', tipo: 'imagem' });
+    Object.assign(posts[1], { dia: agora.slice(0, 10), hora: agora.slice(11, 16), formato: 'story', tipo: 'video' });
+    db.prepare('UPDATE mkt_campanhas SET posts = ? WHERE id = ?').run(JSON.stringify(posts), c.id);
+    assert.throws(() => mk.agendarPost(uid, c.id, 0, { agendado: true }), /Gere a peça/);
+    await mk.guardarMidia(uid, c.id, 0, { buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]), tipoConteudo: 'image/jpeg', base: 'https://exemplo.test' });
+    await mk.guardarMidia(uid, c.id, 1, { buffer: Buffer.from('falso-mp4'), tipoConteudo: 'video/mp4', base: 'https://exemplo.test' });
+    mk.agendarPost(uid, c.id, 0, { agendado: true, legenda: 'oi', instagram: true, facebook: true });
+    const r1 = mk.agendarPost(uid, c.id, 1, { agendado: true, legenda: 'oi', instagram: true, facebook: true });
+    assert.equal(r1.posts[1].destinos.facebook, false); // story não vai para a Página
+    await mk.publicarAgendados();
+    let x = mk.obterCampanha(uid, c.id).posts;
+    assert.equal(x[0].situacao, 'publicado'); assert.equal(x[0].igLink, 'https://instagram.com/p/M-CI'); assert.equal(x[0].fbId, 'PG1_F1');
+    assert.equal(x[1].situacao, 'processando'); assert.equal(x[1].publicado, false);
+    await mk.publicarAgendados();
+    x = mk.obterCampanha(uid, c.id).posts;
+    assert.equal(x[1].situacao, 'publicado'); assert.equal(x[1].igId, 'M-CV');
+    const criar = chamadas.filter(([m, p]) => m === 'POST' && p === 'IG1/media');
+    assert.match(criar[0][2].image_url, /^https:\/\/exemplo\.test\/midia\/[a-f0-9]{32}\.jpg$/);
+    assert.equal(criar[1][2].media_type, 'STORIES');
+    assert.equal(criar.length, 2); // o vídeo não é recriado enquanto processa
+    assert.ok(mk.caminhoMidia(x[0].midia.arquivo)); assert.equal(mk.caminhoMidia('../radar.db'), null);
+  } finally { mk.excluirCampanha(uid, c.id); delete process.env.META_TOKEN; delete process.env.META_GRAPH_URL; srv.close(); }
+});
