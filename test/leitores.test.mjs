@@ -147,6 +147,7 @@ test('atas: lance e posição da desclassificada na disputa (Digifred com coluna
     'LIDER CONSERVACAO E SERVICOS 711 47.684.608/0001-46 950.000,00 950.000,00 28,03 Sim', 'MOVIMENTOS DO LOTE']);
   const dn = digifred.find((e) => e.cnpj === '15151287000128');
   assert.deepEqual([dn.lance, dn.posicao, dn.participantes, dn.menorOutro], [742020.14, 1, 3, 950000]);
+  assert.equal(dn.item, 'item 1'); // qual item foi disputado
   assert.equal(digifred.find((e) => e.cnpj === '47684608000146').lance, 950000); // 28,03 é a diferença em %, não o lance
   const licitar = lerAta(['Fornecedor JL SOLUCOES LTDA, CNPJ 52.555.529/0001-75 teve a proposta', 'desclassificada, melhor lance: R$ 9.000,0000. Motivo: Considerando o item 1.2']);
   assert.equal(licitar[0].lance, 9000);
@@ -494,4 +495,36 @@ test('prospecção: mensagem de reajuste diz o contrato, o órgão e a cidade', 
     const m = p.mensagem(id, 'http://x');
     assert.match(m.texto, /045\/2024/); assert.match(m.texto, /Criciuma/i); assert.match(m.texto, /\/SC/); assert.match(m.assunto, /Criciuma/i);
   } finally { db.prepare('DELETE FROM leads WHERE id = ?').run(id); }
+});
+
+test('prospecção: empresa repetida na mesma licitação (CNPJ errado da ata) vira um lead só, sem perder histórico', async () => {
+  const p = await import('../lib/prospeccao.js');
+  const { db } = await import('../lib/db.js');
+  const lic = `teste-merge-${Date.now()}`;
+  const ins = db.prepare("INSERT INTO leads (licitacao_id, cnpj, empresa, licitacao, tipo, motivo, lance, lance_posicao, lance_participantes, lance_item, status) VALUES (?, ?, 'BIMEX RS COMERCIO DE MEDICAMENTOS LTDA', '{}', ?, ?, ?, ?, ?, ?, ?)");
+  const errado = Number(ins.run(lic, '42040380000103', 'desclassificada', 'A empresa não enviou a planilha de formação de preços no prazo da diligência', 20, 1, 5, 'item 12', 'contatado').lastInsertRowid);
+  const certo = Number(ins.run(lic, '42040380000138', 'inabilitada', 'Certidão vencida', 0.35, 10, 33, 'item 3', 'novo').lastInsertRowid);
+  db.prepare("INSERT INTO leads_envios (lead_id, canal, para) VALUES (?, 'email', 'x@teste.com')").run(errado);
+  try {
+    assert.equal(p.mesclarLeads(errado, certo, { email: 'jslicitacao37@gmail.com', telefones: ['5197426003'], fontes: 3 }), certo);
+    assert.equal(db.prepare('SELECT 1 FROM leads WHERE id = ?').get(errado), undefined);
+    const k = db.prepare('SELECT * FROM leads WHERE id = ?').get(certo);
+    assert.equal(k.lance, 20); assert.equal(k.lance_posicao, 1); assert.equal(k.lance_item, 'item 12'); // o melhor lance fica
+    assert.equal(k.tipo, 'desclassificada'); assert.match(k.motivo, /planilha/);
+    assert.equal(k.status, 'contatado'); // o status mais avançado
+    assert.equal(JSON.parse(k.contato).email, 'jslicitacao37@gmail.com');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM leads_envios WHERE lead_id = ?').get(certo).n, 1); // histórico veio junto
+  } finally { db.prepare('DELETE FROM leads_envios WHERE lead_id IN (?, ?)').run(errado, certo); db.prepare('DELETE FROM leads WHERE licitacao_id = ?').run(lic); }
+});
+
+test('raio-x: a mensagem diz quais contratos têm reajuste (número, órgão, cidade)', async () => {
+  const p = await import('../lib/prospeccao.js');
+  const ct = (numero, orgao, municipio, total, situacao = 'pendente') => ({ numero, orgao, municipio, uf: 'SC', objeto: 'Manutenção predial preventiva e corretiva', analise: { situacao, total, confianca: { nivel: 'media' } } });
+  const r = { empresa: {}, abertas: { total: 0, totalBrasil: 0, exemplos: [] }, totais: { comReajuste: 2, valorReajuste: 900000 },
+    contratos: [ct('12/2024', 'MUNICIPIO DE TUBARAO', 'TUBARAO', 300000), ct('045/2023', 'MUNICIPIO DE CRICIUMA', 'CRICIUMA', 600000), { ...ct('9/2025', 'X', 'Y', 999999), analise: { situacao: 'pendente', total: 999999, confianca: { nivel: 'baixa' } } }] };
+  const txt = p.mensagemRaiox({ empresa: 'EMPRESA TESTE LTDA', contato: {} }, r, { assinatura: '' });
+  assert.match(txt, /Contrato 045\/2023 com Municipio De Criciuma \(Criciuma\/SC\)/i);
+  assert.match(txt, /Contrato 12\/2024 com Municipio De Tubarao/i);
+  assert.ok(txt.indexOf('045/2023') < txt.indexOf('12/2024')); // o maior primeiro
+  assert.doesNotMatch(txt, /9\/2025/); // confiança baixa não entra
 });

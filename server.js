@@ -489,7 +489,7 @@ app.put('/api/prospeccao/:id', ...admin((req, res) => {
   const cliente = req.body?.status === 'cliente' ? clientes.deLead(req.usuario.id, lead) : null;
   res.json({ ...lead, clienteId: cliente?.id || null });
 }));
-app.get('/api/prospeccao/:id/mensagem', ...admin(async (req, res) => { await prospeccao.garantirContato(req.params.id); res.json(prospeccao.mensagem(req.params.id, urlBase(req))); }));
+app.get('/api/prospeccao/:id/mensagem', ...admin(async (req, res) => { const id = (await prospeccao.garantirContato(req.params.id)) || req.params.id; res.json({ ...prospeccao.mensagem(id, urlBase(req)), leadId: Number(id) }); }));
 app.post('/api/prospeccao/:id/enviar', auth.limitarPedidos(60, 60), ...admin(async (req, res) => res.json(await prospeccao.enviar(req.params.id, urlBase(req), req.body || {}))));
 app.post('/api/prospeccao/:id/whatsapp', ...admin((req, res) => res.json(prospeccao.registrarWhatsApp(req.params.id))));
 // Prévia: baixa o edital do PNCP, lê o pacote e monta a proposta readequada no valor vencedor

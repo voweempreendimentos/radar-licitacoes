@@ -405,3 +405,8 @@ Desenvolvimento:
 
 **Primeira tarefa sugerida para o implementador:** confirmar que o volume foi aumentado e acompanhar
 `/api/health` até `itens` chegar a 100%; depois rodar `npm test -- <endereço publicado>`.
+
+### Leads duplicados e lance por item (v36)
+- Quando a ata traz o CNPJ errado e o sistema corrige, o lead errado é **mesclado** no lead certo: fica o melhor lance (menor posição), o status mais avançado, as notas juntas, e envios/respostas/CRM/clientes passam para o lead que fica. Os duplicados antigos são mesclados ao iniciar o servidor.
+- O card "perdeu" mostra **"Lance no item X"** (quando a ata diz o item/lote), o **empate** com o 2º colocado e, numa linha separada, o **valor homologado da licitação (todos os itens)**. Os leads antigos têm a ata relida para preencher o item.
+- A mensagem do Raio-X lista até 3 contratos com reajuste (número, órgão, cidade/UF), o de maior valor primeiro; só entram os de confiança média ou alta.

@@ -2630,8 +2630,12 @@ async function pgProspeccao(params) {
   // card de quem perdeu: primeiro se estava ganhando no lance, o lance e o motivo
   const cartaoPerdeu = (l) => {
     const lic = l.licitacao, c = l.contato || {}, pv = l.previa, q = pv && QUALIDADE[pv.qualidade];
-    const ref = l.lanceOutro && l.lancePosicao === 1 ? `o 2º colocado ofereceu ${fmtR(l.lanceOutro)}` : l.lanceOutro ? `o melhor lance foi ${fmtR(l.lanceOutro)}` : '';
-    const homolog = l.valorHomologado && l.lance && l.lance < l.valorHomologado ? `o vencedor levou por ${fmtR(l.valorHomologado)}` : '';
+    const empate = l.lanceOutro && Math.abs(l.lanceOutro - l.lance) < 0.005;
+    const ref = !l.lanceOutro ? '' : l.lancePosicao === 1 ? (empate ? `empatado com o 2º colocado (${fmtR(l.lanceOutro)})` : `o 2º colocado ofereceu ${fmtR(l.lanceOutro)}`) : `o melhor lance foi ${fmtR(l.lanceOutro)}`;
+    // o lance é de um item; o valor homologado é a licitação toda: só compara quando estão na mesma escala
+    const comparavel = l.valorHomologado && l.lance && l.lance < l.valorHomologado && l.lance > l.valorHomologado * 0.4;
+    const homolog = comparavel ? `o vencedor levou por ${fmtR(l.valorHomologado)}` : '';
+    const total = l.valorHomologado && !comparavel ? `<div class="small text-muted">Valor homologado da licitação (todos os itens): ${fmtR(l.valorHomologado)}</div>` : '';
     return `<div class="panel p-3 mb-2 ${l.ganhandoLance || l.semPlanilha ? 'card-ganhando' : ''}" data-lead="${l.id}">
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
         ${l.semPlanilha ? '<span class="selo-ganhando selo-planilha"><i class="bi bi-file-earmark-x-fill"></i> Não enviou a planilha</span>' : ''}
@@ -2641,7 +2645,7 @@ async function pgProspeccao(params) {
       </div>
       <div class="fw-semibold fs-6" style="color:var(--ink)">${esc(c.fantasia || l.empresa)} ${l.porte ? `<span class="chip">${esc(l.porte)}</span>` : ''}</div>
       <div class="small text-muted">${c.fantasia ? `${esc(l.empresa)} · ` : ''}CNPJ ${esc(fmtDoc(c.cnpjCorrigido?.para || l.cnpj))}${c.cidade ? ` · ${esc(c.cidade)}/${esc(c.uf)}` : ''}</div>
-      ${l.lance ? `<div class="mt-2"><span class="small text-muted">Lance:</span> <b style="color:var(--ink)">${fmtR(l.lance)}</b>${ref || homolog ? ` <span class="small text-muted">· ${[ref, homolog].filter(Boolean).join(' · ')}</span>` : ''}</div>` : ''}
+      ${l.lance ? `<div class="mt-2"><span class="small text-muted">Lance${l.lanceItem ? ` no ${esc(l.lanceItem)}` : ' (no item disputado)'}:</span> <b style="color:var(--ink)">${fmtR(l.lance)}</b>${ref || homolog ? ` <span class="small text-muted">· ${[ref, homolog].filter(Boolean).join(' · ')}</span>` : ''}</div>${total}` : ''}
       <div class="small mt-2 p-2 rounded-2" style="background:var(--bg)"><b>Perdeu por:</b> ${l.motivo ? esc(l.motivo.slice(0, 260)) + (l.motivo.length > 260 ? '…' : '') : '<span class="text-muted">motivo não escrito na ata — veja o documento</span>'}</div>
       <div class="small text-muted mt-2">${esc(String(lic.objeto || '').replace(/^\[[^\]]+\]\s*-\s*/, '').slice(0, 140))}${String(lic.objeto || '').length > 140 ? '…' : ''}</div>
       <div class="small text-muted">${esc(lic.orgao)} · ${esc(lic.municipio)}/${esc(lic.uf)} · ${fmtDia(l.dataResultado)} · <a href="${esc(lic.linkPncp)}" target="_blank" rel="noopener">PNCP</a>${l.ataUrl ? ` · <a href="${esc(l.ataUrl)}" target="_blank" rel="noopener">ata</a>` : ''}</div>
@@ -2725,6 +2729,7 @@ async function pgProspeccao(params) {
     painel.dataset.tipo = 'msg';
     painel.innerHTML = loading(80);
     const m = await api(`/api/prospeccao/${id}/mensagem`);
+    if (m.leadId && String(m.leadId) !== String(id)) { toast('Esta empresa estava repetida nesta licitação (CNPJ errado na ata): juntei os dois cards num só.'); window.dispatchEvent(new HashChangeEvent('hashchange')); return; }
     const lead = dados.leads.find((x) => String(x.id) === String(id));
     painel.innerHTML = `${lead && lead.tipo !== 'vencedor' && lead.tipo !== 'reequilibrio' ? `<div class="d-flex flex-wrap align-items-center gap-2 mt-2 small"><span class="text-muted">Serviço oferecido nesta mensagem:</span>
         <select class="form-select form-select-sm" style="width:auto" data-acao="servico">${Object.entries(dados.servicos).filter(([k]) => k !== 'readequada').map(([k, sv]) => `<option value="${k}" ${k === lead.servico ? 'selected' : ''}>${esc(sv.nome)}${k === lead.servicoSugerido ? ' (sugerido)' : ''}</option>`).join('')}</select></div>` : ''}
