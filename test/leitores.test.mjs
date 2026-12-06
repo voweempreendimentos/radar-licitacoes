@@ -593,3 +593,24 @@ test('portal da disputa: link do PNCP, nome no objeto, sistema que publicou ou l
   assert.equal(portalDe({ objeto: 'Aquisição', linkSistemaOrigem: ' ' }), null);
   assert.equal(portalDe({ linkSistemaOrigem: ' ', linkDisputa: 'bllcompras.com/Process/1' }).nome, 'BLL Compras');
 });
+
+test('o que oferecer: junta reajuste, prorrogação, recurso e licitações do ramo, do mais forte ao mais fraco', async () => {
+  const p = await import('../lib/prospeccao.js');
+  const ct = (o) => ({ controle: o.c, numero: o.n || '', orgao: 'MUNICIPIO DE TUBARAO', municipio: 'TUBARAO', uf: 'SC', objeto: 'Manutenção elétrica', valor: 500000, ativo: true, fim: o.fim || '2027-12-31', link: 'x', analise: o.a || null });
+  const r = { contratos: [
+    ct({ c: 'a', n: '12/2024', a: { situacao: 'pendente', total: 80000, confianca: { nivel: 'media' } } }),
+    ct({ c: 'b', a: { situacao: 'pendente', total: 999999, confianca: { nivel: 'baixa' } } }),
+    ct({ c: 'c', fim: '2027-01-20' }),
+  ], abertas: { total: 42, uf: 'RS', exemplos: [{ id: '1', objeto: 'Iluminação', municipio: 'SALTO DO JACUI', uf: 'RS', valor: 160000 }] } };
+  const lead = { tipo: 'desclassificada', empresa: 'SOLANO PAIM LTDA', motivo: '', dataResultado: '2026-12-02', lancePosicao: 2, categoria: 'sem', contato: {} };
+  const itens = p.planoServicos(lead, r, '2026-12-06');
+  const servs = itens.map((x) => x.servico);
+  assert.equal(itens[0].prioridade, 1);
+  assert.ok(servs.includes('reequilibrio') && servs.includes('recurso') && servs.includes('contrato') && servs.includes('sessoes') && servs.includes('propostas') && servs.includes('radar'));
+  const re = itens.find((x) => x.servico === 'reequilibrio');
+  assert.deepEqual(re.contratos.map((x) => x.controle), ['a']); // confiança baixa fica de fora
+  const msg = p.mensagemPlano(lead, itens, { assinatura: 'Gabriel' });
+  assert.match(msg, /Olá, equipe da Solano Paim LTDA/i);
+  assert.match(msg, /estimativas/);
+  assert.doesNotMatch(msg, /garant/i);
+});

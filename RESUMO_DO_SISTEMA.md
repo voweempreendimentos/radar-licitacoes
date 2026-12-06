@@ -426,3 +426,10 @@ Desenvolvimento:
 - **Edital e anexos**: ZIP com todos os arquivos publicados no PNCP para a licitação (numerados; o que falhar vai num LEIA.txt).
 - Documentos → **Baixar todos (ZIP)**: pastas por grupo (Regularidade fiscal, Habilitação jurídica…) + "Lista de documentos.csv" com validade e situação.
 - Corrigido: na agenda do cliente o id da linha era sobrescrito pelo id da licitação, e mudar situação/tirar da agenda dava 404.
+
+## radar-v44 — "O que oferecer" (mais serviço para a mesma empresa)
+- Botão **O que oferecer** em cada lead (ao lado do Raio-X): cruza os contratos públicos da empresa (PNCP), o resultado da licitação e as licitações abertas no ramo, e lista, do mais forte ao mais fraco:
+  reajuste pendente (com "Levar para o Reequilíbrio"), contratos terminando em até 4 meses (prorrogação/aditivo), recurso (resultado de até 7 dias), acompanhamento de sessão (estava em 1º/2º), a causa da perda (documentação, planilha, técnico, prazo), carona em ata, gestão de contratos, licitações abertas no ramo e radar mensal.
+- Cada item mostra o porquê e as evidências (contratos com link do PNCP, exemplos de licitações), e tem "Mensagem só deste serviço".
+- Mensagem combinada (até 4 oportunidades) para WhatsApp/copiar. Valores de reajuste são estimativas; nada promete resultado.
+- Rota: `GET /api/prospeccao/:id/oferecer[?forcar=1]` → `prospeccao.oQueOferecer()`.
