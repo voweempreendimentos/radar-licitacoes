@@ -287,3 +287,17 @@ test('raio-x: palavras do ramo ignoram termos genéricos', async () => {
   assert.deepEqual(p.slice(0, 2).sort(), ['drenagem', 'pavimentacao']);
   assert.ok(!p.includes('contratacao') && !p.includes('empresa'));
 });
+
+test('painel e agenda: estados válidos e cobrança mensal no calendário', async () => {
+  const { ufsValidas } = await import('../lib/painel.js');
+  assert.deepEqual(ufsValidas('sc, rs;XX PR sc'), ['SC', 'RS', 'PR']);
+  const { db } = await import('../lib/db.js');
+  await import('../lib/auth.js'); await import('../lib/clientes.js');
+  const ag = await import('../lib/agenda.js');
+  const uid = Number(db.prepare("INSERT INTO usuarios (nome, email, senha_hash) VALUES ('t', ?, 'x')").run(`agenda${Date.now()}@teste.local`).lastInsertRowid);
+  const cid = Number(db.prepare("INSERT INTO clientes (usuario_id, nome, plano, mensalidade, dia_cobranca, status) VALUES (?, 'teste-agenda', 'mensal', 500, 31, 'ativo')").run(uid).lastInsertRowid);
+  try {
+    const r = await ag.eventos(uid, { de: '2027-02-01', ate: '2027-03-31', cliente: cid });
+    assert.deepEqual(r.eventos.filter((e) => e.tipo === 'cobranca').map((e) => e.data), ['2027-02-28', '2027-03-31']);
+  } finally { db.prepare('DELETE FROM clientes WHERE id = ?').run(cid); db.prepare('DELETE FROM usuarios WHERE id = ?').run(uid); }
+});

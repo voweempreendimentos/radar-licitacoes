@@ -24,7 +24,20 @@ de habilitação em dia e calcular lances.
 
 ## 2. Funcionalidades
 
-- **Painel**: abertas agora, vencendo hoje, publicadas hoje, encerradas (histórico) e contagem por UF.
+- **Painel**: "Seu negócio hoje" (administrador: funil para hoje, quem respondeu, reajustes a receber,
+  e-mails do dia, carteira de clientes e mensalidades), próximos 7 dias da agenda e as licitações **dos estados
+  escolhidos** (abertas, valor em disputa, vencendo, publicadas, as maiores fechando e as maiores novas, favoritos
+  fechando). "Abertas por estado" pode ser recolhido. Valores acima de R$ 150 mi ficam fora das somas/rankings
+  (quase sempre erro de digitação no PNCP).
+- **Agenda** (calendário do mês e lista): licitações de cada cliente (data das propostas, com a situação:
+  acompanhando, preparando, enviada, ganhou, perdeu), prazos dos trabalhos, documentos dos clientes vencendo,
+  cobranças das mensalidades e reuniões/próximos passos do funil; filtro por cliente. Licitação entra na agenda
+  pelo botão "Pôr na agenda do cliente" nos detalhes ou pela ficha do cliente (aba Licitações → "Agenda").
+- **Raio-X da empresa** (Prospecção): contratos da empresa no PNCP (pelo CNPJ), quais têm reajuste a receber
+  (botão "Levar para o Reequilíbrio"), licitações abertas no ramo dela (CNAE ou palavras dos contratos) e
+  mensagem pronta oferecendo propostas e o pedido de reajuste.
+- **Contrato de prestação de serviços** (Word) em cada cartão da Prospecção: contratada = Minha conta → Dados
+  da empresa; contratante pela Receita; honorários de êxito; campos que faltam em amarelo.
 - **Busca**: palavra-chave (ignora acentos), no objeto **ou nos itens**; filtros por UF, município,
   modalidade, situação, faixa de valor e prazo; ordenação por data, prazo ou valor.
 - **Vencendo hoje, por estado, por modalidade, por valor, perto de você** (geolocalização do navegador + raio).

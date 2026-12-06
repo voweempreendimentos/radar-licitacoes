@@ -6,6 +6,7 @@ let USUARIO = null;
 let FAVS = new Set();
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtCompacto = (v) => { const n = Number(v) || 0; if (n >= 1e9) return `R$ ${(n / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} bi`; if (n >= 1e6) return `R$ ${(n / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mi`; if (n >= 1e3) return `R$ ${Math.round(n / 1e3).toLocaleString('pt-BR')} mil`; return `R$ ${Math.round(n).toLocaleString('pt-BR')}`; };
 const fmtNum = (n) => (n == null ? '—' : Number(n).toLocaleString('pt-BR'));
 const fmtMoeda = (n) => (n == null ? 'Valor não informado' : Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
 const fmtData = (d) => (d ? new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -87,10 +88,10 @@ function kpi(tom, icone, num, lbl, href) {
   </a></div>`;
 }
 
-function gridUfs(stats) {
+function gridUfs(stats, marcadas = []) {
   const max = Math.max(1, ...Object.values(stats.porUf).map((n) => n || 0));
   return `<div class="uf-grid">${META.ufs.map((uf) => `
-    <a class="uf-tile" href="#busca?uf=${uf}" title="Ver licitações abertas em ${uf}">
+    <a class="uf-tile ${marcadas.includes(uf) ? 'marcada' : ''}" href="#busca?uf=${uf}" title="Ver licitações abertas em ${uf}">
       <div class="top"><span class="sigla">${uf}</span><span class="qtd">${fmtNum(stats.porUf[uf])}</span></div>
       <div class="bar"><span style="width:${Math.max(2, ((stats.porUf[uf] || 0) / max) * 100)}%"></span></div>
     </a>`).join('')}</div>`;
@@ -187,6 +188,7 @@ async function abrirDetalhe(it, { resumo = false } = {}) {
       <button class="btn btn-outline-primary btn-sm" id="btnPrecificar"><i class="bi bi-calculator"></i> Precificar lances</button>
       <button class="btn btn-outline-success btn-sm" id="btnZap" disabled><i class="bi bi-whatsapp"></i> Resumo no WhatsApp</button>
     </div>
+    <div id="detCliente" class="mt-2"></div>
     <div id="detZap"></div>
     <h6 class="section-title">Documentos e edital</h6><div id="detArq">${loading(40)}</div>
     <h6 class="section-title">Itens</h6><div id="detItens">${loading(80)}</div>`;
@@ -194,6 +196,7 @@ async function abrirDetalhe(it, { resumo = false } = {}) {
   $('#btnPrecificar').addEventListener('click', (e) => { e.target.disabled = true; criarPlanilhaDeLicitacao(it); });
   $('#btnOrcar').addEventListener('click', (e) => { e.target.disabled = true; criarOrcamentoDeLicitacao(it); });
   $('#btnProdutos').addEventListener('click', (e) => { e.target.disabled = true; criarPrecosDeLicitacao(it); });
+  if (USUARIO) montarDetCliente(it);
 
   const base = `/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}`;
   api(`${base}/arquivos`).then((arqs) => {
@@ -261,6 +264,25 @@ function textoResumoZap(it, itens, max = 30) {
   return linhas.join('\n').trim();
 }
 
+/* Licitação → agenda de um cliente */
+async function montarDetCliente(it) {
+  const box = $('#detCliente'); if (!box) return;
+  let lista, ja;
+  try { [lista, ja] = await Promise.all([api('/api/clientes'), api(`/api/agenda/licitacao?id=${encodeURIComponent(it.id)}`)]); } catch { return; }
+  const ativos = (lista.clientes || []).filter((c) => c.status !== 'encerrado');
+  if (!ativos.length) { box.innerHTML = '<div class="small text-muted"><i class="bi bi-calendar-plus"></i> Cadastre seus clientes em <a href="#clientes">Clientes</a> para pôr licitações na agenda deles.</div>'; return; }
+  const jaIds = new Set(ja.map((c) => c.id));
+  box.innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 small">
+    <i class="bi bi-calendar-plus text-primary"></i> <span>Pôr na agenda do cliente:</span>
+    <select class="form-select form-select-sm" style="width:auto" id="selCliLic"><option value="">Escolha o cliente…</option>${ativos.filter((c) => !jaIds.has(c.id)).map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select>
+    <button class="btn btn-sm btn-primary" id="btnCliLic"><i class="bi bi-plus-lg"></i> Adicionar</button>
+    ${ja.length ? `<span class="text-success"><i class="bi bi-check2-circle"></i> Já na agenda de: ${ja.map((c) => `<a href="#cliente?id=${c.id}">${esc(c.nome)}</a>`).join(', ')}</span>` : ''}</div>`;
+  $('#btnCliLic').addEventListener('click', async () => {
+    const id = $('#selCliLic').value; if (!id) return toast('Escolha o cliente');
+    try { await api(`/api/clientes/${id}/licitacoes`, { method: 'POST', body: { licitacaoId: it.id } }); toast('Licitação adicionada à agenda do cliente'); montarDetCliente(it); } catch (e) { toast(e.message); }
+  });
+}
+
 function mostrarResumoZap(it, itens) {
   const box = $('#detZap');
   if (!box) return;
@@ -312,25 +334,157 @@ function atalhosBusca(ativo) {
 }
 
 /* ---------- Páginas ---------- */
+/* ---------- Painel ---------- */
+const lerUfsPainel = () => { try { return JSON.parse(localStorage.getItem('painelUfs') || '[]').filter((u) => META.ufs.includes(u)); } catch { return []; } };
+const linhaLic = (x) => `<a class="raiox-item d-block text-reset text-decoration-none" href="#licitacao?id=${encodeURIComponent(x.id)}">
+  <div class="d-flex gap-2"><span class="flex-grow-1">${esc(x.objeto.slice(0, 140))}${x.objeto.length > 140 ? '…' : ''}</span><span class="fw-semibold text-nowrap">${x.valor ? fmtR(x.valor) : ''}</span></div>
+  <div class="text-muted">${esc(x.municipio)}/${esc(x.uf)}${x.encerramento ? ` · propostas até <b>${fmtData(x.encerramento)}</b>` : ''}</div></a>`;
+const COR_EVENTO = { licitacao: ['ev-lic', 'bi-megaphone', 'Licitação do cliente'], trabalho: ['ev-trab', 'bi-briefcase', 'Prazo de trabalho'], documento: ['ev-doc', 'bi-file-earmark-x', 'Documento vencendo'],
+  cobranca: ['ev-cob', 'bi-cash-coin', 'Cobrança'], reuniao: ['ev-reu', 'bi-calendar-event', 'Reunião'], passo: ['ev-reu', 'bi-arrow-right-circle', 'Próximo passo'] };
+const linkEvento = (e) => (e.tipo === 'licitacao' ? `#licitacao?id=${encodeURIComponent(e.licitacaoId)}` : e.leadId ? `#funil?etapa=ativos&abrir=${e.leadId}` : `#cliente?id=${e.clienteId}`);
+
 function pgPainel() {
   const nome = USUARIO ? `, ${esc(USUARIO.nome.split(' ')[0])}` : '';
-  view.innerHTML = `${cabecalho(`Olá${nome}`, 'Licitações públicas de todo o Brasil, atualizadas a cada 3 horas.')}
-    <form class="search-hero mb-4" id="heroSearch"><div class="search-pill w-100" style="width:100%!important"><i class="bi bi-search"></i>
+  let ufs = lerUfsPainel();
+  let abertoUfs = true; try { abertoUfs = localStorage.getItem('painelUfsAberto') !== '0'; } catch { /* sem armazenamento */ }
+  view.innerHTML = `${cabecalho(`Olá${nome}`, 'O que importa hoje: seu negócio e as licitações dos seus estados.')}
+    <form class="search-hero mb-3" id="heroSearch"><div class="search-pill w-100" style="width:100%!important"><i class="bi bi-search"></i>
       <input class="form-control form-control-lg" name="q" placeholder="O que sua empresa vende? Ex.: material de limpeza, pavimentação, software"></div></form>
-    <div id="aviso"></div><div class="row g-3" id="kpis">${loading()}</div>
-    <h2 class="section-title">Abertas por estado <a href="#estados">Ver todos</a></h2><div id="ufs">${loading(300)}</div>`;
+    <div id="aviso"></div>
+    <div id="negocio"></div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mb-2"><h2 class="section-title m-0 flex-grow-1" id="tituloLic">Licitações</h2>
+      <button class="btn btn-sm btn-ghost" id="btnUfs"><i class="bi bi-geo-alt"></i> <span id="txtUfs"></span></button></div>
+    <div id="escolheUfs" class="panel p-3 mb-3 d-none"></div>
+    <div class="row g-3" id="kpis">${loading()}</div>
+    <div class="row g-3 mt-1" id="listasLic"></div>
+    <details class="mt-4" id="boxUfs" ${abertoUfs ? 'open' : ''}><summary class="section-title" style="cursor:pointer">Abertas por estado <a href="#estados">Ver todos</a></summary><div id="ufs">${loading(300)}</div></details>`;
   $('#heroSearch').addEventListener('submit', (e) => { e.preventDefault(); location.hash = 'busca?' + new URLSearchParams({ q: e.target.q.value }); });
+  $('#boxUfs').addEventListener('toggle', () => { try { localStorage.setItem('painelUfsAberto', $('#boxUfs').open ? '1' : '0'); } catch { /* sem armazenamento */ } });
+  const rotaAtual = location.hash;
+  const desenharEscolha = () => {
+    $('#txtUfs').textContent = ufs.length ? (ufs.length > 4 ? `${ufs.length} estados` : ufs.join(', ')) : 'Brasil todo — escolher estados';
+    $('#escolheUfs').innerHTML = `<div class="small text-muted mb-2">Escolha os estados que você atende. Os números e as listas do painel passam a mostrar só eles.</div>
+      <div class="d-flex flex-wrap gap-1">${META.ufs.map((u) => `<button type="button" class="btn btn-sm ${ufs.includes(u) ? 'btn-primary' : 'btn-ghost'}" data-uf="${u}">${u}</button>`).join('')}</div>
+      <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-ghost" data-uf="">Brasil todo</button><button class="btn btn-sm btn-primary ms-auto" id="okUfs">Pronto</button></div>`;
+  };
+  desenharEscolha();
+  $('#btnUfs').addEventListener('click', () => $('#escolheUfs').classList.toggle('d-none'));
+  $('#escolheUfs').addEventListener('click', (e) => {
+    if (e.target.id === 'okUfs') { $('#escolheUfs').classList.add('d-none'); return; }
+    const b = e.target.closest('[data-uf]'); if (!b) return;
+    const u = b.dataset.uf;
+    ufs = !u ? [] : ufs.includes(u) ? ufs.filter((x) => x !== u) : [...ufs, u];
+    try { localStorage.setItem('painelUfs', JSON.stringify(ufs)); } catch { /* sem armazenamento */ }
+    desenharEscolha(); carregar();
+  });
+
+  const carregar = async () => {
+    if (!USUARIO) { // visitante: só os números gerais
+      comStats((s) => { $('#kpis').innerHTML = kpi('brand', 'bi-folder2-open', fmtNum(s.abertas), 'Abertas agora', '#busca') + kpi('red', 'bi-alarm', fmtNum(s.vencendoHoje), 'Vencendo hoje', '#vencendo')
+        + kpi('blue', 'bi-lightning-charge', fmtNum(s.publicadasHoje), 'Publicadas hoje', '#busca?ordenacao=-data') + kpi('amber', 'bi-archive', fmtNum(s.encerradas), 'Encerradas (histórico)', '#busca?status=encerradas'); }, () => {});
+      return;
+    }
+    let d; try { d = await api('/api/painel?' + new URLSearchParams({ ufs: ufs.join(',') })); } catch (e) { $('#kpis').innerHTML = erro(e.message); return; }
+    if (location.hash !== rotaAtual) return;
+    const L = d.licitacoes, um = ufs.length === 1 ? `&uf=${ufs[0]}` : '';
+    $('#tituloLic').textContent = ufs.length ? `Licitações em ${ufs.length > 6 ? `${ufs.length} estados` : ufs.join(', ')}` : 'Licitações no Brasil';
+    $('#kpis').innerHTML = kpi('brand', 'bi-folder2-open', fmtNum(L.abertas), 'Abertas agora', `#busca?${um.slice(1)}`)
+      + kpi('green', 'bi-cash-stack', fmtCompacto(L.valorAbertas), 'Em disputa (valor estimado)', `#busca?ordenacao=-valor${um}`)
+      + kpi('red', 'bi-alarm', fmtNum(L.vencendoHoje), 'Vencendo hoje', '#vencendo')
+      + kpi('blue', 'bi-lightning-charge', fmtNum(L.publicadasHoje), 'Publicadas hoje', `#busca?ordenacao=-data${um}`);
+    $('#listasLic').innerHTML = `
+      <div class="col-lg-6"><div class="panel p-3 h-100"><div class="fw-semibold mb-2"><i class="bi bi-hourglass-split text-danger"></i> Propostas fechando até depois de amanhã <span class="small text-muted fw-normal">(as maiores)</span></div>
+        ${L.fechando.length ? L.fechando.map(linhaLic).join('') : '<div class="small text-muted">Nada fechando nesses dias.</div>'}</div></div>
+      <div class="col-lg-6"><div class="panel p-3 h-100"><div class="fw-semibold mb-2"><i class="bi bi-stars text-primary"></i> Novas nas últimas 24 horas <span class="small text-muted fw-normal">(as maiores)</span></div>
+        ${L.novasMaiores.length ? L.novasMaiores.map(linhaLic).join('') : '<div class="small text-muted">Nenhuma nova nas últimas 24 horas.</div>'}</div></div>
+      ${d.favoritos.length ? `<div class="col-12"><div class="panel p-3"><div class="fw-semibold mb-2"><i class="bi bi-star-fill text-warning"></i> Seus favoritos fechando nos próximos 3 dias</div>${d.favoritos.map(linhaLic).join('')}</div></div>` : ''}`;
+    // seu negócio
+    const n = d.negocio;
+    const ag = d.agenda;
+    const agendaHtml = `<div class="panel p-3 h-100"><div class="d-flex fw-semibold mb-2"><span class="flex-grow-1"><i class="bi bi-calendar3"></i> Próximos 7 dias</span><a class="small fw-normal" href="#agenda">Abrir agenda</a></div>
+      ${ag.length ? ag.map((e) => { const c = COR_EVENTO[e.tipo] || COR_EVENTO.passo; return `<a class="agenda-item" href="${linkEvento(e)}"><span class="ev-dot ${c[0]}"></span>
+        <span class="flex-grow-1"><b>${esc(e.cliente || '')}</b> · ${esc(String(e.titulo).slice(0, 90))}</span><span class="small text-muted text-nowrap">${fmtDia(e.data.slice(0, 10))}${e.data.length > 10 ? ` ${e.data.slice(11, 16)}` : ''}</span></a>`; }).join('')
+        : '<div class="small text-muted">Nada marcado. Ponha as licitações dos clientes na agenda pelo botão "Pôr na agenda do cliente" nos detalhes da licitação.</div>'}</div>`;
+    if (!n) { $('#negocio').innerHTML = `<div class="row g-3 mb-2"><div class="col-12">${agendaHtml}</div></div>`; return; }
+    const r = n.reequilibrio || {};
+    $('#negocio').innerHTML = `<h2 class="section-title mt-0">Seu negócio hoje</h2>
+      <div class="row g-3">
+        ${kpi('amber', 'bi-calendar-check', fmtNum(n.funil.totalAgenda || 0), 'Para fazer hoje no funil', '#funil')}
+        ${kpi('green', 'bi-reply', fmtNum(n.leads.responderam), `Responderam${n.respostas24h ? ` · ${n.respostas24h} nas últimas 24 h` : ''}`, '#prospeccao?status=respondeu')}
+        ${kpi('red', 'bi-graph-up-arrow', fmtCompacto(r.valor || 0), `Reajustes a receber${r.pendente ? ` · ${fmtNum(r.pendente)} contratos${r.urgente ? `, ${r.urgente} com prazo acabando` : ''}` : ''}`, '#prospeccao?tipo=reequilibrio')}
+        ${kpi('blue', 'bi-envelope', `${n.envios.email}/${n.envios.limite}`, `E-mails hoje · automático ${n.envios.automatico ? 'ligado' : 'desligado'}${n.envios.whatsapp ? ` · ${n.envios.whatsapp} WhatsApp` : ''}`, '#prospeccao')}
+      </div>
+      <div class="row g-3 mt-1">
+        <div class="col-lg-6">${agendaHtml}</div>
+        <div class="col-lg-6"><div class="panel p-3 h-100">
+          <div class="fw-semibold mb-2"><i class="bi bi-briefcase"></i> Carteira</div>
+          <div class="raiox-kpis mb-2">
+            <div><span>${fmtNum(n.clientes.ativos)}</span>clientes ativos</div>
+            <div><span>${fmtR(n.clientes.mensalidades)}</span>mensalidades/mês</div>
+            <div><span>${fmtNum(n.funil.ativos)}</span>no funil${n.funil.emNegociacao ? ` · ${fmtCompacto(n.funil.emNegociacao)} em proposta` : ''}</div>
+            <div><span>${fmtNum(n.leads.novos)}</span>empresas novas para contatar</div>
+          </div>
+          ${n.clientes.aReceber || n.clientes.docsVencendo || n.clientes.cobrancasSemana ? `<div class="small">${[n.clientes.aReceber ? `<a href="#clientes"><i class="bi bi-cash"></i> ${fmtR(n.clientes.aReceber)} a receber de trabalhos</a>` : '', n.clientes.cobrancasSemana ? `<a href="#agenda"><i class="bi bi-cash-coin"></i> ${n.clientes.cobrancasSemana} cobrança(s) nesta semana</a>` : '', n.clientes.docsVencendo ? `<a href="#clientes"><i class="bi bi-file-earmark-x"></i> ${n.clientes.docsVencendo} documento(s) de clientes vencendo</a>` : ''].filter(Boolean).join(' · ')}</div>` : ''}
+          ${(r.top || []).length ? `<div class="fw-semibold small mt-3 mb-1">Maiores reajustes a receber</div>${r.top.map((x) => `<a class="agenda-item" href="#prospeccao?tipo=reequilibrio&lead=${x.id}"><i class="bi bi-graph-up-arrow"></i><span class="flex-grow-1"><b>${esc(x.empresa)}</b> · ${esc(x.orgao)}/${esc(x.uf)}</span><span class="small fw-semibold">${fmtCompacto(x.total)}</span></a>`).join('')}` : ''}
+        </div></div>
+      </div>`;
+  };
+  carregar();
   comStats((s) => {
     $('#aviso').innerHTML = s.sincronizando && !s.atualizadoEm
       ? `<div class="alert alert-info">Primeira carga: baixando todas as licitações abertas do PNCP (${s.progresso}%). Isso leva alguns minutos e acontece só uma vez.
          <div class="progress mt-2" style="height:6px"><div class="progress-bar" style="width:${s.progresso}%"></div></div></div>` : '';
-    $('#kpis').innerHTML =
-      kpi('brand', 'bi-folder2-open', fmtNum(s.abertas), 'Abertas agora', '#busca') +
-      kpi('red', 'bi-alarm', fmtNum(s.vencendoHoje), 'Vencendo hoje', '#vencendo') +
-      kpi('blue', 'bi-lightning-charge', fmtNum(s.publicadasHoje), 'Publicadas hoje', '#busca?ordenacao=-data') +
-      kpi('amber', 'bi-archive', fmtNum(s.encerradas), 'Encerradas (histórico)', '#busca?status=encerradas');
-    $('#ufs').innerHTML = gridUfs(s) + rodapeStats(s);
+    $('#ufs').innerHTML = gridUfs(s, ufs) + rodapeStats(s);
   }, (e) => view.insertAdjacentHTML('afterbegin', erro(e.message)));
+}
+
+/* ---------- Uma licitação (links de outras telas) ---------- */
+async function pgLicitacao(params) {
+  view.innerHTML = `${cabecalho('Licitação')}<div id="lista">${loading(160)}</div>`;
+  let it; try { it = await api(`/api/licitacao?id=${encodeURIComponent(params.id || '')}`); } catch (e) { $('#lista').innerHTML = erro(e.message); return; }
+  $('#lista').innerHTML = cardLicitacao(it);
+  bindLista($('#lista'), [it]);
+  abrirDetalhe(it);
+}
+
+/* ---------- Agenda dos clientes (calendário) ---------- */
+async function pgAgenda(params) {
+  view.innerHTML = `${cabecalho('Agenda', 'As licitações de cada cliente (data das propostas), prazos dos trabalhos, documentos vencendo, cobranças e reuniões do funil.')}<div id="corpo">${loading(300)}</div>`;
+  if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para ver a agenda dos seus clientes.'); return; }
+  const viva = paginaViva();
+  const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  const mes = /^\d{4}-\d{2}$/.test(params.mes || '') ? params.mes : hoje.slice(0, 7);
+  const [ano, m] = mes.split('-').map(Number);
+  const primeiro = new Date(Date.UTC(ano, m - 1, 1));
+  const inicio = new Date(primeiro.getTime() - primeiro.getUTCDay() * 86400_000); // domingo antes
+  const dias = Array.from({ length: 42 }, (_, i) => new Date(inicio.getTime() + i * 86400_000).toISOString().slice(0, 10));
+  const cliente = params.cliente || '';
+  let d; try { d = await api('/api/agenda?' + new URLSearchParams({ de: dias[0], ate: dias[41], cliente })); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
+  const porDia = {}; for (const e of d.eventos) (porDia[e.data.slice(0, 10)] ||= []).push(e);
+  const mesNav = (k) => { const x = new Date(Date.UTC(ano, m - 1 + k, 1)); return `#agenda?${new URLSearchParams({ mes: x.toISOString().slice(0, 7), ...(cliente ? { cliente } : {}) })}`; };
+  const nomeMes = primeiro.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const proximos = d.eventos.filter((e) => e.data.slice(0, 10) >= hoje).slice(0, 30);
+  $('#corpo').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <a class="btn btn-sm btn-ghost" href="${mesNav(-1)}"><i class="bi bi-chevron-left"></i></a>
+      <h2 class="m-0 fs-5" style="min-width:170px;text-align:center">${esc(nomeMes.charAt(0).toUpperCase() + nomeMes.slice(1))}</h2>
+      <a class="btn btn-sm btn-ghost" href="${mesNav(1)}"><i class="bi bi-chevron-right"></i></a>
+      <a class="btn btn-sm btn-ghost" href="#agenda${cliente ? `?cliente=${cliente}` : ''}">Hoje</a>
+      <select class="form-select form-select-sm ms-auto" style="width:auto" id="selCliAg"><option value="">Todos os clientes</option>${d.clientes.map((c) => `<option value="${c.id}" ${String(c.id) === String(cliente) ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
+    <div class="d-flex flex-wrap gap-3 small mb-2">${Object.entries(COR_EVENTO).filter(([k]) => k !== 'passo').map(([, [c, , t]]) => `<span><span class="ev-dot ${c}"></span> ${t}</span>`).join('')}</div>
+    <div class="cal">
+      ${['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((x) => `<div class="cal-cab">${x}</div>`).join('')}
+      ${dias.map((dia) => { const evs = porDia[dia] || []; return `<div class="cal-dia ${dia.slice(0, 7) !== mes ? 'fora' : ''} ${dia === hoje ? 'hoje' : ''}">
+        <div class="cal-num">${Number(dia.slice(8))}</div>
+        ${evs.slice(0, 3).map((e) => { const c = COR_EVENTO[e.tipo] || COR_EVENTO.passo; return `<a class="cal-ev ${c[0]}" href="${linkEvento(e)}" title="${esc(`${e.cliente || ''} — ${e.titulo}${e.detalhe ? ` (${e.detalhe})` : ''}${e.statusNome ? ` · ${e.statusNome}` : ''}`)}">${e.data.length > 10 ? `${e.data.slice(11, 16)} ` : ''}${esc(e.cliente || e.titulo)}</a>`; }).join('')}
+        ${evs.length > 3 ? `<div class="cal-mais">+${evs.length - 3}</div>` : ''}</div>`; }).join('')}
+    </div>
+    <h2 class="section-title">Próximos</h2>
+    ${proximos.length ? `<div class="panel p-2">${proximos.map((e) => { const c = COR_EVENTO[e.tipo] || COR_EVENTO.passo; return `<a class="agenda-item" href="${linkEvento(e)}"><span class="ev-dot ${c[0]}"></span>
+      <span class="text-nowrap small fw-semibold" style="min-width:128px">${fmtDia(e.data.slice(0, 10))}${e.data.length > 10 ? ` ${e.data.slice(11, 16)}` : ''}</span>
+      <span class="flex-grow-1"><b>${esc(e.cliente || '')}</b> · ${esc(String(e.titulo).slice(0, 140))}<div class="small text-muted">${esc(e.detalhe || '')}${e.statusNome ? ` · ${esc(e.statusNome)}` : ''}</div></span></a>`; }).join('')}</div>`
+      : vazio('bi-calendar3', 'Nada marcado. Abra uma licitação e use "Pôr na agenda do cliente", ou adicione pela ficha do cliente (aba Licitações).')}`;
+  $('#selCliAg').addEventListener('change', (e) => { location.hash = `agenda?${new URLSearchParams({ mes, ...(e.target.value ? { cliente: e.target.value } : {}) })}`; });
 }
 
 function pgEstados() {
@@ -2624,7 +2778,7 @@ async function pgCliente(params) {
         ${c.plano === 'mensal' ? ` · <b>${fmtR(c.mensalidade)}/mês</b>${c.proximaCobranca ? `, próxima cobrança ${fmtDia(c.proximaCobranca)}` : ''}` : ''}</div>
       ${c.origem ? `<div class="panel p-2 px-3 mb-3 small"><i class="bi bi-send"></i> Veio da Prospecção: ${c.origem.tipo === 'vencedor' ? 'venceu' : `foi ${esc(c.origem.tipo)} em`} ${esc(c.origem.licitacao.modalidade || 'licitação')} de ${esc(c.origem.licitacao.municipio || '')}/${esc(c.origem.licitacao.uf || '')}${c.origem.motivo ? ` — motivo: ${esc(c.origem.motivo.slice(0, 160))}` : ''}${c.origem.licitacao.linkPncp ? ` · <a href="${esc(c.origem.licitacao.linkPncp)}" target="_blank" rel="noopener">PNCP</a>` : ''}</div>` : ''}
       <ul class="nav nav-pills mb-3 p-1 rounded-3 d-inline-flex flex-wrap" style="background:#fff;border:1px solid var(--line)" id="abasCli">
-        ${[['trabalhos', 'bi-briefcase', `Trabalhos (${c.trabalhos.length})`], ['documentos', 'bi-folder2', `Documentos (${c.documentos.length})${c.docsVencidos + c.docsVencendo ? ' ⚠️' : ''}`], ['licitacoes', 'bi-search', `Licitações para ele (${c.oportunidades.itens.length})`], ['historico', 'bi-clock-history', 'Histórico'], ['dados', 'bi-pencil', 'Dados']]
+        ${[['trabalhos', 'bi-briefcase', `Trabalhos (${c.trabalhos.length})`], ['documentos', 'bi-folder2', `Documentos (${c.documentos.length})${c.docsVencidos + c.docsVencendo ? ' ⚠️' : ''}`], ['licitacoes', 'bi-calendar-event', `Licitações (${c.licitacoes.length} na agenda)`], ['historico', 'bi-clock-history', 'Histórico'], ['dados', 'bi-pencil', 'Dados']]
           .map(([k, i, t]) => `<li class="nav-item"><button class="nav-link ${k === aba ? 'active' : ''}" data-aba="${k}"><i class="bi ${i}"></i> ${t}</button></li>`).join('')}
       </ul><div id="abaCli"></div>`;
     $('#abasCli').addEventListener('click', (e) => { const b = e.target.closest('[data-aba]'); if (b) { aba = b.dataset.aba; desenhar(); } });
@@ -2706,13 +2860,34 @@ async function pgCliente(params) {
     }
     if (aba === 'licitacoes') {
       const o = c.oportunidades;
-      el.innerHTML = !o.palavras.length ? `<div class="panel p-3">${vazio('bi-search', 'Diga o que o cliente vende (aba <b>Dados</b>, campo "O que o cliente vende") e os estados onde ele atende: aqui aparecem as licitações abertas para você levar a ele.')}</div>`
+      const naAgenda = new Set(c.licitacoes.map((x) => x.licitacaoId));
+      const agendaHtml = `<h2 class="section-title mt-0">Na agenda do cliente <a href="#agenda?cliente=${c.id}">Ver no calendário</a></h2>
+        ${c.licitacoes.length ? `<div class="panel mb-4">${c.licitacoes.map((x, i) => `<div class="p-3 ${i ? 'border-top' : ''}" data-cli-lic="${x.id}">
+          <div class="d-flex flex-wrap gap-2 align-items-center"><span class="chip ${x.encerramento && x.encerramento < new Date().toISOString() ? '' : 'chip-amber'}"><i class="bi bi-calendar-event"></i> ${x.encerramento ? fmtData(x.encerramento) : 'sem data'}</span>
+            <a class="fw-semibold flex-grow-1" href="#licitacao?id=${encodeURIComponent(x.licitacaoId)}">${esc(x.objeto.slice(0, 140))}</a>
+            <select class="form-select form-select-sm" style="width:auto" data-lic-status>${Object.entries(c.statusLicitacao).map(([k, t]) => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            <button class="btn btn-sm btn-ghost text-danger" data-lic-del title="Tirar da agenda"><i class="bi bi-x-lg"></i></button></div>
+          <div class="small text-muted">${esc(x.orgao)} · ${esc(x.municipio)}/${esc(x.uf)}${x.valor ? ` · ${fmtR(x.valor)}` : ''}${x.linkPncp ? ` · <a href="${esc(x.linkPncp)}" target="_blank" rel="noopener">PNCP</a>` : ''}</div></div>`).join('')}</div>`
+          : '<div class="small text-muted mb-4">Nenhuma licitação na agenda ainda. Use "+ Agenda" abaixo, ou o botão "Pôr na agenda do cliente" nos detalhes de qualquer licitação.</div>'}
+        <h2 class="section-title">Licitações abertas para ele</h2>`;
+      el.onclick = async (e) => {
+        const add = e.target.closest('[data-add-lic]');
+        if (add) { add.disabled = true; try { c.licitacoes = await api(`/api/clientes/${c.id}/licitacoes`, { method: 'POST', body: { licitacaoId: add.dataset.addLic } }); toast('Adicionada à agenda do cliente'); desenhar(); } catch (er) { toast(er.message); add.disabled = false; } return; }
+        const del = e.target.closest('[data-lic-del]');
+        if (del && confirm('Tirar esta licitação da agenda do cliente?')) { c.licitacoes = await api(`/api/clientes/${c.id}/licitacoes/${del.closest('[data-cli-lic]').dataset.cliLic}`, { method: 'DELETE' }); desenhar(); }
+      };
+      el.onchange = async (e) => {
+        const st = e.target.closest('[data-lic-status]'); if (!st) return;
+        c.licitacoes = await api(`/api/clientes/${c.id}/licitacoes/${st.closest('[data-cli-lic]').dataset.cliLic}`, { method: 'PUT', body: { status: st.value } }); toast('Situação atualizada');
+      };
+      el.innerHTML = agendaHtml + (!o.palavras.length ? `<div class="panel p-3">${vazio('bi-search', 'Diga o que o cliente vende (aba <b>Dados</b>, campo "O que o cliente vende") e os estados onde ele atende: aqui aparecem as licitações abertas para você levar a ele.')}</div>`
         : `<div class="small text-muted mb-2">Licitações abertas com ${o.palavras.map((x) => `"${esc(x)}"`).join(', ')}${c.ufs ? ` em ${esc(c.ufs)}` : ''}, as que encerram primeiro no topo.</div>
           ${o.itens.length ? `<div class="panel">${o.itens.map((l, i) => `<div class="p-3 ${i ? 'border-top' : ''}">
-            <div class="d-flex flex-wrap gap-2"><a class="fw-semibold flex-grow-1" href="#licitacao?id=${encodeURIComponent(l.id)}">${esc(l.titulo || '')}</a><span class="small text-nowrap">${l.encerramentoPropostas ? `até <b>${fmtData(l.encerramentoPropostas)}</b>` : ''}</span></div>
+            <div class="d-flex flex-wrap gap-2 align-items-center"><a class="fw-semibold flex-grow-1" href="#licitacao?id=${encodeURIComponent(l.id)}">${esc(l.titulo || '')}</a><span class="small text-nowrap">${l.encerramentoPropostas ? `até <b>${fmtData(l.encerramentoPropostas)}</b>` : ''}</span>
+              ${naAgenda.has(l.id) ? '<span class="chip chip-green"><i class="bi bi-check2"></i> na agenda</span>' : `<button class="btn btn-sm btn-outline-primary" data-add-lic="${esc(l.id)}"><i class="bi bi-calendar-plus"></i> Agenda</button>`}</div>
             <div class="small">${esc(String(l.objeto || '').slice(0, 220))}</div>
             <div class="small text-muted">${esc(l.orgao || '')} · ${esc(l.municipio || '')}/${esc(l.uf || '')} · ${fmtR(l.valor)} · <span class="chip">${esc(l.palavra)}</span>${l.linkPncp ? ` · <a href="${esc(l.linkPncp)}" target="_blank" rel="noopener">PNCP</a>` : ''}</div></div>`).join('')}</div>`
-            : vazio('bi-search', 'Nenhuma licitação aberta com essas palavras agora. Tente palavras mais simples.')}`;
+            : vazio('bi-search', 'Nenhuma licitação aberta com essas palavras agora. Tente palavras mais simples.')}`);
     }
     if (aba === 'historico') {
       const icone = { nota: 'bi-chat-left-text', sistema: 'bi-gear', trabalho: 'bi-briefcase', envio: 'bi-send', resposta: 'bi-reply' };
@@ -3472,7 +3647,7 @@ async function pgOrcamento(params) {
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
-  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
 let navId = 0; // muda a cada troca de página: respostas atrasadas de uma página antiga são descartadas
 function router() {
@@ -3485,7 +3660,7 @@ function router() {
     rota = 'entrar';
   }
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
-  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: 'clientes', funil: 'clientes', produtos: 'orcamentos', planos: 'conta', vencendo: 'busca', perto: 'busca', estados: 'busca', modalidades: 'busca', preco: 'busca' }[rota] || rota)));
+  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: 'clientes', agenda: 'agenda', funil: 'clientes', produtos: 'orcamentos', planos: 'conta', vencendo: 'busca', perto: 'busca', estados: 'busca', modalidades: 'busca', preco: 'busca' }[rota] || rota)));
   bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
   bootstrap.Modal.getInstance('#detalheModal')?.hide();
   window.scrollTo(0, 0);

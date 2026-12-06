@@ -29,6 +29,8 @@ const caixa = await import('./lib/caixa.js');
 const resumo = await import('./lib/resumo.js');
 const clientes = await import('./lib/clientes.js');
 const crm = await import('./lib/crm.js');
+const agenda = await import('./lib/agenda.js');
+const painel = await import('./lib/painel.js');
 const precos = await import('./lib/precos.js');
 const cadastro = await import('./lib/cadastro.js');
 
@@ -98,6 +100,16 @@ app.get('/api/estatisticas', (req, res) => res.json(lic.estatisticas()));
 app.get('/api/municipios', (req, res) => {
   const uf = String(req.query.uf || '');
   res.json(lic.MUNICIPIOS.filter((m) => m.uf === uf).map(({ ibge, nome }) => ({ ibge, nome })));
+});
+
+/* ---------- Uma licitação (base local; se saiu da base de abertas, a cópia guardada na agenda de um cliente) ---------- */
+app.get('/api/licitacao', (req, res) => {
+  const id = String(req.query.id || '');
+  const r = db.prepare('SELECT dados FROM licitacoes WHERE id = ?').get(id);
+  if (r) return res.json(JSON.parse(r.dados));
+  const f = req.usuario && db.prepare('SELECT dados FROM favoritos WHERE usuario_id = ? AND licitacao_id = ?').get(req.usuario.id, id);
+  if (f) return res.json(JSON.parse(f.dados));
+  res.status(404).json({ erro: 'Licitação não encontrada (as propostas já podem ter encerrado).' });
 });
 
 /* ---------- Busca ---------- */
@@ -365,6 +377,20 @@ app.post('/api/precos/:id/lances', ...meuP((req, res) => res.status(201).json(la
 
 /* ---------- Área de clientes ---------- */
 const meu = (fn) => [auth.exigirLogin, (req, res) => { try { fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
+// Agenda dos clientes e painel
+app.get('/api/agenda', ...meuP(async (req, res) => res.json(await agenda.eventos(req.usuario.id, { de: String(req.query.de || ''), ate: String(req.query.ate || ''), cliente: String(req.query.cliente || '') }))));
+app.get('/api/clientes/:id/licitacoes', ...meu((req, res) => res.json(agenda.doCliente(req.usuario.id, req.params.id))));
+app.post('/api/clientes/:id/licitacoes', ...meu((req, res) => res.status(201).json(agenda.vincular(req.usuario.id, req.params.id, req.body?.licitacaoId))));
+app.put('/api/clientes/:id/licitacoes/:lid', ...meu((req, res) => res.json(agenda.atualizar(req.usuario.id, req.params.id, req.params.lid, req.body || {}))));
+app.delete('/api/clientes/:id/licitacoes/:lid', ...meu((req, res) => res.json(agenda.remover(req.usuario.id, req.params.id, req.params.lid))));
+app.get('/api/agenda/licitacao', ...meu((req, res) => res.json(agenda.clientesDaLicitacao(req.usuario.id, String(req.query.id || '')))));
+app.get('/api/painel', ...meuP(async (req, res) => {
+  const ufs = painel.ufsValidas(req.query.ufs);
+  const de = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  const ate = new Date(Date.parse(`${de}T00:00:00Z`) + 7 * 86400_000).toISOString().slice(0, 10);
+  res.json({ licitacoes: painel.licitacoes(ufs), favoritos: painel.favoritosFechando(req.usuario.id), agenda: (await agenda.eventos(req.usuario.id, { de, ate })).eventos.slice(0, 12),
+    negocio: req.usuario.admin ? await painel.negocio(req.usuario.id) : null });
+}));
 app.get('/api/clientes', ...meu((req, res) => res.json(clientes.listar(req.usuario.id))));
 app.post('/api/clientes', ...meu((req, res) => res.status(201).json(clientes.criar(req.usuario.id, req.body || {}))));
 app.get('/api/clientes/:id', ...meu((req, res) => res.json(clientes.obter(req.usuario.id, req.params.id))));
