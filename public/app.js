@@ -4459,8 +4459,8 @@ function impJob(j) {
 
 async function impEmpresas(params) {
   const viva = paginaViva();
-  const f = { uf: params.uf || '', produto: params.produto || '', status: params.status || '', q: params.q || '', todas: params.todas === '1' };
-  let r; try { r = await api(`/api/importacao/empresas?${new URLSearchParams({ uf: f.uf, produto: f.produto, status: f.status, q: f.q, todas: f.todas ? '1' : '' })}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  const f = { uf: params.uf || '', produto: params.produto || '', status: params.status || '', q: params.q || '', todas: params.todas === '1', ordem: params.ordem || 'mesa' };
+  let r; try { r = await api(`/api/importacao/empresas?${new URLSearchParams({ uf: f.uf, produto: f.produto, status: f.status, q: f.q, todas: f.todas ? '1' : '', ordem: f.ordem })}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
   if (!viva()) return;
   const opt = (o, v) => Object.entries(o).map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
   const ufs = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
@@ -4477,15 +4477,17 @@ async function impEmpresas(params) {
         <select class="form-select form-select-sm" style="width:auto" name="produto"><option value="">Todos os produtos</option>${opt(Object.fromEntries(r.produtos.map((p) => [p.chave, p.nome])), f.produto)}</select>
         <select class="form-select form-select-sm" style="width:auto" name="uf"><option value="">Todas as UFs</option>${opt(Object.fromEntries(ufs.map((u) => [u, u])), f.uf)}</select>
         <select class="form-select form-select-sm" style="width:auto" name="status"><option value="">Todos os status</option>${opt(IMP_STATUS, f.status)}</select>
+        <select class="form-select form-select-sm" style="width:auto" name="ordem" title="Ordenar">${opt({ mesa: 'Ordenar: mais dinheiro na mesa', vendeu: 'Ordenar: quem mais vendeu', margem: 'Ordenar: maior margem', vendas: 'Ordenar: mais vendas', recente: 'Ordenar: venda mais recente' }, f.ordem)}</select>
         <label class="small d-flex align-items-center gap-1"><input type="checkbox" name="todas" ${f.todas ? 'checked' : ''}> Mostrar também quem já importa</label>
         <button class="btn btn-sm btn-ghost"><i class="bi bi-funnel"></i> Filtrar</button>
         <button type="button" class="btn btn-sm btn-primary ms-auto" id="impProcurar"><i class="bi bi-search"></i> Buscar mais vendas no PNCP</button>
       </form>
       <div class="small text-muted mt-2" id="impJob"></div>
     </div>
-    <div class="small text-muted mb-2">Ordenado por quanto a empresa deixa na mesa. Empresas com "import", "export" ou "trading" no nome, e as que você marcar como "já importa", ficam escondidas. A lista oficial de importadoras por CNPJ não é mais pública, então confirme na conversa.</div>
+    <div class="small text-muted mb-2">Empresas com "import", "export" ou "trading" no nome, e as que você marcar como "já importa", ficam escondidas. A lista oficial de importadoras por CNPJ não é mais pública, então confirme na conversa.</div>
     <div id="impLista">${r.empresas.length ? r.empresas.map(impCartao).join('') : `<div class="panel p-4 text-center text-muted">Nenhuma empresa ainda. Clique em <b>Buscar mais vendas no PNCP</b>: o sistema lê as licitações encerradas dos produtos do catálogo e encontra quem venceu.</div>`}</div>`;
   impJob(r.job);
+  $('#impFiltro [name="ordem"]').addEventListener('change', () => $('#impFiltro').requestSubmit());
   $('#impFiltro').addEventListener('submit', (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); location.hash = `importacao?${new URLSearchParams({ ...d, todas: d.todas ? '1' : '' })}`; });
   const acompanhar = async () => { if (!viva()) return; const j = await api('/api/importacao/job').catch(() => null); impJob(j); if (j?.rodando) setTimeout(acompanhar, 3000); else if (j?.vendas) toast(`Busca concluída: ${j.vendas} vendas novas. Atualize a lista (F5).`); };
   if (r.job?.rodando) setTimeout(acompanhar, 3000);
@@ -4510,7 +4512,7 @@ function impCartao(e) {
           return `<div class="small border rounded px-2 py-1"><b>${esc(p.nome)}</b> · ${fmtNum(p.quantidade)} un · vendeu a <b>${fmtR(p.precoMedio)}</b>/un · no Brasil (FOB × 2) ${p.custoMedio ? `<b>${fmtR(p.custoMedio)}</b>` : '—'} · margem <b class="${cor}">${p.conferir ? 'cotar antes' : p.margemPct == null ? '—' : `${p.margemPct}% (${fmtR(p.precoMedio - p.custoMedio)}/un)`}</b></div>`; }).join('')}${e.produtos.length > 4 ? `<div class="small text-muted">+ ${e.produtos.length - 4} produto(s) no Comparativo</div>` : ''}</div>
         ${c.email || c.telefones?.length ? `<div class="small mt-1"><i class="bi bi-person-lines-fill"></i> ${[c.email && esc(c.email), ...(c.telefones || []).map((t) => esc(t))].filter(Boolean).join(' · ')}</div>` : ''}
       </div>
-      <div class="text-end"><div class="small text-muted">deixa na mesa (estimativa)</div><div class="fs-4 fw-bold" style="color:var(--brand,#0f766e)">${fmtR(e.naMesa)}</div></div>
+      <div class="text-end"><div class="small text-muted">deixa na mesa (estimativa)</div><div class="fs-4 fw-bold" style="color:var(--brand,#0f766e)">${fmtR(e.naMesa)}</div>${e.margemPct != null ? `<div class="small">margem média <b class="${e.margemPct >= 30 ? 'text-success' : e.margemPct > 0 ? 'text-warning' : 'text-danger'}">${e.margemPct}%</b></div>` : ''}</div>
     </div>
     <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
       <button class="btn btn-sm btn-ghost" data-imp-acao="abrir"><i class="bi bi-table"></i> Comparativo</button>
@@ -4586,21 +4588,29 @@ async function impProdutos() {
   const viva = paginaViva();
   let r; try { r = await api('/api/importacao/catalogo'); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
   if (!viva()) return;
-  $('#corpo').innerHTML = `<div class="panel p-3 mb-3 small">
+  let ordem = 'vendeu'; try { ordem = localStorage.getItem('radar-imp-ordem') || 'vendeu'; } catch { /* sem armazenamento */ }
+  const ORD = { vendeu: ['Mais vendidos (R$)', (a, b) => b.faturamento - a.faturamento], vendas: ['Mais vendas (quantidade de licitações)', (a, b) => b.vendas - a.vendas || b.faturamento - a.faturamento],
+    margem: ['Maior margem (%)', (a, b) => Number(a.conferir) - Number(b.conferir) || (b.margemPct ?? -1e9) - (a.margemPct ?? -1e9)], margemUn: ['Maior margem (R$ por unidade)', (a, b) => Number(a.conferir) - Number(b.conferir) || (b.margemUnit ?? -1e12) - (a.margemUnit ?? -1e12)],
+    empresas: ['Mais empresas vendendo', (a, b) => b.empresas - a.empresas || b.faturamento - a.faturamento], nome: ['Nome (A–Z)', (a, b) => a.nome.localeCompare(b.nome)] };
+  r.produtos.sort((ORD[ordem] || ORD.vendeu)[1]);
+  $('#corpo').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><label class="small text-muted" for="impOrdem">Ordenar por</label>
+      <select class="form-select form-select-sm" style="width:auto" id="impOrdem">${Object.entries(ORD).map(([k, [n]]) => `<option value="${k}" ${k === ordem ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <label class="small d-flex align-items-center gap-1 ms-2"><input type="checkbox" id="impSoMargem" ${r.soMargem ? 'checked' : ''}> Só com margem positiva</label></div>
+    <div class="panel p-3 mb-3 small">
       <b>Como o preço China é calculado:</b> média do que as empresas brasileiras pagaram por kg ao importar esse NCM da China (Comex Stat/MDIC, ${esc(r.produtos.find((p) => p.preco?.periodo)?.preco.periodo || 'últimos 12 meses')}) × peso típico do produto. <b>Preço médio vendido</b> = média do que os órgãos pagaram por unidade nas licitações (12 meses); <b>margem</b> = quanto desse preço sobra depois do valor no Brasil (FOB × 2).
       Quando você coloca a <b>sua cotação FOB</b> (US$ por unidade), ela substitui a média. <b>No Brasil = FOB × ${r.multiplicador}</b>. Dólar PTAX R$ ${Number(r.cambio.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}${r.cambio.data ? ` (${esc(r.cambio.data)})` : ''}.
     </div>
     <div class="table-responsive panel p-0"><table class="table table-sm small align-middle mb-0">
-      <thead><tr><th>Usar</th><th>Produto</th><th>NCM</th><th class="text-end">Peso típico</th><th class="text-end">FOB médio China</th><th class="text-end">No Brasil (FOB × 2)</th><th class="text-end">Preço médio vendido (licitações)</th><th class="text-end">Margem importando</th><th style="min-width:110px">Sua cotação FOB (US$/un)</th><th style="min-width:200px">Fornecedor</th><th class="text-end">Vendas ao governo (12m)</th><th></th></tr></thead>
-      <tbody>${r.produtos.map((p) => `<tr data-prod="${p.chave}">
+      <thead><tr><th>Usar</th><th class="imp-fixo">Produto</th><th>NCM</th><th class="text-end">Peso típico</th><th class="text-end">FOB médio China</th><th class="text-end">No Brasil (FOB × 2)</th><th class="text-end">Preço médio vendido (licitações)</th><th class="text-end">Margem importando</th><th style="min-width:110px">Sua cotação FOB (US$/un)</th><th style="min-width:200px">Fornecedor</th><th class="text-end">Vendas ao governo (12m)</th><th></th></tr></thead>
+      <tbody>${r.produtos.map((p) => `<tr data-prod="${p.chave}" data-margem="${p.margemPct ?? ''}">
         <td><input type="checkbox" data-c="ativo" ${p.ativo ? 'checked' : ''}></td>
-        <td class="fw-semibold">${esc(p.nome)}</td>
+        <td class="fw-semibold imp-fixo">${esc(p.nome)}</td>
         <td title="${esc(p.ncmDescricao)}">${esc(p.ncm.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3'))}</td>
         <td class="text-end text-nowrap">${String(p.peso).replace('.', ',')} kg</td>
         <td class="text-end text-nowrap">${p.preco?.fonte === 'comex' || p.preco?.fonte === 'cotacao' ? `${impUsd(p.preco.fobUsd)}<div class="text-muted">${p.preco.fonte === 'cotacao' ? 'sua cotação' : `${impUsd(p.preco.usdKg)}/kg`}</div>` : '—'}</td>
         <td class="text-end text-nowrap fw-semibold">${p.preco?.custoBrasil ? fmtR(p.preco.custoBrasil) : '—'}</td>
         <td class="text-end text-nowrap">${p.vendidoMedio ? fmtR(p.vendidoMedio) : '—'}</td>
-        <td class="text-end text-nowrap fw-semibold ${p.margemPct == null ? '' : p.margemPct >= 30 ? 'text-success' : p.margemPct > 0 ? 'text-warning' : 'text-danger'}">${p.margemPct == null ? '—' : `${p.margemPct}%<div class="fw-normal small">${fmtR(p.margemUnit)}/un</div>`}</td>
+        <td class="text-end text-nowrap fw-semibold ${p.margemPct == null ? '' : p.margemPct >= 30 ? 'text-success' : p.margemPct > 0 ? 'text-warning' : 'text-danger'}">${p.margemPct == null ? '—' : `${p.margemPct}%<div class="fw-normal small">${fmtR(p.margemUnit)}/un</div>${p.conferir ? '<span class="badge text-bg-warning" title="O valor no Brasil ficou abaixo de 8% do preço vendido: as licitações devem ser de kits ou modelos bem diferentes da média. Coloque a sua cotação.">cotar antes</span>' : ''}`}</td>
         <td><input class="form-control form-control-sm" data-c="fobCotado" inputmode="decimal" placeholder="vazio = média" value="${p.fobCotado ?? ''}"></td>
         <td><input class="form-control form-control-sm" data-c="fornecedor" placeholder="nome, contato, link…" value="${esc(p.fornecedor)}"></td>
         <td class="text-end text-nowrap">${p.vendas ? `${fmtNum(p.vendas)} · ${fmtNum(p.empresas)} empresas<div class="text-muted">${fmtCompacto(p.faturamento)}</div>` : '—'}</td>
@@ -4614,6 +4624,10 @@ async function impProdutos() {
     } catch (x) { toast(x.message); }
   });
   $('#corpo').addEventListener('change', (e) => { if (e.target.matches('[data-c="ativo"]')) e.target.closest('tr').querySelector('[data-salvar]').click(); });
+  $('#impOrdem').addEventListener('change', (e) => { try { localStorage.setItem('radar-imp-ordem', e.target.value); } catch { /* sem armazenamento */ } impProdutos(); });
+  const filtrarMargem = () => { const so = $('#impSoMargem').checked; document.querySelectorAll('[data-prod]').forEach((tr) => { tr.style.display = so && !(Number(tr.dataset.margem) > 0) ? 'none' : ''; }); try { localStorage.setItem('radar-imp-somargem', so ? '1' : ''); } catch { /* sem armazenamento */ } };
+  try { $('#impSoMargem').checked = localStorage.getItem('radar-imp-somargem') === '1'; } catch { /* sem armazenamento */ }
+  $('#impSoMargem').addEventListener('change', filtrarMargem); filtrarMargem();
 }
 
 const rotas = {

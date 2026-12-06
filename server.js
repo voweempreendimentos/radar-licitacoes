@@ -464,7 +464,7 @@ app.post('/api/marketing/publicar-agora', ...admin(async (req, res) => res.json(
 app.delete('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketing.excluirCampanha(req.usuario.id, req.params.id))));
 /* ---------- Importação: empresas que vendem ao governo produtos importáveis ---------- */
 app.get('/api/importacao/empresas', ...admin(async (req, res) => res.json(await importacao.empresas({ uf: String(req.query.uf || ''), produto: String(req.query.produto || ''), status: String(req.query.status || ''),
-  q: String(req.query.q || '').slice(0, 80), ocultarImportadoras: req.query.todas !== '1', meses: Number(req.query.meses) || 12 }))));
+  q: String(req.query.q || '').slice(0, 80), ocultarImportadoras: req.query.todas !== '1', meses: Number(req.query.meses) || 12, ordem: String(req.query.ordem || 'mesa') }))));
 app.get('/api/importacao/catalogo', ...admin(async (req, res) => res.json(await importacao.catalogo())));
 app.put('/api/importacao/produtos/:chave', ...admin((req, res) => res.json(importacao.salvarProduto(req.params.chave, req.body || {}))));
 app.post('/api/importacao/procurar', ...admin((req, res) => {

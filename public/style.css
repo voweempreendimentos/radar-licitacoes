@@ -343,3 +343,6 @@ a.raiox-item:hover { border-color: var(--brand, #0f766e); }
 .camp-thumb img { width: 100%; display: block; }
 .camp-thumb.feed img { aspect-ratio: 4 / 5; } .camp-thumb.quadrado img { aspect-ratio: 1; } .camp-thumb.story img { aspect-ratio: 9 / 16; }
 .min-w-0 { min-width: 0; }
+
+/* Importação: nome do produto fica visível ao arrastar a tabela no celular */
+.imp-fixo { position: sticky; left: 0; z-index: 1; background: var(--card, #fff); box-shadow: 1px 0 0 var(--line, #e5e7eb); min-width: 120px; }

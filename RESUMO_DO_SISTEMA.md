@@ -453,3 +453,7 @@ Desenvolvimento:
 
 ## radar-v48 — Importação: rótulo "No Brasil (FOB × 2)"
 - Todos os rótulos de custo viraram **No Brasil (FOB × 2)** (tela, cartão, comparativo, mensagem e PDF), sem explicação de frete/impostos.
+
+## radar-v49 — Importação: ordenar
+- Produtos e fornecedores: **Ordenar por** (mais vendidos R$, mais vendas, maior margem %, maior margem R$/un, mais empresas, nome; fica salvo no aparelho) e **Só com margem positiva**. Nome do produto fixo à esquerda ao arrastar a tabela no celular. Margem com valor no Brasil < 8% do vendido ganha "cotar antes" e vai para o fim na ordem por margem.
+- Empresas: **Ordenar** (mais dinheiro na mesa, quem mais vendeu, maior margem, mais vendas, venda mais recente; parâmetro `ordem`) e margem média no cartão.
