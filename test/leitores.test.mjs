@@ -482,3 +482,16 @@ test('prospecção: serviço sugerido para quem venceu depende do objeto', async
   assert.equal(p.classificar({ tipo: 'vencedor', objeto: 'Serviços de manutenção de ar condicionado' }).servico, 'contrato');
   for (const k of ['contrato', 'carona', 'recurso', 'radar']) assert.ok(p.SERVICOS[k].gancho && p.SERVICOS[k].texto);
 });
+
+test('prospecção: mensagem de reajuste diz o contrato, o órgão e a cidade', async () => {
+  const p = await import('../lib/prospeccao.js');
+  const { db } = await import('../lib/db.js');
+  const reeqDados = { contrato: { numero: '045/2024', valorInicial: 1.2e6, inicio: '2024-03-01', fimOriginal: '2027-03-01', assinatura: '2024-03-01', categoria: 'Serviços', objeto: 'Manutenção de ar condicionado' }, compra: { abertura: '2024-01-10' }, termos: [] };
+  const lic = { objeto: 'Manutenção de ar condicionado dos prédios', orgao: 'MUNICIPIO DE CRICIUMA', municipio: 'CRICIUMA', uf: 'SC' };
+  const id = Number(db.prepare("INSERT INTO leads (licitacao_id, cnpj, empresa, licitacao, tipo, reeq, contato) VALUES (?, '42040380000138', 'EMPRESA TESTE LTDA', ?, 'reequilibrio', ?, ?)")
+    .run(`teste-${Date.now()}`, JSON.stringify(lic), JSON.stringify(reeqDados), JSON.stringify({ email: 'x@teste.com', telefones: [], fontes: 3 })).lastInsertRowid);
+  try {
+    const m = p.mensagem(id, 'http://x');
+    assert.match(m.texto, /045\/2024/); assert.match(m.texto, /Criciuma/i); assert.match(m.texto, /\/SC/); assert.match(m.assunto, /Criciuma/i);
+  } finally { db.prepare('DELETE FROM leads WHERE id = ?').run(id); }
+});
