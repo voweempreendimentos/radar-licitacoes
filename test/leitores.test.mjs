@@ -323,3 +323,20 @@ test('marketing: números do criativo saem da base, sem repetir a mesma licitaç
   assert.ok(d.exemplos.every((x) => x.valor === null || x.valor < 150e6));
   assert.ok(mk.ramos().length > 5);
 });
+
+test('marketing: campanha monta os dias certos e só destaca licitação aberta no dia do post', async () => {
+  const mk = await import('../lib/marketing.js');
+  const uid = 999999;
+  const c = mk.criarCampanha(uid, { q: 'reforma', semanas: 2, porSemana: 3, inicio: '2026-12-07', video: false });
+  try {
+    assert.ok(c.posts.length >= 1 && c.posts.length <= 6);
+    assert.ok(c.posts.every((p) => [1, 3, 5].includes(new Date(`${p.dia}T12:00:00Z`).getUTCDay())));
+    assert.ok(c.posts.every((p) => p.tipo === 'imagem'));
+    const ids = c.posts.filter((p) => p.licId).map((p) => p.licId);
+    assert.equal(new Set(ids).size, ids.length);
+    for (const p of c.posts.filter((x) => x.licId)) assert.ok(mk.licitacao(p.licId).encerramento >= p.dia);
+    assert.equal(mk.marcarPost(uid, c.id, 0, true).publicados, 1);
+    assert.equal(mk.postsNoPeriodo(uid, '2026-01-01', '2027-12-31').length, c.posts.length - 1);
+    assert.throws(() => mk.obterCampanha(uid + 1, c.id));
+  } finally { mk.excluirCampanha(uid, c.id); }
+});

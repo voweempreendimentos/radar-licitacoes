@@ -345,8 +345,8 @@ const seloConfianca = (cf) => (cf && CONF[cf.nivel] ? `<span class="chip ${CONF[
 const motivosConfianca = (cf) => (cf?.motivos?.length ? `<details class="small mt-1"><summary class="text-muted" style="cursor:pointer">Por que confiança ${cf.nivel === 'media' ? 'média' : cf.nivel}?</summary>
   <ul class="mb-0 ps-3">${cf.motivos.map((m) => `<li class="${m.tipo === 'pro' ? 'text-success' : m.tipo === 'contra' ? 'text-danger' : 'text-muted'}">${esc(m.texto)}</li>`).join('')}</ul></details>` : '');
 const COR_EVENTO = { licitacao: ['ev-lic', 'bi-megaphone', 'Licitação do cliente'], trabalho: ['ev-trab', 'bi-briefcase', 'Prazo de trabalho'], documento: ['ev-doc', 'bi-file-earmark-x', 'Documento vencendo'],
-  cobranca: ['ev-cob', 'bi-cash-coin', 'Cobrança'], reuniao: ['ev-reu', 'bi-calendar-event', 'Reunião'], passo: ['ev-reu', 'bi-arrow-right-circle', 'Próximo passo'] };
-const linkEvento = (e) => (e.tipo === 'licitacao' ? `#licitacao?id=${encodeURIComponent(e.licitacaoId)}` : e.leadId ? `#funil?etapa=ativos&abrir=${e.leadId}` : `#cliente?id=${e.clienteId}`);
+  cobranca: ['ev-cob', 'bi-cash-coin', 'Cobrança'], reuniao: ['ev-reu', 'bi-calendar-event', 'Reunião'], passo: ['ev-reu', 'bi-arrow-right-circle', 'Próximo passo'], post: ['ev-post', 'bi-megaphone', 'Post de marketing'] };
+const linkEvento = (e) => (e.tipo === 'post' ? `#marketing?aba=campanhas&c=${e.campanhaId}` : e.tipo === 'licitacao' ? `#licitacao?id=${encodeURIComponent(e.licitacaoId)}` : e.leadId ? `#funil?etapa=ativos&abrir=${e.leadId}` : `#cliente?id=${e.clienteId}`);
 
 function pgPainel() {
   const nome = USUARIO ? `, ${esc(USUARIO.nome.split(' ')[0])}` : '';
@@ -488,45 +488,58 @@ function mktLinhas(ctx, texto, largura, max) {
 }
 function mktRet(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
-/** Desenha o criativo no canvas */
-function mktDesenhar(cv, o) {
-  const [W, H] = MKT_FORMATOS[o.formato]; cv.width = W; cv.height = H;
+// partes de um valor para animar a contagem sem trocar a unidade no meio ("1,4" + "bilhões")
+const mktPartes = (v) => { const n = Number(v) || 0; const [d, u] = n >= 1e9 ? [1e9, 'bilhões'] : n >= 1e6 ? [1e6, 'milhões'] : n >= 1e3 ? [1e3, 'mil'] : [1, '']; return { d, u, casas: d >= 1e6 ? 1 : 0 }; };
+// duração do vídeo: cada elemento entra 0,5 s depois do anterior, e a peça completa fica 4 s na tela
+const mktTempo = (n) => 0.4 + Math.max(0, n - 1) * 0.5 + 0.6 + 4;
+
+/** Desenha o criativo no canvas. Com `t` (segundos), desenha o quadro da animação; devolve quantos elementos entram. */
+function mktDesenhar(cv, o, t) {
+  const [W, H] = MKT_FORMATOS[o.formato]; if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
   const ctx = cv.getContext('2d'), T = MKT_TEMAS[o.tema], P = 84, LW = W - 2 * P, F = 'Inter, system-ui, Arial, sans-serif';
   const g = ctx.createLinearGradient(0, 0, W * 0.4, H); g.addColorStop(0, T.fundo[0]); g.addColorStop(1, T.fundo[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   // detalhe gráfico discreto
-  ctx.globalAlpha = 0.08; ctx.fillStyle = T.destaque; ctx.beginPath(); ctx.arc(W - 60, 120, 260, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(80, H - 80, 180, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  const mov = t == null ? 0 : t;
+  ctx.globalAlpha = 0.08; ctx.fillStyle = T.destaque; ctx.beginPath(); ctx.arc(W - 60 - Math.sin(mov * 0.6) * 30, 120 + mov * 6, 260 + Math.sin(mov) * 10, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(80 + Math.sin(mov * 0.5) * 24, H - 80 - mov * 5, 180, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  // animação: cada elemento entra em sequência (aparece subindo); sem `t`, tudo já está no lugar
+  let seq = 0;
+  const entra = (fn) => {
+    const ini = 0.4 + seq++ * 0.5, p = t == null ? 1 : Math.min(1, Math.max(0, (t - ini) / 0.6)), e = 1 - (1 - p) ** 3;
+    ctx.save(); ctx.globalAlpha = p; ctx.translate(0, (1 - e) * 40); fn(e); ctx.restore();
+  };
   const story = o.formato === 'story';
   let y = story ? 200 : P + 10;
   const fonte = (peso, tam) => { ctx.font = `${peso} ${tam}px ${F}`; };
   const texto = (t, x, yy, cor) => { ctx.fillStyle = cor; ctx.fillText(t, x, yy); };
-  const tag = (t) => { fonte(700, 30); const w = ctx.measureText(t).width + 48; ctx.fillStyle = T.tag; mktRet(ctx, P, y, w, 58, 29); ctx.fill(); texto(t, P + 24, y + 40, T.tagTexto); y += 58 + 48; };
-  const bloco = (t, peso, tam, cor, max, entre = 1.18) => { fonte(peso, tam); for (const l of mktLinhas(ctx, t, LW, max)) { y += tam; texto(l, P, y, cor); y += tam * (entre - 1); } };
+  const tag = (t) => entra(() => { fonte(700, 30); const w = ctx.measureText(t).width + 48; ctx.fillStyle = T.tag; mktRet(ctx, P, y, w, 58, 29); ctx.fill(); texto(t, P + 24, y + 40, T.tagTexto); y += 58 + 48; });
+  const bloco = (t, peso, tam, cor, max, entre = 1.18) => entra(() => { fonte(peso, tam); for (const l of mktLinhas(ctx, t, LW, max)) { y += tam; texto(l, P, y, cor); y += tam * (entre - 1); } });
   // rodapé (fixo embaixo): chamada + marca
-  const rodape = () => {
-    const yb = H - (story ? 230 : P) ;
-    fonte(800, 44); const cta = mktLinhas(ctx, o.chamada, LW, 2);
+  const yb = H - (story ? 230 : P);
+  fonte(800, 44); const cta = mktLinhas(ctx, o.chamada, LW, 2);
+  const limite = yb - 46 - 26 - cta.length * 54 - 70; // limite de altura para o conteúdo
+  const rodape = () => entra(() => {
     let yy = yb - 46 - 26 - cta.length * 54;
     ctx.fillStyle = T.destaque; ctx.fillRect(P, yy - 30, 90, 8);
-    for (const l of cta) { yy += 50; texto(l, P, yy, T.texto); yy += 4; }
+    fonte(800, 44); for (const l of cta) { yy += 50; texto(l, P, yy, T.texto); yy += 4; }
     fonte(600, 30); yy += 50; texto([o.marca, o.contato].filter(Boolean).join('  ·  '), P, yy, T.suave);
-    return yb - 46 - 26 - cta.length * 54 - 70; // limite de altura para o conteúdo
-  };
-  const limite = rodape();
+  });
   const cartoes = (lista, meta) => {
     for (const x of lista) {
       fonte(700, 34); const linhas = mktLinhas(ctx, mktCurto(x.objeto, 160), LW - 56, 2);
       const h = 36 + linhas.length * 42 + 44;
       if (y + h > limite) break;
-      ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 24); ctx.fill();
-      let yy = y + 26; for (const l of linhas) { yy += 36; texto(l, P + 28, yy, T.texto); yy += 6; }
-      fonte(500, 28); texto(meta(x), P + 28, yy + 38, T.suave);
+      entra(() => {
+        fonte(700, 34); ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 24); ctx.fill();
+        let yy = y + 26; for (const l of linhas) { yy += 36; texto(l, P + 28, yy, T.texto); yy += 6; }
+        fonte(500, 28); texto(meta(x), P + 28, yy + 38, T.suave);
+      });
       y += h + 18;
     }
   };
   const D = o.dados || {}, onde = D.uf ? `em ${D.uf}` : 'no Brasil';
   if (o.modelo === 'semana') {
     tag(o.titulo || 'OPORTUNIDADES ABERTAS');
-    fonte(800, story ? 220 : 190); y += story ? 190 : 160; texto(fmtNum(D.total), P, y, T.destaque); y += 24;
+    entra((e) => { fonte(800, story ? 220 : 190); y += story ? 190 : 160; texto(fmtNum(Math.round((D.total || 0) * e)), P, y, T.destaque); y += 24; });
     bloco(`licitações abertas para ${D.rotulo} ${onde}`, 700, 50, T.texto, 3);
     y += 18; bloco([D.valorTotal ? `${mktValor(D.valorTotal)} em disputa` : '', D.fechamSemana ? `${fmtNum(D.fechamSemana)} fecham em ${D.dias} dias` : ''].filter(Boolean).join('  ·  '), 600, 34, T.suave, 2);
     y += 40; cartoes(D.exemplos || [], (x) => [mktCidade(x), mktValor(x.valor), x.encerramento ? `até ${mktDia(x.encerramento)}` : ''].filter(Boolean).join('  ·  '));
@@ -535,7 +548,7 @@ function mktDesenhar(cv, o) {
     tag(o.titulo || 'LICITAÇÃO ABERTA');
     bloco(mktCurto(x.objeto, 260), 800, story ? 64 : 58, T.texto, story ? 7 : 5, 1.16);
     y += 40;
-    const linha = (rot, val) => { if (!val) return; fonte(600, 30); texto(rot.toUpperCase(), P, y + 30, T.suave); fonte(800, 52); texto(val, P, y + 92, rot === 'Valor estimado' ? T.destaque : T.texto); y += 132; };
+    const linha = (rot, val) => { if (!val) return; entra(() => { fonte(600, 30); texto(rot.toUpperCase(), P, y + 30, T.suave); fonte(800, 52); texto(val, P, y + 92, rot === 'Valor estimado' ? T.destaque : T.texto); y += 132; }); };
     linha('Onde', mktCidade(x)); linha('Valor estimado', mktValor(x.valor)); linha('Propostas até', x.encerramento ? fmtData(x.encerramento) : '');
   } else if (o.modelo === 'fechando') {
     tag(o.titulo || 'ÚLTIMOS DIAS');
@@ -545,16 +558,47 @@ function mktDesenhar(cv, o) {
     tag(o.titulo || 'O GOVERNO ESTÁ COMPRANDO');
     bloco(`Agora, ${onde}, para ${D.rotulo}:`, 700, 46, T.suave, 2);
     y += 30;
-    const num = (n, rot) => { fonte(800, story ? 150 : 120); y += story ? 150 : 120; texto(n, P, y, T.destaque); y += 6; bloco(rot, 600, 40, T.texto, 2); y += story ? 50 : 30; };
-    num(fmtNum(D.total), 'licitações abertas'); if (D.valorTotal) num(mktValor(D.valorTotal).replace(/ (mil|milhões|bilhões)$/, ''), `${(mktValor(D.valorTotal).match(/(mil|milhões|bilhões)$/) || [''])[0]} de reais em disputa`.trim());
-    if (D.cidades && y + 200 < limite) num(fmtNum(D.cidades), 'cidades comprando');
+    // cada número conta do zero até o valor real
+    const num = (fmt, rot) => { entra((e) => { fonte(800, story ? 150 : 120); y += story ? 150 : 120; texto(fmt(e), P, y, T.destaque); y += 14; fonte(600, 40); for (const l of mktLinhas(ctx, rot, LW, 2)) { y += 40; texto(l, P, y, T.texto); y += 7; } }); y += story ? 50 : 30; };
+    num((e) => fmtNum(Math.round((D.total || 0) * e)), 'licitações abertas');
+    if (D.valorTotal) { const pv = mktPartes(D.valorTotal); num((e) => `R$ ${(D.valorTotal * e / pv.d).toLocaleString('pt-BR', { minimumFractionDigits: pv.casas, maximumFractionDigits: pv.casas })}`, `${pv.u ? `${pv.u} de reais` : 'reais'} em disputa`); }
+    if (D.cidades && y + 200 < limite) num((e) => fmtNum(Math.round(D.cidades * e)), 'cidades comprando');
   } else if (o.modelo === 'reajuste') {
     tag(o.titulo || 'CONTRATO PÚBLICO');
     bloco('Sua empresa tem contrato com o governo há mais de 1 ano?', 800, story ? 84 : 72, T.texto, 4, 1.12);
     y += 40; bloco('Pode haver um reajuste parado — e esse pedido tem prazo.', 700, 46, T.destaque, 3);
     y += 30; bloco('Muita empresa nem sabe que pode pedir. Analisamos o seu contrato e, se houver direito, cuidamos do pedido junto ao órgão.', 500, 36, T.suave, 5, 1.3);
   }
+  rodape();
+  return seq;
 }
+
+/** Toca a animação no canvas (prévia) ou grava como vídeo. Devolve o arquivo quando grava. */
+const MKT_VIDEO = ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+const mktMimeVideo = () => (window.MediaRecorder ? MKT_VIDEO.find((m) => MediaRecorder.isTypeSupported(m)) : null);
+async function mktAnimar(cv, o, { gravar = false, aoProgredir } = {}) {
+  const dur = mktTempo(mktDesenhar(cv, o, 0));
+  let rec, partes = [], parou, stream;
+  const mime = gravar ? mktMimeVideo() : null;
+  if (gravar) {
+    if (!mime || !cv.captureStream) throw new Error('Este navegador não grava vídeo. Use o Chrome (computador ou Android) ou o Safari atualizado.');
+    stream = cv.captureStream(30);
+    rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6 });
+    rec.ondataavailable = (e) => { if (e.data.size) partes.push(e.data); };
+    parou = new Promise((ok) => { rec.onstop = ok; });
+    rec.start(250);
+  }
+  const t0 = performance.now();
+  await new Promise((ok) => {
+    const passo = () => { const t = (performance.now() - t0) / 1000; mktDesenhar(cv, o, Math.min(t, dur)); aoProgredir?.(Math.min(1, t / dur)); if (t < dur) requestAnimationFrame(passo); else ok(); };
+    requestAnimationFrame(passo);
+  });
+  if (!gravar) return null;
+  rec.stop(); await parou; stream.getTracks().forEach((k) => k.stop());
+  const tipo = mime.split(';')[0], ext = tipo === 'video/mp4' ? 'mp4' : 'webm';
+  return new File([new Blob(partes, { type: tipo })], `video-${o.modelo}-${o.formato}.${ext}`, { type: tipo });
+}
+const mktBaixarArquivo = (file) => { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000); };
 
 function mktLegenda(o) {
   const D = o.dados || {}, onde = D.uf ? `em ${D.uf}` : 'no Brasil';
@@ -573,14 +617,23 @@ function mktLegenda(o) {
   return `${corpo}\n\n${contato}${contato ? '\n\n' : ''}${tags}\n\nFonte: Portal Nacional de Contratações Públicas (PNCP).`;
 }
 
+const mktAbas = (ativa) => `<ul class="nav nav-pills mb-3 gap-1"><li class="nav-item"><a class="nav-link ${ativa === 'peca' ? 'active' : ''}" href="#marketing"><i class="bi bi-image"></i> Criar peça</a></li><li class="nav-item"><a class="nav-link ${ativa === 'campanhas' ? 'active' : ''}" href="#marketing?aba=campanhas"><i class="bi bi-calendar-week"></i> Campanhas</a></li></ul>`;
+const mktSalvo = () => { try { return JSON.parse(localStorage.getItem('mkt') || '{}'); } catch { return {}; } };
+
 async function pgMarketing(params) {
-  view.innerHTML = `${cabecalho('Marketing', 'Criativos prontos para Instagram e WhatsApp com as oportunidades reais da base — os números se atualizam a cada 3 horas.')}<div id="corpo">${loading(300)}</div>`;
+  view.innerHTML = `${cabecalho('Marketing', 'Imagens e vídeos prontos para Instagram e WhatsApp com as oportunidades reais da base, e campanhas de vários dias já planejadas.')}<div id="abas"></div><div id="corpo">${loading(300)}</div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Área restrita ao administrador.'); return; }
+  $('#abas').innerHTML = mktAbas(params.aba === 'campanhas' ? 'campanhas' : 'peca');
+  if (params.aba === 'campanhas') return pgCampanhas(params);
   const viva = paginaViva();
-  let ramos; try { ramos = await api('/api/marketing/ramos'); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  let ramos, camp = null; try { ramos = await api('/api/marketing/ramos'); if (params.campanha) camp = await api(`/api/marketing/campanhas/${encodeURIComponent(params.campanha)}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
   if (!viva()) return;
-  const salvo = (() => { try { return JSON.parse(localStorage.getItem('mkt') || '{}'); } catch { return {}; } })();
-  const o = { modelo: params.modelo || salvo.modelo || 'semana', formato: salvo.formato || 'feed', tema: salvo.tema || 'verde', ramo: salvo.ramo ?? '', q: salvo.q || '', uf: salvo.uf ?? (USUARIO.empresa?.cidade ? '' : ''),
+  const salvo = mktSalvo();
+  // abrindo um post de campanha: usa o que a campanha definiu
+  const post = camp?.posts?.[Number(params.post)];
+  if (camp && post) Object.assign(salvo, { modelo: post.modelo, formato: post.formato, tema: camp.config.tema, ramo: camp.config.ramo, q: camp.config.q, uf: camp.config.uf, marca: camp.config.marca || salvo.marca, contato: camp.config.contato || salvo.contato });
+  if (post?.licId) params.id = post.licId;
+  const o = { modelo: (post && post.modelo) || params.modelo || salvo.modelo || 'semana', formato: salvo.formato || 'feed', tema: salvo.tema || 'verde', ramo: salvo.ramo ?? '', q: salvo.q || '', uf: salvo.uf ?? (USUARIO.empresa?.cidade ? '' : ''),
     dias: salvo.dias || 7, marca: salvo.marca || USUARIO.empresa?.razao || '', contato: salvo.contato || USUARIO.empresa?.telefone || '', titulo: '',
     chamadas: salvo.chamadas || {}, dados: null, lic: null, licId: params.id || '' };
   $('#corpo').innerHTML = `<div class="row g-4">
@@ -600,10 +653,13 @@ async function pgMarketing(params) {
         <div class="col-7"><label class="form-label small mb-1">Sua marca</label><input class="form-control form-control-sm" name="marca" maxlength="40" value="${esc(o.marca)}" placeholder="Nome da empresa"></div>
         <div class="col-5"><label class="form-label small mb-1">Contato</label><input class="form-control form-control-sm" name="contato" maxlength="40" value="${esc(o.contato)}" placeholder="WhatsApp ou @instagram"></div>
       </div></form></div>
-    <div class="col-lg-7"><div class="mkt-palco"><canvas id="cvMkt"></canvas></div>
+    <div class="col-lg-7">${camp && post ? `<div class="alert alert-info py-2 small mb-2"><i class="bi bi-calendar-week"></i> Post de <b>${mktData(post.dia)}</b> da campanha <a href="#marketing?aba=campanhas&c=${camp.id}">${esc(camp.nome)}</a> · ${post.tipo === 'video' ? 'vídeo' : 'imagem'}</div>` : ''}<div class="mkt-palco"><canvas id="cvMkt"></canvas></div>
       <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" id="mktBaixar"><i class="bi bi-download"></i> Baixar imagem</button>
-        ${navigator.canShare ? '<button class="btn btn-success" id="mktShare"><i class="bi bi-share"></i> Compartilhar</button>' : ''}
+        <button class="btn btn-primary" id="mktVideo"><i class="bi bi-camera-reels"></i> Baixar vídeo</button>
+        <button class="btn btn-ghost" id="mktPlay"><i class="bi bi-play-circle"></i> Ver animação</button>
+        ${navigator.canShare ? '<button class="btn btn-success" id="mktShare"><i class="bi bi-share"></i> Compartilhar imagem</button>' : ''}
         <span class="small text-muted align-self-center" id="mktInfo"></span></div>
+      <div class="small text-muted mt-1">Vídeo de ~8 a 10 s, sem música: no Instagram/WhatsApp você pode pôr a música do próprio app. Deixe esta aba aberta enquanto grava.</div>
       <div class="small fw-semibold mt-3 mb-1">Legenda</div><textarea class="form-control form-control-sm" rows="9" id="mktLegenda"></textarea>
       <button class="btn btn-sm btn-ghost mt-2" id="mktCopiar"><i class="bi bi-clipboard"></i> Copiar legenda</button></div>
   </div>`;
@@ -644,11 +700,144 @@ async function pgMarketing(params) {
   });
   const arquivo = () => new Promise((ok) => cv.toBlob((b) => ok(new File([b], `criativo-${o.modelo}-${o.formato}.png`, { type: 'image/png' })), 'image/png'));
   $('#mktBaixar').addEventListener('click', async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(await arquivo()); a.download = `criativo-${o.modelo}-${o.formato}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+  let ocupado = false;
+  const animar = async (gravar) => {
+    if (ocupado) return; ocupado = true;
+    const bt = gravar ? $('#mktVideo') : $('#mktPlay'), txt = bt.innerHTML;
+    try {
+      const file = await mktAnimar(cv, o, { gravar, aoProgredir: (p) => { bt.innerHTML = `<span class="spinner-border spinner-border-sm"></span> ${gravar ? 'Gravando' : 'Tocando'} ${Math.round(p * 100)}%`; } });
+      if (file) {
+        if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) navigator.share({ files: [file], text: $('#mktLegenda').value }).catch(() => mktBaixarArquivo(file));
+        else mktBaixarArquivo(file);
+        toast(file.name.endsWith('.webm') ? 'Vídeo salvo em WebM (este navegador não grava MP4). O WhatsApp aceita; para o Instagram, prefira o Chrome atualizado ou o Safari.' : 'Vídeo MP4 salvo');
+      }
+    } catch (e) { toast(e.message); } finally { bt.innerHTML = txt; ocupado = false; desenhar(); }
+  };
+  $('#mktVideo').addEventListener('click', () => animar(true));
+  $('#mktPlay').addEventListener('click', () => animar(false));
   $('#mktShare')?.addEventListener('click', async () => { const file = await arquivo(); if (navigator.canShare({ files: [file] })) navigator.share({ files: [file], text: $('#mktLegenda').value }).catch(() => {}); else toast('Este aparelho não compartilha imagens; use "Baixar imagem".'); });
   $('#mktCopiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#mktLegenda').value); toast('Legenda copiada'); } catch { $('#mktLegenda').select(); document.execCommand('copy'); } });
   mostrarCampos();
   try { await document.fonts.load('800 60px Inter'); await document.fonts.load('600 30px Inter'); } catch { /* usa a fonte do sistema */ }
   buscar();
+}
+
+/* ---------- Marketing: campanhas (plano de posts com as peças prontas) ---------- */
+const mktData = (d) => String(d || '').slice(0, 10).split('-').reverse().join('/');
+const DIA_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+async function pgCampanhas(params) {
+  const viva = paginaViva();
+  let lista, ramos;
+  try { [lista, ramos] = await Promise.all([api('/api/marketing/campanhas'), api('/api/marketing/ramos')]); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
+  if (params.c) return campanhaDetalhe(params.c, viva);
+  const sv = mktSalvo(), hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  $('#corpo').innerHTML = `<div class="row g-4">
+    <div class="col-lg-5"><form class="panel p-3" id="fCamp">
+      <div class="fw-semibold mb-1"><i class="bi bi-magic"></i> Nova campanha</div>
+      <div class="small text-muted mb-3">O sistema monta o calendário: em que dia postar, qual peça (imagem ou vídeo, feed ou story) e quais licitações destacar — escolhendo as que ainda estarão abertas no dia do post.</div>
+      <div class="row g-2">
+        <div class="col-12"><label class="form-label small mb-1">Nome (opcional)</label><input class="form-control form-control-sm" name="nome" maxlength="80" placeholder="ex.: Obras SC — dezembro"></div>
+        <div class="col-7"><label class="form-label small mb-1">Ramo</label><select class="form-select form-select-sm" name="ramo"><option value="">Todos os ramos</option>${ramos.map((r) => `<option value="${r.id}" ${String(r.id) === String(sv.ramo ?? '') ? 'selected' : ''}>${esc(r.rotulo)}</option>`).join('')}</select></div>
+        <div class="col-5"><label class="form-label small mb-1">Estado</label><select class="form-select form-select-sm" name="uf"><option value="">Brasil todo</option>${META.ufs.map((u) => `<option ${u === sv.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+        <div class="col-12"><input class="form-control form-control-sm" name="q" value="${esc(sv.q || '')}" placeholder="…ou palavras próprias (vazio = usa o ramo)"></div>
+        <div class="col-6"><label class="form-label small mb-1">Começa em</label><input type="date" class="form-control form-control-sm" name="inicio" value="${hoje}" min="${hoje}"></div>
+        <div class="col-6"><label class="form-label small mb-1">Duração</label><select class="form-select form-select-sm" name="semanas">${[1, 2, 3, 4].map((n) => `<option value="${n}" ${n === 2 ? 'selected' : ''}>${n} semana${n > 1 ? 's' : ''}</option>`).join('')}</select></div>
+        <div class="col-6"><label class="form-label small mb-1">Posts por semana</label><select class="form-select form-select-sm" name="porSemana">${[[3, '3 (seg, qua, sex)'], [4, '4'], [5, '5 (seg a sex)'], [7, '7 (todo dia)']].map(([n, t]) => `<option value="${n}" ${n === 5 ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="col-6"><label class="form-label small mb-1">Cores</label><select class="form-select form-select-sm" name="tema">${Object.keys(MKT_TEMAS).map((k) => `<option ${k === (sv.tema || 'verde') ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+        <div class="col-7"><label class="form-label small mb-1">Sua marca</label><input class="form-control form-control-sm" name="marca" maxlength="40" value="${esc(sv.marca || USUARIO.empresa?.razao || '')}"></div>
+        <div class="col-5"><label class="form-label small mb-1">Contato</label><input class="form-control form-control-sm" name="contato" maxlength="40" value="${esc(sv.contato || USUARIO.empresa?.telefone || '')}"></div>
+        <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="video" id="cpVideo" checked><label class="form-check-label small" for="cpVideo">Usar vídeos nos stories e no post de números</label></div>
+          <div class="form-check"><input class="form-check-input" type="checkbox" name="reajuste" id="cpReaj" checked><label class="form-check-label small" for="cpReaj">Incluir post de reajuste de contrato (para quem já tem contrato público)</label></div></div>
+        <div class="col-12"><button class="btn btn-primary w-100"><i class="bi bi-magic"></i> Montar campanha</button></div>
+      </div></form></div>
+    <div class="col-lg-7"><div class="fw-semibold mb-2">Suas campanhas</div>
+      ${lista.length ? lista.map((c) => `<div class="panel p-3 mb-2 d-flex align-items-center gap-3 flex-wrap"><div class="flex-grow-1"><a class="fw-semibold" href="#marketing?aba=campanhas&c=${c.id}">${esc(c.nome)}</a>
+        <div class="small text-muted">${mktData(c.config.inicio)} a ${mktData(c.config.fim)} · ${c.total} posts · ${esc(c.config.rotulo)}${c.config.uf ? ` · ${c.config.uf}` : ''}</div>
+        <div class="progress mt-1" style="height:6px"><div class="progress-bar bg-success" style="width:${Math.round(100 * c.publicados / c.total)}%"></div></div><div class="small text-muted">${c.publicados} de ${c.total} publicados</div></div>
+        <a class="btn btn-sm btn-primary" href="#marketing?aba=campanhas&c=${c.id}">Abrir</a><button class="btn btn-sm btn-ghost text-danger" data-del="${c.id}" title="Excluir"><i class="bi bi-trash"></i></button></div>`).join('')
+        : '<div class="panel p-4 text-center text-muted small">Nenhuma campanha ainda. Monte a primeira ao lado.</div>'}</div></div>`;
+  $('#fCamp').addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = e.target, bt = f.querySelector('button');
+    const body = Object.fromEntries(new FormData(f)); body.video = f.video.checked; body.reajuste = f.reajuste.checked;
+    bt.disabled = true; bt.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Montando…';
+    try { const c = await api('/api/marketing/campanhas', { method: 'POST', body }); location.hash = `#marketing?aba=campanhas&c=${c.id}`; }
+    catch (err) { toast(err.message); bt.disabled = false; bt.innerHTML = '<i class="bi bi-magic"></i> Montar campanha'; }
+  });
+  $('#corpo').addEventListener('click', async (e) => {
+    const d = e.target.closest('[data-del]'); if (!d) return;
+    if (!confirm('Excluir esta campanha? Os posts saem da agenda.')) return;
+    try { await api(`/api/marketing/campanhas/${d.dataset.del}`, { method: 'DELETE' }); pgMarketing({ aba: 'campanhas' }); } catch (err) { toast(err.message); }
+  });
+}
+
+async function campanhaDetalhe(id, viva) {
+  let c; try { c = await api(`/api/marketing/campanhas/${encodeURIComponent(id)}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
+  const cf = c.config, sv = mktSalvo(), chamadas = sv.chamadas || {};
+  const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  const semanas = []; c.posts.forEach((p, i) => { const k = Math.floor((Date.parse(p.dia) - Date.parse(cf.inicio)) / (7 * 86400_000)); (semanas[k] ||= []).push([p, i]); });
+  const card = (p, i) => { const [ic, nome] = MKT_MODELOS[p.modelo] || ['bi-image', p.modelo]; const dt = new Date(`${p.dia}T12:00:00Z`);
+    return `<div class="camp-post ${p.publicado ? 'feito' : ''} ${p.dia === hoje ? 'hoje' : ''}" data-i="${i}">
+      <div class="camp-thumb ${p.formato}"><img alt="" data-thumb="${i}"></div>
+      <div class="flex-grow-1 min-w-0">
+        <div class="small text-muted">${DIA_SEM[dt.getUTCDay()]}, ${p.dia.split('-').reverse().slice(0, 2).join('/')} · ${p.hora}${p.dia === hoje ? ' · <b class="text-success">hoje</b>' : ''}</div>
+        <div class="fw-semibold"><i class="bi ${ic}"></i> ${nome}</div>
+        <div class="small"><span class="chip">${p.tipo === 'video' ? '<i class="bi bi-camera-reels"></i> vídeo' : '<i class="bi bi-image"></i> imagem'}</span> <span class="chip">${MKT_FORMATOS[p.formato][2]}</span></div>
+        ${p.licTitulo ? `<div class="small text-muted text-truncate" title="${esc(p.licTitulo)}">${esc(mktCurto(p.licTitulo, 90))}</div>` : ''}
+        <div class="small text-danger d-none" data-aviso="${i}"></div>
+        <div class="d-flex flex-wrap gap-1 mt-2">
+          <button class="btn btn-sm btn-primary" data-baixar="${i}"><i class="bi bi-download"></i> ${p.tipo === 'video' ? 'Vídeo' : 'Imagem'}</button>
+          <button class="btn btn-sm btn-ghost" data-alt="${i}">${p.tipo === 'video' ? 'Imagem' : 'Vídeo'}</button>
+          <button class="btn btn-sm btn-ghost" data-legenda="${i}"><i class="bi bi-clipboard"></i> Legenda</button>
+          <a class="btn btn-sm btn-ghost" href="#marketing?campanha=${c.id}&post=${i}"><i class="bi bi-pencil"></i> Editar</a>
+          <label class="btn btn-sm btn-ghost mb-0"><input type="checkbox" class="form-check-input me-1" data-pub="${i}" ${p.publicado ? 'checked' : ''}>Publicado</label>
+        </div></div></div>`; };
+  $('#corpo').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 mb-3"><a class="btn btn-sm btn-ghost" href="#marketing?aba=campanhas"><i class="bi bi-arrow-left"></i></a>
+      <div class="flex-grow-1"><div class="fw-semibold fs-5">${esc(c.nome)}</div><div class="small text-muted">${mktData(cf.inicio)} a ${mktData(cf.fim)} · ${esc(cf.rotulo)}${cf.uf ? ` · ${cf.uf}` : ' · Brasil'} · <span id="campProg">${c.publicados} de ${c.total} publicados</span> · os posts também aparecem na <a href="#agenda">Agenda</a></div></div></div>
+    <div class="alert alert-light border small py-2"><i class="bi bi-info-circle"></i> Os números saem da base no momento em que você baixa. Baixe <b>no dia do post</b> para publicar os dados mais atuais (quantas abertas, quanto somam, o que fecha na semana).</div>
+    <div id="campCorpo">${semanas.map((ps, k) => ps ? `<div class="small fw-semibold text-muted mt-3 mb-2">Semana ${k + 1}</div><div class="camp-grade">${ps.map(([p, i]) => card(p, i)).join('')}</div>` : '').join('')}</div>`;
+  // dados atuais e licitações em destaque
+  const dados = await api('/api/marketing/dados?' + new URLSearchParams({ ramo: cf.ramo, q: cf.q, uf: cf.uf, dias: 7 })).catch(() => null);
+  const lics = {};
+  await Promise.all(c.posts.filter((p) => p.licId).map(async (p) => { lics[p.licId] = await api(`/api/marketing/licitacao?id=${encodeURIComponent(p.licId)}`).catch(() => null); }));
+  if (!viva()) return;
+  const peca = (p) => ({ modelo: p.modelo, formato: p.formato, tema: cf.tema, dados, lic: p.licId ? lics[p.licId] : null, marca: cf.marca, contato: cf.contato, titulo: '', chamada: chamadas[p.modelo] || MKT_CHAMADA[p.modelo] });
+  // um canvas só (fora da tela) para desenhar, gravar e gerar as miniaturas
+  const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;left:-99999px;top:0'; document.body.appendChild(cv);
+  const sair = () => { if (!viva()) { cv.remove(); return true; } return false; };
+  try { await document.fonts.load('800 60px Inter'); } catch { /* fonte do sistema */ }
+  const mini = document.createElement('canvas');
+  for (const [i, p] of c.posts.entries()) {
+    if (sair()) return;
+    if (p.licId && !lics[p.licId]) { const a = $(`[data-aviso="${i}"]`); a.textContent = 'Esta licitação saiu da base (encerrou ou foi cancelada): troque em Editar.'; a.classList.remove('d-none'); }
+    mktDesenhar(cv, peca(p)); mini.width = 216; mini.height = Math.round(216 * cv.height / cv.width); mini.getContext('2d').drawImage(cv, 0, 0, mini.width, mini.height);
+    const img = $(`[data-thumb="${i}"]`); if (img) img.src = mini.toDataURL('image/jpeg', 0.8);
+    await new Promise((ok) => setTimeout(ok, 0));
+  }
+  let ocupado = false;
+  $('#campCorpo').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-baixar],[data-alt],[data-legenda]'); if (!b) return;
+    const i = Number(b.dataset.baixar ?? b.dataset.alt ?? b.dataset.legenda), p = c.posts[i], o = peca(p);
+    if (b.dataset.legenda != null) { const t = mktLegenda(o); try { await navigator.clipboard.writeText(t); toast('Legenda copiada'); } catch { prompt('Copie a legenda:', t); } return; }
+    const video = b.dataset.baixar != null ? p.tipo === 'video' : p.tipo !== 'video';
+    if (ocupado) { toast('Aguarde: ainda gravando outro vídeo.'); return; }
+    ocupado = true; const txt = b.innerHTML;
+    try {
+      if (video) {
+        const file = await mktAnimar(cv, o, { gravar: true, aoProgredir: (x) => { b.innerHTML = `<span class="spinner-border spinner-border-sm"></span> ${Math.round(x * 100)}%`; } });
+        mktBaixarArquivo(new File([file], `${p.dia}-${file.name}`, { type: file.type }));
+      } else {
+        mktDesenhar(cv, o); const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png'));
+        mktBaixarArquivo(new File([blob], `${p.dia}-criativo-${p.modelo}-${p.formato}.png`, { type: 'image/png' }));
+      }
+    } catch (err) { toast(err.message); } finally { b.innerHTML = txt; ocupado = false; }
+  });
+  $('#campCorpo').addEventListener('change', async (e) => {
+    const x = e.target.closest('[data-pub]'); if (!x) return;
+    try { c = await api(`/api/marketing/campanhas/${c.id}/posts/${x.dataset.pub}`, { method: 'PUT', body: { publicado: x.checked } }); x.closest('.camp-post').classList.toggle('feito', x.checked); $('#campProg').textContent = `${c.publicados} de ${c.total} publicados`; }
+    catch (err) { toast(err.message); x.checked = !x.checked; }
+  });
 }
 
 /* ---------- Agenda dos clientes (calendário) ---------- */

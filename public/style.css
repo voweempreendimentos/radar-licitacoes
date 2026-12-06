@@ -333,3 +333,13 @@ a.raiox-item:hover { border-color: var(--brand, #0f766e); }
 .mkt-tema.ativo { border-color: var(--ink, #111827); }
 .mkt-palco { background: var(--bg, #f6f7f9); border: 1px solid var(--line, #e5e7eb); border-radius: 16px; padding: 1rem; display: flex; justify-content: center; }
 .mkt-palco canvas { max-width: 100%; max-height: 72vh; height: auto; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.15); }
+/* campanhas de marketing */
+.ev-post { --ev: #db2777; } .ev-dot.ev-post { background: var(--ev); }
+.camp-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.camp-post { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--bs-border-color, #e5e7eb); border-radius: 14px; background: var(--bs-body-bg, #fff); }
+.camp-post.hoje { border-color: #16a34a; box-shadow: 0 0 0 2px rgba(22,163,74,.15); }
+.camp-post.feito { opacity: .6; }
+.camp-thumb { flex: 0 0 92px; border-radius: 10px; overflow: hidden; background: #e5e7eb; align-self: flex-start; }
+.camp-thumb img { width: 100%; display: block; }
+.camp-thumb.feed img { aspect-ratio: 4 / 5; } .camp-thumb.quadrado img { aspect-ratio: 1; } .camp-thumb.story img { aspect-ratio: 9 / 16; }
+.min-w-0 { min-width: 0; }

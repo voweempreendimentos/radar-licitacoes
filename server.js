@@ -427,6 +427,11 @@ const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(re
 app.get('/api/marketing/ramos', ...admin((req, res) => res.json(marketing.ramos())));
 app.get('/api/marketing/dados', ...admin((req, res) => res.json(marketing.dados({ ramo: req.query.ramo, q: String(req.query.q || '').slice(0, 80), uf: String(req.query.uf || ''), dias: req.query.dias }))));
 app.get('/api/marketing/licitacao', ...admin((req, res) => res.json(marketing.licitacao(String(req.query.id || '')))));
+app.get('/api/marketing/campanhas', ...admin((req, res) => res.json(marketing.listarCampanhas(req.usuario.id))));
+app.post('/api/marketing/campanhas', ...admin((req, res) => res.json(marketing.criarCampanha(req.usuario.id, req.body || {}))));
+app.get('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketing.obterCampanha(req.usuario.id, req.params.id))));
+app.put('/api/marketing/campanhas/:id/posts/:i', ...admin((req, res) => res.json(marketing.marcarPost(req.usuario.id, req.params.id, req.params.i, req.body?.publicado))));
+app.delete('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketing.excluirCampanha(req.usuario.id, req.params.id))));
 app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || ''), setor: String(req.query.setor || ''), ganhando: req.query.ganhando === '1' ? '1' : '', semProposta: req.query.semProposta === '1' ? '1' : '', semPlanilha: req.query.semPlanilha === '1' ? '1' : '', reeqFiltro: ['pendente', 'urgente', 'em_breve'].includes(req.query.reeq) ? req.query.reeq : '', lead: String(req.query.lead || '') }) })));
 // Funil de vendas (CRM) das empresas que responderam
 app.get('/api/crm', ...admin((req, res) => res.json(crm.listar({ etapa: String(req.query.etapa || '') }))));
