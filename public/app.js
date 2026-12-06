@@ -4505,7 +4505,9 @@ function impCartao(e) {
       <div class="flex-grow-1" style="min-width:260px">
         <div class="fw-semibold">${esc(c.fantasia || e.empresa)} ${e.porte ? `<span class="badge text-bg-light">${esc(e.porte)}</span>` : ''} ${e.jaImporta ? '<span class="badge text-bg-secondary">já importa</span>' : e.pareceImportadora ? '<span class="badge text-bg-secondary">parece importadora</span>' : ''}</div>
         <div class="small text-muted">CNPJ ${esc(e.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'))} · ${esc(e.ufs)} · ${fmtNum(e.vendas)} vendas para ${fmtNum(e.orgaos)} órgão(s) · última em ${esc(String(e.ultima || '').split('-').reverse().join('/'))}</div>
-        <div class="small mt-1">Vendeu <b>${fmtR(e.faturamento)}</b> em: ${e.produtos.map((p) => esc(p.nome)).join(', ')}</div>
+        <div class="small mt-1">Vendeu <b>${fmtR(e.faturamento)}</b> ao governo nestes produtos:</div>
+        <div class="d-flex flex-column gap-1 mt-1">${e.produtos.slice(0, 4).map((p) => { const cor = p.conferir || p.margemPct == null ? 'text-muted' : p.margemPct >= 30 ? 'text-success' : p.margemPct > 0 ? 'text-warning' : 'text-danger';
+          return `<div class="small border rounded px-2 py-1"><b>${esc(p.nome)}</b> · ${fmtNum(p.quantidade)} un · vendeu a <b>${fmtR(p.precoMedio)}</b>/un · custo importado ${p.custoMedio ? `<b>${fmtR(p.custoMedio)}</b>` : '—'} · margem <b class="${cor}">${p.conferir ? 'cotar antes' : p.margemPct == null ? '—' : `${p.margemPct}% (${fmtR(p.precoMedio - p.custoMedio)}/un)`}</b></div>`; }).join('')}${e.produtos.length > 4 ? `<div class="small text-muted">+ ${e.produtos.length - 4} produto(s) no Comparativo</div>` : ''}</div>
         ${c.email || c.telefones?.length ? `<div class="small mt-1"><i class="bi bi-person-lines-fill"></i> ${[c.email && esc(c.email), ...(c.telefones || []).map((t) => esc(t))].filter(Boolean).join(' · ')}</div>` : ''}
       </div>
       <div class="text-end"><div class="small text-muted">deixa na mesa (estimativa)</div><div class="fs-4 fw-bold" style="color:var(--brand,#0f766e)">${fmtR(e.naMesa)}</div></div>

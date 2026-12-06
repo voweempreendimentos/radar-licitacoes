@@ -447,3 +447,6 @@ Desenvolvimento:
 ## radar-v46 — Importação: preço médio vendido e margem
 - Aba Produtos e fornecedores: colunas **Preço médio vendido (licitações)** (média ponderada por quantidade, 12 meses; caixa/par convertidos para a unidade padrão pelo peso — `vendidoMedio()`) e **Margem importando** (% e R$/un sobre o custo no Brasil = FOB × 2; verde ≥30%, amarelo >0, vermelho negativo).
 - Comparativo da empresa ganhou a coluna **Margem**. Pesos ajustados: luva 4,5 g (caixa 0,45 kg), nobreak 6 kg.
+
+## radar-v47 — Importação: preço vendido e margem no cartão da empresa
+- Cada empresa da aba Empresas mostra, por produto (até 4): quantidade, preço médio vendido por unidade, custo importado (FOB × 2) e margem (% e R$/un, colorida). O resto fica no Comparativo.
