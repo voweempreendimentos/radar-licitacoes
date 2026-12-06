@@ -234,6 +234,9 @@ de habilitação em dia e calcular lances.
 
 - **Contatos dos leads** (fontes, nesta ordem): SICAF, Receita (BrasilAPI → minhareceita.org → cnpj.ws, se uma falhar), cadastro de empresas importado na base, o que veio na ata e, sem celular, o **site da empresa** (domínio do e-mail, exceto gmail/hotmail e escritórios de contabilidade): links de WhatsApp, telefones, e-mails do domínio e Instagram (só endereços públicos; no máximo 20 s). CNPJ com dígito verificador errado (ata) é corrigido por outro lead da mesma raiz e nome ou pelo dígito recalculado conferido na Receita. Cada card tem buscas prontas (Google, Maps, Instagram, LinkedIn).
 
+
+- **Serviços novos no catálogo**: *Gestão do contrato* (sugerido para quem venceu serviços/fornecimento), *Adesão à ata (carona)* (sugerido para quem venceu registro de preços), *Recurso e defesa administrativa* e *Radar de licitações (mensal)* — escolhíveis em qualquer lead e configuráveis em Sua oferta (preço, prazo, texto). Obra continua com *Proposta readequada*.
+
 ## 3. Arquitetura
 
 - **Node.js 22** (usa o SQLite embutido `node:sqlite`), **Express**, **Nodemailer**.

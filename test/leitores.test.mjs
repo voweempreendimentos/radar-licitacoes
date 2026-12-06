@@ -474,3 +474,11 @@ test('prospecção: se a BrasilAPI falhar, usa outra base aberta da Receita', as
     assert.equal(c.razao, 'EMPRESA TESTE LTDA'); assert.equal(c.email, 'x@empresa.com.br'); assert.deepEqual(c.telefones, ['4899887766']); assert.equal(c.uf, 'SC');
   } finally { globalThis.fetch = original; }
 });
+
+test('prospecção: serviço sugerido para quem venceu depende do objeto', async () => {
+  const p = await import('../lib/prospeccao.js');
+  assert.equal(p.classificar({ tipo: 'vencedor', objeto: 'Pavimentação asfáltica de vias urbanas' }).servico, 'readequada');
+  assert.equal(p.classificar({ tipo: 'vencedor', objeto: 'Registro de preços para aquisição de medicamentos' }).servico, 'carona');
+  assert.equal(p.classificar({ tipo: 'vencedor', objeto: 'Serviços de manutenção de ar condicionado' }).servico, 'contrato');
+  for (const k of ['contrato', 'carona', 'recurso', 'radar']) assert.ok(p.SERVICOS[k].gancho && p.SERVICOS[k].texto);
+});
