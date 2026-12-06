@@ -285,3 +285,14 @@ mark { padding: 0 .15em; background: #fef3c7; border-radius: 3px; }
 .agenda-item:first-of-type { border-top: 0; }
 .hist-item { display: flex; gap: .6rem; padding: .4rem 0; border-top: 1px dashed var(--line); }
 .hist-item > i { color: var(--brand); margin-top: 2px; }
+
+/* Raio-X da empresa (Prospecção) */
+.chip-green { background: #e8f7ee; color: #157347; border-color: #bfe6cf; }
+.raiox { border-top: 1px solid var(--line, #e5e7eb); padding-top: .75rem; }
+.raiox-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; }
+.raiox-kpis > div { background: var(--bg, #f6f7f9); border-radius: 10px; padding: .5rem .75rem; font-size: .8rem; color: var(--muted, #6b7280); }
+.raiox-kpis > div span { display: block; font-size: 1.25rem; font-weight: 700; color: var(--ink, #111827); }
+.raiox-kpis > div.quente { background: var(--amber-50, #fff7e6); }
+.raiox-item { border: 1px solid var(--line, #e5e7eb); border-radius: 10px; padding: .5rem .75rem; margin-bottom: .4rem; font-size: .82rem; }
+.raiox-item.destaque { border-color: #f5c46b; background: var(--amber-50, #fff7e6); }
+a.raiox-item:hover { border-color: var(--brand, #0f766e); }

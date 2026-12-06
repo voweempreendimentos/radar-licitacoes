@@ -280,3 +280,10 @@ test('contrato de prestação de serviços: partes, êxito e campos amarelos', a
   const vazio = await contrato({ lead, contratada: {} });
   assert.ok(vazio.faltando.includes('razão social') && vazio.faltando.includes('percentual'));
 });
+
+test('raio-x: palavras do ramo ignoram termos genéricos', async () => {
+  const { palavrasDoRamo } = await import('../lib/raiox.js');
+  const p = palavrasDoRamo(['Contratação de empresa para pavimentação asfáltica', 'Execução de pavimentação e drenagem', 'Serviços de drenagem pluvial']);
+  assert.deepEqual(p.slice(0, 2).sort(), ['drenagem', 'pavimentacao']);
+  assert.ok(!p.includes('contratacao') && !p.includes('empresa'));
+});

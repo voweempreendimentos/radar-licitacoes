@@ -427,6 +427,8 @@ app.get('/api/prospeccao/:id/pedido', ...admin(async (req, res) => {
   const { buffer, nome } = await prospeccao.pacoteReequilibrio(req.params.id);
   res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${nome}"` }).send(buffer);
 }));
+app.get('/api/prospeccao/:id/raiox', ...admin(async (req, res) => res.json(await prospeccao.raioxEmpresa(req.params.id, { forcar: req.query.forcar === '1' }))));
+app.post('/api/prospeccao/:id/raiox/reequilibrio', ...admin(async (req, res) => res.json(await prospeccao.raioxParaReequilibrio(req.params.id, req.body?.controle))));
 app.get('/api/prospeccao/:id/contrato', ...admin(async (req, res) => {
   const { buffer, nome, faltando } = await prospeccao.contratoServico(req.params.id, auth.usuarioPublico(req.usuario).empresa || {}, { honorarios: req.query.honorarios });
   res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Disposition': `attachment; filename="${nome}"`, 'X-Faltando': encodeURIComponent(faltando.join(', ')), 'Access-Control-Expose-Headers': 'X-Faltando' }).send(buffer);

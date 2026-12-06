@@ -1875,6 +1875,7 @@ async function pgProspeccao(params) {
         ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
           ${l.tipo !== 'vencedor' ? '' : `<button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>`}
+          <button class="btn btn-sm btn-ghost" data-acao="raiox" title="Contratos da empresa no PNCP (com reajuste a receber?) e licitações abertas no ramo dela, com mensagem pronta"><i class="bi bi-search"></i> Raio-X</button>
           <button class="btn btn-sm btn-ghost" data-acao="contrato" title="Contrato de prestação de serviços em Word, com os dados das duas empresas, pronto para assinar"><i class="bi bi-file-earmark-text"></i> Contrato</button>
           <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
           <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
@@ -1922,6 +1923,7 @@ async function pgProspeccao(params) {
         ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
           ${l.tipo !== 'vencedor' ? '' : `<button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>`}
+          <button class="btn btn-sm btn-ghost" data-acao="raiox" title="Contratos da empresa no PNCP (com reajuste a receber?) e licitações abertas no ramo dela, com mensagem pronta"><i class="bi bi-search"></i> Raio-X</button>
           <button class="btn btn-sm btn-ghost" data-acao="contrato" title="Contrato de prestação de serviços em Word, com os dados das duas empresas, pronto para assinar"><i class="bi bi-file-earmark-text"></i> Contrato</button>
           <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
           <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
@@ -1969,6 +1971,7 @@ async function pgProspeccao(params) {
         ${c.email ? `<span><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailInvalido === c.email ? ' <span class="badge text-bg-danger">voltou</span>' : ''}${c.emailContador ? ' <span class="chip chip-amber">contabilidade</span>' : ''}</span>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
           <button class="btn btn-sm btn-ghost" data-acao="pedido" title="Requerimento em Word, memória de cálculo em Excel e roteiro de conferência"><i class="bi bi-file-earmark-zip"></i> Pedido pronto</button>
+          <button class="btn btn-sm btn-ghost" data-acao="raiox" title="Contratos da empresa no PNCP (com reajuste a receber?) e licitações abertas no ramo dela, com mensagem pronta"><i class="bi bi-search"></i> Raio-X</button>
           <button class="btn btn-sm btn-ghost" data-acao="contrato" title="Contrato de prestação de serviços em Word, com os dados das duas empresas, pronto para assinar"><i class="bi bi-file-earmark-text"></i> Contrato</button>
           <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
           <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
@@ -2007,6 +2010,7 @@ async function pgProspeccao(params) {
         ${q ? `<a class="badge text-bg-${q[1]} text-decoration-none" href="#orcamento?id=${pv.orcamentoId}" title="${esc(q[2])}">${q[0]}${pv.diferenca != null ? ` (${pv.diferenca > 0 ? '+' : ''}${String(pv.diferenca).replace('.', ',')}%)` : ''}</a>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
           ${l.tipo !== 'vencedor' ? '' : `<button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>`}
+          <button class="btn btn-sm btn-ghost" data-acao="raiox" title="Contratos da empresa no PNCP (com reajuste a receber?) e licitações abertas no ramo dela, com mensagem pronta"><i class="bi bi-search"></i> Raio-X</button>
           <button class="btn btn-sm btn-ghost" data-acao="contrato" title="Contrato de prestação de serviços em Word, com os dados das duas empresas, pronto para assinar"><i class="bi bi-file-earmark-text"></i> Contrato</button>
           <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
           <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
@@ -2015,9 +2019,63 @@ async function pgProspeccao(params) {
       <div data-painel></div></div>`;
   };
 
+  // Raio-X: contratos da empresa no PNCP (com reajuste a receber?) + licitações abertas no ramo dela + mensagem pronta
+  const abrirRaiox = async (card, id, forcar = false) => {
+    const painel = card.querySelector('[data-painel]');
+    if (!forcar && painel.innerHTML && painel.dataset.tipo === 'raiox') { painel.innerHTML = ''; return; }
+    painel.dataset.tipo = 'raiox';
+    painel.innerHTML = `<div class="small text-muted mt-3"><span class="spinner-border spinner-border-sm"></span> Procurando os contratos da empresa no PNCP e as licitações abertas no ramo dela… (até 1 minuto)</div>`;
+    let r;
+    try { r = await api(`/api/prospeccao/${id}/raiox${forcar ? '?forcar=1' : ''}`); } catch (e) { painel.innerHTML = erro(e.message); return; }
+    const lead = dados.leads.find((x) => String(x.id) === String(id)) || {};
+    const cel = (lead.contato?.celulares || [])[0];
+    const t = r.totais, ab = r.abertas;
+    const SIT = { pendente: ['chip-amber', 'Reajuste a receber'], em_breve: ['', 'Reajuste em breve'], concedido: ['', 'Reajuste já concedido'], sem_direito: ['', 'Ainda sem reajuste (menos de 1 ano)'], encerrado: ['', 'Encerrado'] };
+    const linhaContrato = (x) => {
+      const sit = x.analise && SIT[x.analise.situacao];
+      const reaj = x.analise && ['pendente', 'em_breve'].includes(x.analise.situacao);
+      return `<div class="raiox-item ${reaj ? 'destaque' : ''}">
+        <div class="d-flex flex-wrap gap-2 align-items-baseline"><b>${esc(x.orgao)}</b><span class="text-muted">${esc(x.municipio)}/${esc(x.uf)}</span>
+          <span class="ms-auto fw-semibold">${fmtR(x.valor)}</span></div>
+        <div class="text-muted">${esc(x.objeto.slice(0, 180))}${x.objeto.length > 180 ? '…' : ''}</div>
+        <div class="d-flex flex-wrap gap-2 align-items-center mt-1">
+          <span class="chip ${x.ativo ? 'chip-green' : ''}">${x.ativo ? 'Vigente' : 'Encerrado'} · ${fmtDia(x.inicio || x.assinatura)} a ${fmtDia(x.fim)}</span>
+          ${sit ? `<span class="chip ${sit[0]}">${sit[1]}${reaj && x.analise.total ? `: ~${fmtR(x.analise.total)}` : ''}</span>` : ''}
+          <a href="${esc(x.link)}" target="_blank" rel="noopener">PNCP</a>
+          ${x.leadReeq ? `<a class="btn btn-sm btn-ghost ms-auto" href="#prospeccao?tipo=reequilibrio&lead=${x.leadReeq}"><i class="bi bi-box-arrow-up-right"></i> Ver no Reequilíbrio</a>`
+            : reaj ? `<button class="btn btn-sm btn-primary ms-auto" data-acao="rx-reeq" data-controle="${esc(x.controle)}"><i class="bi bi-graph-up-arrow"></i> Levar para o Reequilíbrio</button>` : ''}
+        </div></div>`;
+    };
+    painel.innerHTML = `<div class="raiox mt-3">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2"><b><i class="bi bi-search"></i> Raio-X da empresa</b>
+        <span class="small text-muted">${esc(r.empresa.atividade || '')}${r.empresa.cidade ? ` · ${esc(r.empresa.cidade)}/${esc(r.empresa.uf)}` : ''}</span>
+        <button class="btn btn-sm btn-ghost ms-auto" data-acao="rx-atualizar"><i class="bi bi-arrow-clockwise"></i> Atualizar</button></div>
+      <div class="raiox-kpis">
+        <div><span>${t.contratos}</span>contratos públicos${t.valor ? ` · ${fmtR(t.valor)}` : ''}</div>
+        <div><span>${t.ativos}</span>vigentes</div>
+        <div class="${t.comReajuste ? 'quente' : ''}"><span>${t.comReajuste}</span>com reajuste a receber${t.valorReajuste ? ` · ~${fmtR(t.valorReajuste)}` : ''}</div>
+        <div><span>${fmtNum(ab.total)}</span>licitações abertas no ramo${ab.uf ? ` em ${esc(ab.uf)}` : ''}${ab.totalBrasil ? ` (${fmtNum(ab.totalBrasil)} no Brasil)` : ''}</div>
+      </div>
+      ${r.mensagem ? `<div class="small fw-semibold mt-3 mb-1"><i class="bi bi-chat-text"></i> Mensagem pronta oferecendo o que apareceu</div>
+        <textarea class="form-control form-control-sm" rows="9" data-campo="rxmsg">${esc(r.mensagem)}</textarea>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          ${cel ? `<a class="btn btn-sm btn-success" data-acao="rx-wa" data-cel="${esc(celularWhats(cel) || '')}" href="#"><i class="bi bi-whatsapp"></i> Abrir no WhatsApp</a>` : ''}
+          <button class="btn btn-sm btn-ghost" data-acao="copiar" data-alvo="rxmsg"><i class="bi bi-clipboard"></i> Copiar</button></div>` : ''}
+      <div class="small fw-semibold mt-3 mb-1"><i class="bi bi-file-earmark-text"></i> Contratos no PNCP${t.analisados ? ` <span class="text-muted fw-normal">(reajuste conferido nos ${t.analisados} maiores recentes)</span>` : ''}</div>
+      ${r.erroContratos ? '<div class="small text-danger">O PNCP não respondeu agora. Clique em "Atualizar" daqui a pouco.</div>'
+        : r.contratos.length ? r.contratos.map(linhaContrato).join('') : '<div class="small text-muted">Nenhum contrato desta empresa publicado no PNCP.</div>'}
+      <div class="small fw-semibold mt-3 mb-1"><i class="bi bi-megaphone"></i> Licitações abertas para ${esc(ab.rotulo || 'o ramo dela')}${ab.total >= 3 ? ` em ${esc(ab.uf)}` : ' no Brasil'}</div>
+      ${ab.exemplos.length ? ab.exemplos.map((x) => `<a class="raiox-item d-block text-reset text-decoration-none" href="#licitacao?id=${encodeURIComponent(x.id)}">
+          <div class="d-flex gap-2"><span>${esc(x.objeto)}</span><span class="ms-auto fw-semibold text-nowrap">${x.valor ? fmtR(x.valor) : ''}</span></div>
+          <div class="text-muted">${esc(x.orgao)} · ${esc(x.municipio)}/${esc(x.uf)}${x.encerramento ? ` · até ${fmtData(x.encerramento)}` : ''}</div></a>`).join('')
+        : '<div class="small text-muted">Não achei o ramo desta empresa para buscar licitações.</div>'}
+    </div>`;
+  };
+
   const abrirMensagem = async (card, id) => {
     const painel = card.querySelector('[data-painel]');
-    if (painel.innerHTML) { painel.innerHTML = ''; return; }
+    if (painel.innerHTML && painel.dataset.tipo !== 'raiox') { painel.innerHTML = ''; return; }
+    painel.dataset.tipo = 'msg';
     painel.innerHTML = loading(80);
     const m = await api(`/api/prospeccao/${id}/mensagem`);
     const lead = dados.leads.find((x) => String(x.id) === String(id));
@@ -2066,6 +2124,15 @@ async function pgProspeccao(params) {
     const val = (c) => card.querySelector(`[data-campo="${c}"]`)?.value ?? '';
     try {
       if (b.dataset.acao === 'msg') return abrirMensagem(card, id);
+      if (b.dataset.acao === 'raiox') return abrirRaiox(card, id);
+      if (b.dataset.acao === 'rx-atualizar') return abrirRaiox(card, id, true);
+      if (b.dataset.acao === 'rx-wa') { e.preventDefault(); window.open(linkWhats(b.dataset.cel, val('rxmsg'), modoWhats()), '_blank'); return; }
+      if (b.dataset.acao === 'rx-reeq') {
+        b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo o contrato…';
+        const r = await api(`/api/prospeccao/${id}/raiox/reequilibrio`, { method: 'POST', body: { controle: b.dataset.controle } });
+        toast(r.jaExistia ? 'Esse contrato já estava no Reequilíbrio.' : 'Contrato levado para o Reequilíbrio: lá você gera o pedido pronto e o contrato de serviço.');
+        location.hash = `prospeccao?tipo=reequilibrio&lead=${r.id}`; return;
+      }
       if (b.dataset.acao === 'pedido') {
         const antes = b.innerHTML;
         b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo o contrato e montando o pedido…';
@@ -3436,7 +3503,22 @@ let pedidoInstalar = null;
 const appInstalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalar = e; const b = $('#boxApp'); if (b) montarCardApp(b); });
 window.addEventListener('appinstalled', () => { pedidoInstalar = null; toast('App instalado! Procure o ícone "Radar" na tela inicial.'); const b = $('#boxApp'); if (b) montarCardApp(b); });
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+// versão nova publicada: o service worker novo assume e a página recarrega sozinha (confere a cada 5 min e ao voltar para a aba)
+if ('serviceWorker' in navigator) {
+  const tinha = !!navigator.serviceWorker.controller;
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!tinha || recarregou) return;
+    recarregou = true;
+    const digitando = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.activeElement.value;
+    if (digitando) toast('Saiu uma versão nova do Radar. Recarregue a página (F5) quando terminar.'); else location.reload();
+  });
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then((reg) => {
+    const checar = () => reg.update().catch(() => {});
+    setInterval(checar, 5 * 60_000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checar(); });
+  }).catch(() => {}));
+}
 
 function montarCardApp(box) {
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
