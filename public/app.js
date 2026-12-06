@@ -3480,7 +3480,8 @@ async function pgCliente(params) {
           <div class="col-md-1 d-grid"><button class="btn btn-sm btn-primary">Salvar</button></div>
           <div class="col-12 small text-muted">Guarde as certidões e os atestados do cliente com a validade: o resumo diário avisa antes de vencer, e você renova antes da próxima licitação dele.</div></form>
         ${c.documentos.length ? `<div class="panel">${c.documentos.map((x, i) => `<div class="d-flex flex-wrap align-items-center gap-2 p-3 ${i ? 'border-top' : ''}" data-doc="${x.id}">
-            <div class="flex-grow-1"><b>${esc(x.tipoNome)}</b> ${x.descricao ? `<span class="text-muted small">· ${esc(x.descricao)}</span>` : ''}
+            <div class="flex-grow-1" data-titulo><b>${esc(x.tipoNome)}</b> ${x.descricao ? `<span class="text-muted small">· ${esc(x.descricao)}</span>` : ''}
+              <button class="btn btn-sm btn-link p-0 ms-1 align-baseline" data-editar-doc title="Editar o tipo e a descrição"><i class="bi bi-pencil"></i></button>
               ${x.temArquivo ? `<div class="small"><a href="/api/clientes/${c.id}/documentos/${x.id}/arquivo?ver=1" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> ${esc(x.nomeOriginal || 'arquivo')}</a></div>` : ''}</div>
             ${x.temArquivo && (x.zip || x.tipo === 'outro') ? `<button class="btn btn-sm btn-primary" data-organizar title="Lê o arquivo e organiza (ZIP vira um documento para cada arquivo)"><i class="bi bi-magic"></i> Ler e organizar</button>` : ''}
             <input class="form-control form-control-sm" style="width:auto" type="date" value="${esc(x.validade || '')}" data-validade>
@@ -3533,11 +3534,28 @@ async function pgCliente(params) {
         if (!r.ok) { alert(d.erro || 'Não foi possível salvar'); return; }
         atualizar(d);
       });
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.closest('[data-ed-desc]')) { e.preventDefault(); e.target.closest('[data-doc]').querySelector('[data-ed-salvar]').click(); } });
       el.addEventListener('change', async (e) => {
         const v = e.target.closest('[data-validade]'); if (!v) return;
         atualizar(await api(`/api/clientes/${c.id}/documentos/${v.closest('[data-doc]').dataset.doc}`, { method: 'PUT', body: { validade: v.value } }));
       });
       el.addEventListener('click', async (e) => {
+        const ed = e.target.closest('[data-editar-doc]');
+        if (ed) {
+          const linha = ed.closest('[data-doc]'), x = c.documentos.find((d) => String(d.id) === linha.dataset.doc);
+          linha.querySelector('[data-titulo]').innerHTML = `<div class="d-flex flex-wrap gap-2 align-items-center">
+            <select class="form-select form-select-sm" style="width:auto" data-ed-tipo>${Object.entries(td).map(([k, t]) => `<option value="${k}" ${k === x.tipo ? 'selected' : ''}>${esc(t.nome)}</option>`).join('')}</select>
+            <input class="form-control form-control-sm" style="max-width:320px" data-ed-desc maxlength="200" value="${esc(x.descricao || '')}" placeholder="Descrição">
+            <button class="btn btn-sm btn-primary" data-ed-salvar>Salvar</button><button class="btn btn-sm btn-ghost" data-ed-cancelar>Cancelar</button></div>
+            ${x.temArquivo ? `<div class="small mt-1"><a href="/api/clientes/${c.id}/documentos/${x.id}/arquivo?ver=1" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> ${esc(x.nomeOriginal || 'arquivo')}</a></div>` : ''}`;
+          linha.querySelector('[data-ed-desc]').focus();
+          return;
+        }
+        if (e.target.closest('[data-ed-cancelar]')) return atualizar(c);
+        if (e.target.closest('[data-ed-salvar]')) {
+          const linha = e.target.closest('[data-doc]');
+          return atualizar(await api(`/api/clientes/${c.id}/documentos/${linha.dataset.doc}`, { method: 'PUT', body: { tipo: linha.querySelector('[data-ed-tipo]').value, descricao: linha.querySelector('[data-ed-desc]').value } }));
+        }
         const og = e.target.closest('[data-organizar]');
         if (og) {
           og.disabled = true; og.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo…';
