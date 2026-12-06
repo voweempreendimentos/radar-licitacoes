@@ -4487,8 +4487,8 @@ function impJob(j) {
 
 async function impEmpresas(params) {
   const viva = paginaViva();
-  const f = { uf: params.uf || '', produto: params.produto || '', status: params.status || '', q: params.q || '', todas: params.todas === '1', ordem: params.ordem || 'mesa' };
-  let r; try { r = await api(`/api/importacao/empresas?${new URLSearchParams({ uf: f.uf, produto: f.produto, status: f.status, q: f.q, todas: f.todas ? '1' : '', ordem: f.ordem })}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  const f = { uf: params.uf || '', produto: params.produto || '', status: params.status || '', q: params.q || '', todas: params.todas === '1', ordem: params.ordem || 'mesa', excluidas: params.excluidas === '1' };
+  let r; try { r = await api(`/api/importacao/empresas?${new URLSearchParams({ uf: f.uf, produto: f.produto, status: f.status, q: f.q, todas: f.todas ? '1' : '', ordem: f.ordem, excluidas: f.excluidas ? '1' : '' })}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
   if (!viva()) return;
   const opt = (o, v) => Object.entries(o).map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
   const ufs = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
@@ -4507,17 +4507,20 @@ async function impEmpresas(params) {
         <select class="form-select form-select-sm" style="width:auto" name="status"><option value="">Todos os status</option>${opt(IMP_STATUS, f.status)}</select>
         <select class="form-select form-select-sm" style="width:auto" name="ordem" title="Ordenar">${opt({ mesa: 'Ordenar: mais dinheiro na mesa', vendeu: 'Ordenar: quem mais vendeu', margem: 'Ordenar: maior margem', vendas: 'Ordenar: mais vendas', recente: 'Ordenar: venda mais recente' }, f.ordem)}</select>
         <label class="small d-flex align-items-center gap-1"><input type="checkbox" name="todas" ${f.todas ? 'checked' : ''}> Mostrar também quem já importa</label>
+        <label class="small d-flex align-items-center gap-1"><input type="checkbox" name="excluidas" ${f.excluidas ? 'checked' : ''}> Ver excluídas</label>
         <button class="btn btn-sm btn-ghost"><i class="bi bi-funnel"></i> Filtrar</button>
         <button type="button" class="btn btn-sm btn-primary ms-auto" id="impProcurar"><i class="bi bi-search"></i> Buscar mais vendas no PNCP</button>
       </form>
       <div class="small text-muted mt-2" id="impJob"></div>
     </div>
     <details class="panel p-3 mb-3" id="impAuto"><summary class="fw-semibold"><i class="bi bi-envelope-paper"></i> Envio automático de e-mail <span class="badge ms-1" id="impAutoSelo"></span></summary><div class="mt-2" id="impAutoCorpo">${loading(60)}</div></details>
-    <div class="small text-muted mb-2">Empresas com "import", "export" ou "trading" no nome, e as que você marcar como "já importa", ficam escondidas. A lista oficial de importadoras por CNPJ não é mais pública, então confirme na conversa.</div>
+    <div class="small text-muted mb-2 d-flex flex-wrap align-items-center gap-2"><span class="flex-grow-1">Quem <b>provavelmente já importa</b> fica escondido: nome com import/export/trading ou atividade de importação na Receita, e as que você marcar como "já importa". <span class="badge text-bg-warning">pode importar</span> = vende quase pelo custo de importar. O sistema consulta a Receita de 15 empresas por hora sozinho. A lista oficial de importadoras por CNPJ não é mais pública, então confirme na conversa.</span>
+      <button type="button" class="btn btn-sm btn-ghost" id="impVerificar"><i class="bi bi-search"></i> Verificar agora</button></div>
     <div id="impLista">${r.empresas.length ? r.empresas.map(impCartao).join('') : `<div class="panel p-4 text-center text-muted">Nenhuma empresa ainda. Clique em <b>Buscar mais vendas no PNCP</b>: o sistema lê as licitações encerradas dos produtos do catálogo e encontra quem venceu.</div>`}</div>`;
   impJob(r.job);
   $('#impFiltro [name="ordem"]').addEventListener('change', () => $('#impFiltro').requestSubmit());
-  $('#impFiltro').addEventListener('submit', (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); location.hash = `importacao?${new URLSearchParams({ ...d, todas: d.todas ? '1' : '' })}`; });
+  $('#impFiltro').addEventListener('submit', (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); location.hash = `importacao?${new URLSearchParams({ ...d, todas: d.todas ? '1' : '', excluidas: d.excluidas ? '1' : '' })}`; });
+  $('#impVerificar')?.addEventListener('click', async (e) => { e.target.disabled = true; try { await api('/api/importacao/verificar', { method: 'POST' }); toast('Consultando a Receita de até 40 empresas em segundo plano. Atualize a lista em alguns minutos.'); } catch (x) { toast(x.message); e.target.disabled = false; } });
   const acompanhar = async () => { if (!viva()) return; const j = await api('/api/importacao/job').catch(() => null); impJob(j); if (j?.rodando) setTimeout(acompanhar, 3000); else if (j?.vendas) toast(`Busca concluída: ${j.vendas} vendas novas. Atualize a lista (F5).`); };
   if (r.job?.rodando) setTimeout(acompanhar, 3000);
   $('#impProcurar').addEventListener('click', async () => { impJob(await api('/api/importacao/procurar', { method: 'POST', body: { produtos: f.produto ? [f.produto] : [], uf: f.uf } })); setTimeout(acompanhar, 2000); });
@@ -4561,13 +4564,20 @@ async function impAutoPainel() {
   });
 }
 
+function impSelos(e) {
+  const i = e.importa || {}, dica = esc((i.motivos || []).join(' · '));
+  return (i.nivel === 'provavel' && !e.jaImporta ? `<span class="badge text-bg-secondary" title="${dica}">provável importadora</span> ` : '')
+    + (i.nivel === 'possivel' ? `<span class="badge text-bg-warning" title="${dica}">pode importar</span> ` : '')
+    + (i.fabricante ? `<span class="badge text-bg-light" title="${esc(e.contato?.atividade || '')}">fabricante</span> ` : '');
+}
+
 function impCartao(e) {
   const c = e.contato || {};
   const tel = (c.celulares || [])[0];
   return `<div class="panel p-3 mb-2" data-imp="${e.cnpj}">
     <div class="d-flex flex-wrap gap-3 align-items-start">
       <div class="flex-grow-1" style="min-width:260px">
-        <div class="fw-semibold">${esc(c.fantasia || e.empresa)} ${e.porte ? `<span class="badge text-bg-light">${esc(e.porte)}</span>` : ''} ${e.jaImporta ? '<span class="badge text-bg-secondary">já importa</span>' : e.pareceImportadora ? '<span class="badge text-bg-secondary">parece importadora</span>' : ''}</div>
+        <div class="fw-semibold">${esc(c.fantasia || e.empresa)} ${e.porte ? `<span class="badge text-bg-light">${esc(e.porte)}</span>` : ''} ${e.excluida ? '<span class="badge text-bg-dark">excluída</span> ' : ''}${e.jaImporta ? '<span class="badge text-bg-secondary">já importa</span> ' : ''}${impSelos(e)}</div>
         <div class="small text-muted">CNPJ ${esc(e.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'))} · ${esc(e.ufs)} · ${fmtNum(e.vendas)} vendas para ${fmtNum(e.orgaos)} órgão(s) · última em ${esc(String(e.ultima || '').split('-').reverse().join('/'))}</div>
         <div class="small mt-1">Vendeu <b>${fmtR(e.faturamento)}</b> ao governo nestes produtos:</div>
         <div class="d-flex flex-column gap-1 mt-1">${e.produtos.slice(0, 4).map((p) => { const cor = p.conferir || p.margemPct == null ? 'text-muted' : p.margemPct >= 30 ? 'text-success' : p.margemPct > 0 ? 'text-warning' : 'text-danger';
@@ -4589,6 +4599,7 @@ function impCartao(e) {
       ${e.funil ? `<a class="btn btn-sm btn-outline-primary" href="#funil?etapa=${['fechado', 'perdido'].includes(e.funil.etapa) ? e.funil.etapa : 'ativos'}&abrir=${e.funil.leadId}"><i class="bi bi-funnel"></i> No Funil${e.funil.etapaNome ? `: ${esc(e.funil.etapaNome)}` : ''}</a>`
         : '<button class="btn btn-sm btn-outline-primary" data-imp-acao="funil"><i class="bi bi-funnel"></i> Levar para o Funil</button>'}
       <button class="btn btn-sm btn-ghost" data-imp-acao="importa">${e.jaImporta ? '<i class="bi bi-arrow-counterclockwise"></i> Não importa' : '<i class="bi bi-airplane"></i> Já importa'}</button>
+      <button class="btn btn-sm btn-ghost ${e.excluida ? '' : 'text-danger'}" data-imp-acao="excluir" title="${e.excluida ? 'Voltar para a lista' : 'Tirar da lista (dá para ver em “Ver excluídas”)'}">${e.excluida ? '<i class="bi bi-arrow-counterclockwise"></i> Restaurar' : '<i class="bi bi-trash"></i> Excluir'}</button>
       <select class="form-select form-select-sm ms-auto" style="width:auto" data-imp-status="${e.cnpj}">${Object.entries(IMP_STATUS).map(([k, n]) => `<option value="${k}" ${k === e.status ? 'selected' : ''}>${n}</option>`).join('')}</select>
     </div>
     <div data-imp-painel></div>
@@ -4644,6 +4655,11 @@ async function impAcoes(ev) {
       const c = await api(`/api/importacao/empresas/${cnpj}/contato`, { method: 'POST' });
       toast(c.email || c.telefones?.length ? 'Contato encontrado' : 'A Receita não tem e-mail nem telefone desta empresa');
       const e = await api(`/api/importacao/empresas/${cnpj}`); card.outerHTML = impCartao(e);
+    } else if (acao === 'excluir') {
+      const excluir = !b.textContent.includes('Restaurar');
+      if (excluir && !confirm('Excluir esta empresa da lista? Ela não recebe e-mail automático (dá para restaurar em “Ver excluídas”).')) return;
+      await api(`/api/importacao/empresas/${cnpj}`, { method: 'PUT', body: { excluida: excluir } });
+      card.remove(); toast(excluir ? 'Empresa excluída da lista' : 'Empresa de volta na lista');
     } else if (acao === 'funil') {
       b.disabled = true;
       await api(`/api/importacao/empresas/${cnpj}/funil`, { method: 'POST' });
@@ -4666,9 +4682,15 @@ async function impProdutos() {
     margem: ['Maior margem (%)', (a, b) => Number(a.conferir) - Number(b.conferir) || (b.margemPct ?? -1e9) - (a.margemPct ?? -1e9)], margemUn: ['Maior margem (R$ por unidade)', (a, b) => Number(a.conferir) - Number(b.conferir) || (b.margemUnit ?? -1e12) - (a.margemUnit ?? -1e12)],
     empresas: ['Mais empresas vendendo', (a, b) => b.empresas - a.empresas || b.faturamento - a.faturamento], nome: ['Nome (A–Z)', (a, b) => a.nome.localeCompare(b.nome)] };
   r.produtos.sort((ORD[ordem] || ORD.vendeu)[1]);
+  let verExcl = false; try { verExcl = sessionStorage.getItem('radar-imp-excl') === '1'; } catch { /* sem armazenamento */ }
+  const nExcl = r.produtos.filter((p) => p.excluido).length;
+  if (verExcl && !nExcl) verExcl = false; // restaurou o último: volta ao catálogo
+  r.produtos = r.produtos.filter((p) => !!p.excluido === verExcl);
   $('#corpo').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><label class="small text-muted" for="impOrdem">Ordenar por</label>
       <select class="form-select form-select-sm" style="width:auto" id="impOrdem">${Object.entries(ORD).map(([k, [n]]) => `<option value="${k}" ${k === ordem ? 'selected' : ''}>${n}</option>`).join('')}</select>
-      <label class="small d-flex align-items-center gap-1 ms-2"><input type="checkbox" id="impSoMargem" ${r.soMargem ? 'checked' : ''}> Só com margem positiva</label></div>
+      <label class="small d-flex align-items-center gap-1 ms-2"><input type="checkbox" id="impSoMargem" ${r.soMargem ? 'checked' : ''}> Só com margem positiva</label>
+      ${nExcl || verExcl ? `<button class="btn btn-sm btn-ghost ms-auto" id="impVerExcl">${verExcl ? '<i class="bi bi-arrow-left"></i> Voltar ao catálogo' : `<i class="bi bi-trash"></i> Excluídos (${nExcl})`}</button>` : ''}</div>
+    ${verExcl ? '<div class="alert alert-secondary small py-2">Produtos excluídos: não entram na busca do PNCP nem nas contas das empresas. Clique em <b>Restaurar</b> para voltar.</div>' : ''}
     <div class="panel p-3 mb-3 small">
       <b>Como o preço China é calculado:</b> média do que as empresas brasileiras pagaram por kg ao importar esse NCM da China (Comex Stat/MDIC, ${esc(r.produtos.find((p) => p.preco?.periodo)?.preco.periodo || 'últimos 12 meses')}) × peso típico do produto. <b>Preço médio vendido</b> = média do que os órgãos pagaram por unidade nas licitações (12 meses); <b>margem</b> = quanto desse preço sobra depois do valor no Brasil (FOB × 2).
       Quando você coloca a <b>sua cotação FOB</b> (US$ por unidade), ela substitui a média. <b>No Brasil = FOB × ${r.multiplicador}</b>. Dólar PTAX R$ ${Number(r.cambio.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}${r.cambio.data ? ` (${esc(r.cambio.data)})` : ''}.
@@ -4687,16 +4709,25 @@ async function impProdutos() {
         <td><input class="form-control form-control-sm" data-c="fobCotado" inputmode="decimal" placeholder="vazio = média" value="${p.fobCotado ?? ''}"></td>
         <td><input class="form-control form-control-sm" data-c="fornecedor" placeholder="nome, contato, link…" value="${esc(p.fornecedor)}"></td>
         <td class="text-end text-nowrap">${p.vendas ? `${fmtNum(p.vendas)} · ${fmtNum(p.empresas)} empresas<div class="text-muted">${fmtCompacto(p.faturamento)}</div>` : '—'}</td>
-        <td><button class="btn btn-sm btn-ghost" data-salvar title="Salvar"><i class="bi bi-check2"></i></button></td></tr>`).join('')}</tbody></table></div>`;
-  $('#corpo').addEventListener('click', async (e) => {
+        <td class="text-nowrap">${p.excluido ? '<button class="btn btn-sm btn-ghost" data-excluir="0" title="Restaurar"><i class="bi bi-arrow-counterclockwise"></i> Restaurar</button>'
+          : '<button class="btn btn-sm btn-ghost" data-salvar title="Salvar"><i class="bi bi-check2"></i></button><button class="btn btn-sm btn-ghost text-danger" data-excluir="1" title="Excluir produto"><i class="bi bi-trash"></i></button>'}</td></tr>`).join('') || `<tr><td colspan="13" class="text-center text-muted p-3">${verExcl ? 'Nenhum produto excluído.' : 'Nenhum produto.'}</td></tr>`}</tbody></table></div>`;
+  $('#impVerExcl')?.addEventListener('click', () => { try { sessionStorage.setItem('radar-imp-excl', verExcl ? '' : '1'); } catch { /* sem armazenamento */ } impProdutos(); });
+  $('#corpo').onclick = async (e) => { // onclick (e não addEventListener): a tela é redesenhada a cada salvar, sem acumular cliques
+    const x = e.target.closest('[data-excluir]');
+    if (x) {
+      const tr = x.closest('[data-prod]'), excluir = x.dataset.excluir === '1', nome = $('.imp-fixo', tr)?.textContent || '';
+      if (excluir && !confirm(`Excluir "${nome}" do catálogo? Ele sai da busca e das contas das empresas (dá para restaurar em "Excluídos").`)) return;
+      try { await api(`/api/importacao/produtos/${tr.dataset.prod}`, { method: 'PUT', body: { excluido: excluir } }); toast(excluir ? 'Produto excluído' : 'Produto restaurado'); impProdutos(); } catch (er) { toast(er.message); }
+      return;
+    }
     const b = e.target.closest('[data-salvar]'); if (!b) return;
     const tr = b.closest('[data-prod]');
     try {
       await api(`/api/importacao/produtos/${tr.dataset.prod}`, { method: 'PUT', body: { ativo: $('[data-c="ativo"]', tr).checked, fobCotado: $('[data-c="fobCotado"]', tr).value, fornecedor: $('[data-c="fornecedor"]', tr).value } });
       toast('Salvo'); impProdutos();
-    } catch (x) { toast(x.message); }
-  });
-  $('#corpo').addEventListener('change', (e) => { if (e.target.matches('[data-c="ativo"]')) e.target.closest('tr').querySelector('[data-salvar]').click(); });
+    } catch (er) { toast(er.message); }
+  };
+  $('#corpo').onchange = (e) => { if (e.target.matches('[data-c="ativo"]')) e.target.closest('tr').querySelector('[data-salvar]')?.click(); };
   $('#impOrdem').addEventListener('change', (e) => { try { localStorage.setItem('radar-imp-ordem', e.target.value); } catch { /* sem armazenamento */ } impProdutos(); });
   const filtrarMargem = () => { const so = $('#impSoMargem').checked; document.querySelectorAll('[data-prod]').forEach((tr) => { tr.style.display = so && !(Number(tr.dataset.margem) > 0) ? 'none' : ''; }); try { localStorage.setItem('radar-imp-somargem', so ? '1' : ''); } catch { /* sem armazenamento */ } };
   try { $('#impSoMargem').checked = localStorage.getItem('radar-imp-somargem') === '1'; } catch { /* sem armazenamento */ }

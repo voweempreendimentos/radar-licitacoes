@@ -758,3 +758,36 @@ test('importação → funil: resposta leva a empresa ao Funil sozinha; lembrete
   db.prepare("DELETE FROM imp_vendas WHERE licitacao_id LIKE 'TESTE-%'").run();
   db.prepare("DELETE FROM config WHERE chave IN ('imp_auto', 'imp_dolar')").run();
 });
+
+test('importação: sinais de quem já importa, excluir produto e empresa', async () => {
+  const imp = await import('../lib/importacao.js');
+  const { db, setConfig } = await import('../lib/db.js');
+  assert.equal(imp.sinaisImportacao('ABC COMERCIO LTDA', { razao: 'ABC IMPORTADORA LTDA' }).nivel, 'provavel');
+  assert.equal(imp.sinaisImportacao('XYZ LTDA', { atividade: 'Comércio atacadista de mercadorias em geral, sem predominância de alimentos' }).nivel, 'provavel');
+  assert.equal(imp.sinaisImportacao('XYZ LTDA', { atividade: 'Fabricação de móveis com predominância de madeira' }).fabricante, true);
+  const barato = [{ custoMedio: 95, quantidade: 10, faturamento: 1000, conferir: false, china: { fonte: 'comex' } }];
+  assert.equal(imp.sinaisImportacao('XYZ LTDA', null, barato).nivel, 'possivel');
+  assert.equal(imp.sinaisImportacao('XYZ LTDA', null, [{ ...barato[0], custoMedio: 40 }]).nivel, null);
+
+  setConfig('imp_dolar', JSON.stringify({ valor: 5, data: 'x', em: Date.now() }));
+  const A = '55555555000191';
+  db.prepare("INSERT INTO imp_vendas (produto, licitacao_id, numero, cnpj, fornecedor, unidade, quantidade, valor_unit, valor_total, orgao, uf, data) VALUES ('cadeira_escritorio', 'TESTE-X1', 1, ?, 'MOVEIS GAMA LTDA', 'UN', 10, 900, 9000, 'P', 'SC', date('now'))").run(A);
+  imp.atualizarEmpresa(A, { status: 'contatado' });
+  db.prepare('UPDATE imp_empresas SET lead_id = 77 WHERE cnpj = ?').run(A);
+  imp.atualizarEmpresa(A, { notas: 'x' }); // não pode apagar o vínculo com o Funil
+  assert.equal(db.prepare('SELECT lead_id FROM imp_empresas WHERE cnpj = ?').get(A).lead_id, 77);
+  assert.equal((await imp.empresas({ q: A })).empresas.length, 1);
+  imp.atualizarEmpresa(A, { excluida: true });
+  assert.equal((await imp.empresas({ q: A })).empresas.length, 0);
+  assert.equal((await imp.empresas({ q: A, excluidas: true })).empresas.length, 1);
+  imp.atualizarEmpresa(A, { excluida: false });
+  imp.salvarProduto('cadeira_escritorio', { excluido: true });
+  assert.equal((await imp.empresas({ q: A })).empresas.length, 0); // produto excluído sai das contas
+  assert.equal((await imp.catalogo()).produtos.find((p) => p.chave === 'cadeira_escritorio').excluido, true);
+  imp.salvarProduto('cadeira_escritorio', { excluido: false });
+  assert.equal((await imp.empresas({ q: A })).empresas.length, 1);
+  db.prepare("DELETE FROM imp_produtos WHERE chave = 'cadeira_escritorio'").run();
+  db.prepare('DELETE FROM imp_empresas WHERE cnpj = ?').run(A);
+  db.prepare("DELETE FROM imp_vendas WHERE licitacao_id LIKE 'TESTE-%'").run();
+  db.prepare("DELETE FROM config WHERE chave = 'imp_dolar'").run();
+});

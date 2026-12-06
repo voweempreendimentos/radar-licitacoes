@@ -465,7 +465,7 @@ app.post('/api/marketing/publicar-agora', ...admin(async (req, res) => res.json(
 app.delete('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketing.excluirCampanha(req.usuario.id, req.params.id))));
 /* ---------- Importação: empresas que vendem ao governo produtos importáveis ---------- */
 app.get('/api/importacao/empresas', ...admin(async (req, res) => res.json(await importacao.empresas({ uf: String(req.query.uf || ''), produto: String(req.query.produto || ''), status: String(req.query.status || ''),
-  q: String(req.query.q || '').slice(0, 80), ocultarImportadoras: req.query.todas !== '1', meses: Number(req.query.meses) || 12, ordem: String(req.query.ordem || 'mesa') }))));
+  q: String(req.query.q || '').slice(0, 80), ocultarImportadoras: req.query.todas !== '1', meses: Number(req.query.meses) || 12, ordem: String(req.query.ordem || 'mesa'), excluidas: req.query.excluidas === '1' }))));
 app.get('/api/importacao/catalogo', ...admin(async (req, res) => res.json(await importacao.catalogo())));
 app.put('/api/importacao/produtos/:chave', ...admin((req, res) => res.json(importacao.salvarProduto(req.params.chave, req.body || {}))));
 app.post('/api/importacao/procurar', ...admin((req, res) => {
@@ -476,6 +476,7 @@ app.post('/api/importacao/procurar', ...admin((req, res) => {
 app.get('/api/importacao/job', ...admin((req, res) => res.json(importacao.job)));
 app.get('/api/importacao/auto', ...admin(async (req, res) => res.json({ ...importacao.estadoAuto(), fila: (await importacao.filaAuto()).length, caixa: { configurada: caixa.caixaConfigurada(), erro: caixa.estado.erro, ultima: caixa.estado.ultima } })));
 app.put('/api/importacao/auto', ...admin(async (req, res) => res.json({ ...importacao.salvarAuto(req.body || {}), fila: (await importacao.filaAuto()).length })));
+app.post('/api/importacao/verificar', ...admin((req, res) => { importacao.verificarEmpresas(40).catch(() => {}); res.json({ ok: true, ...importacao.verificacao }); }));
 app.post('/api/importacao/empresas/:cnpj/funil', ...admin(async (req, res) => res.json(await importacao.levarParaFunil(req.params.cnpj))));
 app.post('/api/importacao/auto/agora', ...admin(async (req, res) => res.json(await importacao.envioAutomatico(`${req.protocol}://${req.get('host')}`, { ignorarHorario: true }))));
 // Backup dos seus dados (cópia diária no volume + ZIP para baixar)
@@ -663,6 +664,8 @@ app.listen(PORT, () => {
   };
   setTimeout(rodarImportacao, 25 * 60_000);
   setInterval(rodarImportacao, 3600_000);
+  // Importação: consulta a Receita de até 15 empresas por hora (reconhece quem já importa e deixa o e-mail pronto)
+  setInterval(() => { if (!process.env.IMPORTACAO_DESLIGADA) importacao.verificarEmpresas(15).catch((e) => console.error('[importacao] verificar', e.message)); }, 3600_000);
   // Backup: uma cópia por dia dos seus dados (guarda as últimas 14)
   setTimeout(() => backup.copiaDiaria(), 10 * 60_000);
   setInterval(() => backup.copiaDiaria(), 6 * 3600_000);
