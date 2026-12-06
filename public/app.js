@@ -569,7 +569,7 @@ function mktDesenhar(cv, o, t) {
     ctx.save(); ctx.globalAlpha = o.tema === 'claro' ? 0.10 : 0.13; ctx.fillStyle = T.destaque; ctx.font = `${tam}px bootstrap-icons`; ctx.textBaseline = 'alphabetic';
     ctx.fillText(mktIcone(assunto), W - tam * 0.92, (story ? 160 : 40) + tam * 0.95); ctx.restore();
   }
-  const cabe = (t, peso, tam, larg = LW) => { let z = tam; fonte(peso, z); while (z > 40 && ctx.measureText(t).width > larg) { z -= 4; fonte(peso, z); } return z; };
+  const cabe = (t, peso, tam, larg = LW, min = 40) => { let z = tam; fonte(peso, z); while (z > min && ctx.measureText(t).width > larg) { z -= 4; fonte(peso, z); } return z; };
   const texto = (t, x, yy, cor) => { ctx.fillStyle = cor; ctx.fillText(t, x, yy); };
   const tag = (t) => entra(() => { fonte(700, 30); const w = ctx.measureText(t).width + 48; ctx.fillStyle = T.tag; mktRet(ctx, P, y, w, 58, 29); ctx.fill(); texto(t, P + 24, y + 40, T.tagTexto); y += 58 + 48; });
   const bloco = (t, peso, tam, cor, max, entre = 1.18) => entra(() => { fonte(peso, tam); for (const l of mktLinhas(ctx, t, LW, max)) { y += tam; texto(l, P, y, cor); y += tam * (entre - 1); } });
@@ -584,34 +584,57 @@ function mktDesenhar(cv, o, t) {
     fonte(600, 30); yy += 50; texto([o.marca, o.contato].filter(Boolean).join('  ·  '), P, yy, T.suave);
   });
   // cartão: valor grande no topo (o que chama atenção), o que é em seguida, cidade e prazo embaixo
+  // quantas licitações cabem: normal (cartões grandes), compacto (cartões menores) ou lista (uma linha por licitação)
+  const dens = o.densidade || 'normal';
+  const icone = (x, cx, cy, r) => {
+    ctx.save(); ctx.globalAlpha = 0.18; ctx.fillStyle = T.destaque; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.fillStyle = T.destaque; ctx.font = `${Math.round(r * 1.05)}px bootstrap-icons`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(mktIcone(x.objeto), cx, cy + 3); ctx.restore();
+  };
   const cartoes = (lista, meta) => {
+    if (dens === 'lista') {
+      // tabela: valor à esquerda (coluna fixa), o que é + cidade/prazo à direita
+      const cv1 = 330, h = 82;
+      for (const [k, x] of lista.entries()) {
+        if (y + h > limite + 40) break;
+        entra(() => {
+          if (k % 2 === 0) { ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 16); ctx.fill(); }
+          const valor = mktValor(x.valor);
+          if (valor) { cabe(valor, 800, 38, cv1 - 44, 24); texto(valor, P + 20, y + 54, T.destaque); } else { fonte(600, 24); texto('valor sigiloso', P + 20, y + 52, T.suave); }
+          fonte(600, 25); const l1 = mktLinhas(ctx, mktCurto(x.objeto, 90), LW - cv1 - 24, 1)[0] || '';
+          texto(l1, P + cv1, y + 36, T.texto);
+          fonte(500, 21); texto(meta(x), P + cv1, y + 66, T.suave);
+        });
+        y += h + 6;
+      }
+      return;
+    }
+    const c = dens === 'compacto';
+    const tv = c ? 44 : 58, to = c ? 28 : 32, tm = c ? 23 : 27, nl = c ? 1 : 2, r = c ? 34 : 46;
     for (const x of lista) {
       const valor = mktValor(x.valor);
-      fonte(600, 32); const linhas = mktLinhas(ctx, mktCurto(x.objeto, 140), LW - 72 - 104, 2);
-      const h = 30 + (valor ? 66 : 0) + linhas.length * 40 + 50;
-      if (y + h > limite) break;
+      fonte(600, to); const linhas = mktLinhas(ctx, mktCurto(x.objeto, 140), LW - 72 - r * 2 - 12, nl);
+      const h = (c ? 20 : 30) + (valor ? tv + 8 : 0) + linhas.length * (to + 8) + (c ? 40 : 50);
+      if (y + h > limite + (c ? 40 : 0)) break;
       entra(() => {
-        ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 24); ctx.fill();
-        ctx.fillStyle = T.destaque; mktRet(ctx, P, y, 12, h, 6); ctx.fill();
-        let yy = y + 26;
-        if (valor) { cabe(valor, 800, 58, LW - 72 - 104); yy += 54; texto(valor, P + 40, yy, T.destaque); yy += 12; }
-        fonte(600, 32); for (const l of linhas) { yy += 36; texto(l, P + 40, yy, T.texto); yy += 4; }
-        fonte(500, 27); texto(meta(x), P + 40, yy + 40, T.suave);
-        // ícone do produto/serviço à direita
-        const cx = P + LW - 30 - 44, cy = y + h / 2;
-        ctx.save(); ctx.globalAlpha = 0.18; ctx.fillStyle = T.destaque; ctx.beginPath(); ctx.arc(cx, cy, 46, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-        ctx.save(); ctx.fillStyle = T.destaque; ctx.font = '48px bootstrap-icons'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(mktIcone(x.objeto), cx, cy + 3); ctx.restore();
+        ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, c ? 18 : 24); ctx.fill();
+        ctx.fillStyle = T.destaque; mktRet(ctx, P, y, c ? 10 : 12, h, 6); ctx.fill();
+        let yy = y + (c ? 18 : 26);
+        if (valor) { cabe(valor, 800, tv, LW - 72 - r * 2 - 12); yy += tv * 0.93; texto(valor, P + 36, yy, T.destaque); yy += c ? 6 : 12; }
+        fonte(600, to); for (const l of linhas) { yy += to + 4; texto(l, P + 36, yy, T.texto); yy += 4; }
+        fonte(500, tm); texto(meta(x), P + 36, yy + (c ? 32 : 40), T.suave);
+        icone(x, P + LW - 30 - r, y + h / 2, r);
       });
-      y += h + 18;
+      y += h + (c ? 12 : 18);
     }
   };
   const D = o.dados || {}, onde = D.uf ? `em ${D.uf}` : 'no Brasil';
   if (o.modelo === 'semana') {
     tag(o.titulo || 'OPORTUNIDADES ABERTAS');
-    entra((e) => { fonte(800, story ? 220 : 190); y += story ? 190 : 160; texto(fmtNum(Math.round((D.total || 0) * e)), P, y, T.destaque); y += 24; });
-    bloco(`licitações abertas para ${D.rotulo} ${onde}`, 700, 50, T.texto, 3);
-    y += 18; bloco([D.valorTotal ? `${mktValor(D.valorTotal)} em disputa` : '', D.fechamSemana ? `${fmtNum(D.fechamSemana)} fecham em ${D.dias} dias` : ''].filter(Boolean).join('  ·  '), 600, 34, T.suave, 2);
-    y += 40; cartoes(D.exemplos || [], (x) => [mktCidade(x), x.encerramento ? `propostas até ${mktDia(x.encerramento)}` : ''].filter(Boolean).join('  ·  '));
+    const big = dens === 'normal' ? (story ? 220 : 190) : (story ? 170 : 130);
+    entra((e) => { fonte(800, big); y += big * 0.85; texto(fmtNum(Math.round((D.total || 0) * e)), P, y, T.destaque); y += 24; });
+    bloco(`licitações abertas para ${D.rotulo} ${onde}`, 700, dens === 'normal' ? 50 : 40, T.texto, dens === 'normal' ? 3 : 2);
+    y += dens === 'normal' ? 18 : 8; bloco([D.valorTotal ? `${mktValor(D.valorTotal)} em disputa` : '', D.fechamSemana ? `${fmtNum(D.fechamSemana)} fecham em ${D.dias} dias` : ''].filter(Boolean).join('  ·  '), 600, 34, T.suave, 2);
+    y += dens === 'normal' ? 40 : 24; cartoes(D.exemplos || [], (x) => [mktCidade(x), x.encerramento ? `propostas até ${mktDia(x.encerramento)}` : ''].filter(Boolean).join('  ·  '));
   } else if (o.modelo === 'destaque') {
     const x = o.lic || {};
     tag(o.titulo || 'LICITAÇÃO ABERTA');
@@ -625,10 +648,10 @@ function mktDesenhar(cv, o, t) {
     if (D.valorFechando) {
       const pv = mktPartes(D.valorFechando);
       const final = `R$ ${(D.valorFechando / pv.d).toLocaleString('pt-BR', { minimumFractionDigits: pv.casas, maximumFractionDigits: pv.casas })}${pv.u ? ` ${pv.u}` : ''}`;
-      entra((e) => { const z = cabe(final, 800, story ? 150 : 124); y += z * 0.92; texto(`R$ ${(D.valorFechando * e / pv.d).toLocaleString('pt-BR', { minimumFractionDigits: pv.casas, maximumFractionDigits: pv.casas })}${pv.u ? ` ${pv.u}` : ''}`, P, y, T.destaque); y += 22; });
-      bloco(`em ${fmtNum(D.fechamSemana)} licitações de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias. Ainda dá tempo:`, 700, 40, T.texto, 3);
+      entra((e) => { const z = cabe(final, 800, dens === 'normal' ? (story ? 150 : 124) : (story ? 120 : 96)); y += z * 0.92; texto(`R$ ${(D.valorFechando * e / pv.d).toLocaleString('pt-BR', { minimumFractionDigits: pv.casas, maximumFractionDigits: pv.casas })}${pv.u ? ` ${pv.u}` : ''}`, P, y, T.destaque); y += 22; });
+      bloco(`em ${fmtNum(D.fechamSemana)} licitações de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias. Ainda dá tempo:`, 700, dens === 'normal' ? 40 : 32, T.texto, 3);
     } else bloco(`Ainda dá tempo: licitações de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias`, 800, 52, T.texto, 4);
-    y += 30; cartoes(D.fechando || [], (x) => [`propostas até ${mktDia(x.encerramento)}`, mktCidade(x)].filter(Boolean).join('  ·  '));
+    y += dens === 'normal' ? 30 : 18; cartoes(D.fechando || [], (x) => [`propostas até ${mktDia(x.encerramento)}`, mktCidade(x)].filter(Boolean).join('  ·  '));
   } else if (o.modelo === 'numeros') {
     tag(o.titulo || 'O GOVERNO ESTÁ COMPRANDO');
     bloco(`Agora, ${onde}, para ${D.rotulo}:`, 700, 46, T.suave, 2);
@@ -709,7 +732,7 @@ async function pgMarketing(params) {
   if (camp && post) Object.assign(salvo, { modelo: post.modelo, formato: post.formato, tema: camp.config.tema, ramo: camp.config.ramo, q: camp.config.q, uf: camp.config.uf, marca: camp.config.marca || salvo.marca, contato: camp.config.contato || salvo.contato });
   if (post?.licId) params.id = post.licId;
   const o = { modelo: (post && post.modelo) || params.modelo || salvo.modelo || 'semana', formato: salvo.formato || 'feed', tema: salvo.tema || 'verde', ramo: salvo.ramo ?? '', q: salvo.q || '', uf: salvo.uf ?? (USUARIO.empresa?.cidade ? '' : ''),
-    dias: salvo.dias || 7, marca: salvo.marca || USUARIO.empresa?.razao || '', contato: salvo.contato || USUARIO.empresa?.telefone || '', titulo: '',
+    dias: salvo.dias || 7, densidade: salvo.densidade || 'normal', marca: salvo.marca || USUARIO.empresa?.razao || '', contato: salvo.contato || USUARIO.empresa?.telefone || '', titulo: '',
     chamadas: salvo.chamadas || {}, dados: null, lic: null, licId: params.id || '' };
   $('#corpo').innerHTML = `<div class="row g-4">
     <div class="col-lg-5"><form class="panel p-3" id="fMkt">
@@ -721,6 +744,7 @@ async function pgMarketing(params) {
         <div class="col-12" data-so="semana fechando numeros destaque"><input class="form-control form-control-sm" name="q" value="${esc(o.q)}" placeholder="…ou palavras próprias (ex.: transporte escolar). Vazio = usa o ramo"></div>
         <div class="col-12" data-so="destaque"><label class="form-label small mb-1">Licitação em destaque</label><select class="form-select form-select-sm" name="licId"></select></div>
         <div class="col-6" data-so="fechando semana"><label class="form-label small mb-1">"Fecham em"</label><select class="form-select form-select-sm" name="dias">${[3, 7, 15].map((d) => `<option value="${d}" ${Number(o.dias) === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></div>
+        <div class="col-6" data-so="fechando semana"><label class="form-label small mb-1">Licitações na peça</label><select class="form-select form-select-sm" name="densidade">${[["normal", "Poucas, bem grandes"], ["compacto", "Mais (cartões menores)"], ["lista", "Máximo (lista)"]].map(([k, t]) => `<option value="${k}" ${k === o.densidade ? "selected" : ""}>${t}</option>`).join("")}</select></div>
         <div class="col-6"><label class="form-label small mb-1">Formato</label><select class="form-select form-select-sm" name="formato">${Object.entries(MKT_FORMATOS).map(([k, f]) => `<option value="${k}" ${k === o.formato ? 'selected' : ''}>${f[2]}</option>`).join('')}</select></div>
         <div class="col-12"><label class="form-label small mb-1">Cores</label><div class="d-flex gap-2">${Object.entries(MKT_TEMAS).map(([k, t]) => `<button type="button" class="mkt-tema ${k === o.tema ? 'ativo' : ''}" data-tema="${k}" style="background:linear-gradient(135deg,${t.fundo[0]},${t.fundo[1]})" title="${k}"><span style="background:${t.destaque}"></span></button>`).join('')}</div></div>
         <div class="col-12"><label class="form-label small mb-1">Foto dos seus produtos / obras (opcional)</label>
@@ -764,7 +788,7 @@ async function pgMarketing(params) {
   acertarChamada();
   const mostrarCampos = () => f.querySelectorAll('[data-so]').forEach((el) => el.classList.toggle('d-none', !el.dataset.so.split(' ').includes(o.modelo) || (o.modelo === 'destaque' && el.querySelector('[name="dias"]'))));
   const desenhar = () => { mktDesenhar(cv, o); $('#mktLegenda').value = mktLegenda(o); };
-  const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, marca: o.marca, contato: o.contato, chamadas: o.chamadas })); } catch { /* sem armazenamento */ } };
+  const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, densidade: o.densidade, marca: o.marca, contato: o.contato, chamadas: o.chamadas })); } catch { /* sem armazenamento */ } };
   let pedido = 0;
   const buscar = async () => {
     const n = ++pedido; $('#mktInfo').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Contando as licitações…';
@@ -927,7 +951,7 @@ async function campanhaDetalhe(id, viva) {
   const lics = {};
   await Promise.all(c.posts.filter((p) => p.licId).map(async (p) => { lics[p.licId] = await api(`/api/marketing/licitacao?id=${encodeURIComponent(p.licId)}`).catch(() => null); }));
   if (!viva()) return;
-  const peca = (p) => ({ modelo: p.modelo, formato: p.formato, tema: cf.tema, dados: dadosPost[c.posts.indexOf(p)], lic: p.licId ? lics[p.licId] : null, marca: cf.marca, contato: cf.contato, titulo: '', chamada: chamadas[p.modelo] || MKT_CHAMADA[p.modelo] });
+  const peca = (p) => ({ modelo: p.modelo, formato: p.formato, tema: cf.tema, densidade: mktSalvo().densidade || 'normal', dados: dadosPost[c.posts.indexOf(p)], lic: p.licId ? lics[p.licId] : null, marca: cf.marca, contato: cf.contato, titulo: '', chamada: chamadas[p.modelo] || MKT_CHAMADA[p.modelo] });
   // um canvas só (fora da tela) para desenhar, gravar e gerar as miniaturas
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;left:-99999px;top:0'; document.body.appendChild(cv);
   const sair = () => { if (!viva()) { cv.remove(); return true; } return false; };
