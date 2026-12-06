@@ -407,11 +407,13 @@ function pgPainel() {
         : '<div class="small text-muted">Nada marcado. Ponha as licitações dos clientes na agenda pelo botão "Pôr na agenda do cliente" nos detalhes da licitação.</div>'}</div>`;
     if (!n) { $('#negocio').innerHTML = `<div class="row g-3 mb-2"><div class="col-12">${agendaHtml}</div></div>`; return; }
     const r = n.reequilibrio || {};
+    // percentual de êxito: o último usado no gerador de contrato (padrão 20%)
+    let pctHon = 20; try { const v = Number(String(localStorage.getItem('radar-honorarios-reequilibrio') || '').replace(',', '.')); if (v > 0 && v <= 100) pctHon = v; } catch { /* sem armazenamento */ }
     $('#negocio').innerHTML = `<h2 class="section-title mt-0">Seu negócio hoje</h2>
       <div class="row g-3">
         ${kpi('amber', 'bi-calendar-check', fmtNum(n.funil.totalAgenda || 0), 'Para fazer hoje no funil', '#funil')}
         ${kpi('green', 'bi-reply', fmtNum(n.leads.responderam), `Responderam${n.respostas24h ? ` · ${n.respostas24h} nas últimas 24 h` : ''}`, '#prospeccao?status=respondeu')}
-        ${kpi('red', 'bi-graph-up-arrow', fmtCompacto(r.valor || 0), `Reajustes a receber${r.pendente ? ` · ${fmtNum(r.pendente)} contratos${r.urgente ? `, ${r.urgente} com prazo acabando` : ''}` : ''}`, '#prospeccao?tipo=reequilibrio')}
+        ${kpi('red', 'bi-graph-up-arrow', fmtCompacto(r.valor || 0), `Oportunidades de reajuste${r.pendente ? ` (${fmtNum(r.pendente)} contratos)` : ''} — o que as empresas podem pedir${r.valor && pctHon ? `. Seus honorários, se fechar todos: ~${fmtCompacto(r.valor * pctHon / 100)} (${String(pctHon).replace('.', ',')}%)` : ''}`, '#prospeccao?tipo=reequilibrio')}
         ${kpi('blue', 'bi-envelope', `${n.envios.email}/${n.envios.limite}`, `E-mails hoje · automático ${n.envios.automatico ? 'ligado' : 'desligado'}${n.envios.whatsapp ? ` · ${n.envios.whatsapp} WhatsApp` : ''}`, '#prospeccao')}
       </div>
       <div class="row g-3 mt-1">
@@ -425,7 +427,7 @@ function pgPainel() {
             <div><span>${fmtNum(n.leads.novos)}</span>empresas novas para contatar</div>
           </div>
           ${n.clientes.aReceber || n.clientes.docsVencendo || n.clientes.cobrancasSemana ? `<div class="small">${[n.clientes.aReceber ? `<a href="#clientes"><i class="bi bi-cash"></i> ${fmtR(n.clientes.aReceber)} a receber de trabalhos</a>` : '', n.clientes.cobrancasSemana ? `<a href="#agenda"><i class="bi bi-cash-coin"></i> ${n.clientes.cobrancasSemana} cobrança(s) nesta semana</a>` : '', n.clientes.docsVencendo ? `<a href="#clientes"><i class="bi bi-file-earmark-x"></i> ${n.clientes.docsVencendo} documento(s) de clientes vencendo</a>` : ''].filter(Boolean).join(' · ')}</div>` : ''}
-          ${(r.top || []).length ? `<div class="fw-semibold small mt-3 mb-1">Maiores reajustes a receber</div>${r.top.map((x) => `<a class="agenda-item" href="#prospeccao?tipo=reequilibrio&lead=${x.id}"><i class="bi bi-graph-up-arrow"></i><span class="flex-grow-1"><b>${esc(x.empresa)}</b> · ${esc(x.orgao)}/${esc(x.uf)}</span><span class="small fw-semibold">${fmtCompacto(x.total)}</span></a>`).join('')}` : ''}
+          ${(r.top || []).length ? `<div class="fw-semibold small mt-3 mb-1">Maiores oportunidades de reajuste <span class="fw-normal text-muted">(quanto a empresa pode pedir${pctHon ? ` · seus ${String(pctHon).replace('.', ',')}%` : ''})</span></div>${r.top.map((x) => `<a class="agenda-item" href="#prospeccao?tipo=reequilibrio&lead=${x.id}"><i class="bi bi-graph-up-arrow"></i><span class="flex-grow-1"><b>${esc(x.empresa)}</b> · ${esc(x.orgao)}/${esc(x.uf)}</span><span class="small fw-semibold text-end text-nowrap">${fmtCompacto(x.total)}${pctHon ? `<div class="text-muted fw-normal">você: ~${fmtCompacto(x.total * pctHon / 100)}</div>` : ''}</span></a>`).join('')}` : ''}
         </div></div>
       </div>`;
   };
