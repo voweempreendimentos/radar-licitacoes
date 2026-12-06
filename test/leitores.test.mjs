@@ -663,7 +663,7 @@ test('importação: envio automático começa desligado e limita os números da 
   setConfig('imp_auto', '{}');
   assert.equal(imp.configAuto().ativo, false);
   const c = imp.salvarAuto({ ativo: true, limiteDia: 999, margemMin: '-5', naMesaMin: 'abc' }).config;
-  assert.deepEqual(c, { ativo: true, limiteDia: 100, margemMin: 0, naMesaMin: 2000 });
+  assert.deepEqual(c, { ativo: true, limiteDia: 100, margemMin: 0, naMesaMin: 2000, lembreteDias: 5 });
   setConfig('imp_auto', antes || '{}');
 });
 
@@ -672,7 +672,7 @@ test('importação: desligar o envio automático mantém os outros números', as
   const { getConfig, setConfig } = await import('../lib/db.js');
   const antes = getConfig('imp_auto');
   setConfig('imp_auto', JSON.stringify({ ativo: true, limiteDia: 30, margemMin: 40, naMesaMin: 5000 }));
-  assert.deepEqual(imp.salvarAuto({ ativo: false }).config, { ativo: false, limiteDia: 30, margemMin: 40, naMesaMin: 5000 });
+  assert.deepEqual(imp.salvarAuto({ ativo: false }).config, { ativo: false, limiteDia: 30, margemMin: 40, naMesaMin: 5000, lembreteDias: 5 });
   setConfig('imp_auto', antes || '{}');
 });
 
@@ -700,4 +700,61 @@ test('importação: resposta da empresa liga sozinha (Respondeu), SAIR bloqueia 
   assert.equal(JSON.parse(db.prepare('SELECT contato FROM imp_empresas WHERE cnpj = ?').get(C).contato).emailInvalido, 'vendas@empresa-c.com.br');
   for (const c of [A, B, C]) { for (const t of ['imp_empresas', 'imp_envios', 'imp_respostas']) db.prepare(`DELETE FROM ${t} WHERE cnpj = ?`).run(c); db.prepare('DELETE FROM leads_bloqueio WHERE chave = ?').run(c); }
   db.prepare("DELETE FROM leads_bloqueio WHERE chave = 'outra@gmail.com'").run();
+});
+
+test('backup: leva os seus dados (leads, config) e deixa de fora as tabelas públicas', async () => {
+  const { db } = await import('../lib/db.js');
+  const backup = await import('../lib/backup.js');
+  const { DatabaseSync } = await import('node:sqlite');
+  const nomes = backup.tabelasDoBackup().map((t) => t.name);
+  for (const t of ['usuarios', 'config', 'leads', 'crm']) assert.ok(nomes.includes(t), t);
+  for (const t of ['licitacoes', 'itens', 'precos', 'sessoes', 'imp_ncm']) assert.ok(!nomes.includes(t), t);
+  assert.ok(!nomes.some((n) => /_fts/.test(n)));
+  db.prepare("INSERT OR REPLACE INTO config (chave, valor) VALUES ('teste_backup', 'ok')").run();
+  const destino = join(process.env.DATA_DIR, 'bk-teste.db');
+  backup.gerarBanco(destino);
+  const b = new DatabaseSync(destino);
+  assert.equal(b.prepare("SELECT valor FROM config WHERE chave = 'teste_backup'").get().valor, 'ok');
+  assert.equal(b.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name = 'licitacoes'").get().n, 0);
+  b.close();
+  db.prepare("DELETE FROM config WHERE chave = 'teste_backup'").run();
+  assert.equal(backup.caminhoCopia('../radar.db'), null);
+  const z = await backup.zipCompleto();
+  assert.ok(z.buffer.length > 100 && /^backup-radar-\d{4}-\d{2}-\d{2}\.zip$/.test(z.nome));
+});
+
+test('importação → funil: resposta leva a empresa ao Funil sozinha; lembrete só para quem não respondeu', async () => {
+  const imp = await import('../lib/importacao.js');
+  const crm = await import('../lib/crm.js');
+  const { db, setConfig } = await import('../lib/db.js');
+  setConfig('imp_dolar', JSON.stringify({ valor: 5, data: 'x', em: Date.now() }));
+  const A = '22222222000191', B = '33333333000191';
+  const ins = db.prepare("INSERT INTO imp_vendas (produto, licitacao_id, numero, cnpj, fornecedor, unidade, quantidade, valor_unit, valor_total, orgao, uf, data) VALUES ('cadeira_escritorio', ?, 1, ?, ?, 'UN', 10, 900, 9000, 'Prefeitura X', 'SC', date('now'))");
+  ins.run('TESTE-F1', A, 'MOVEIS ALFA LTDA'); ins.run('TESTE-F2', B, 'MOVEIS BETA LTDA');
+  for (const [c, em] of [[A, 'contato@alfa.com.br'], [B, 'contato@beta.com.br']]) {
+    imp.atualizarEmpresa(c, { contato: { email: em, cidade: 'Araranguá', uf: 'SC' } });
+    db.prepare("INSERT INTO imp_envios (cnpj, para, msg_id, assunto, enviado_em) VALUES (?, ?, ?, 'Assunto teste', datetime('now', '-6 days'))").run(c, em, `<m-${c}@x>`);
+    imp.atualizarEmpresa(c, { status: 'contatado' });
+  }
+  setConfig('imp_auto', JSON.stringify({ lembreteDias: 5 }));
+  assert.deepEqual(imp.filaLembrete().map((x) => x.cnpj).sort(), [A, B]);
+  assert.equal(imp.filaLembrete({ lembreteDias: 0 }).length, 0);
+  assert.equal(imp.filaLembrete({ lembreteDias: 10 }).length, 0); // ainda não deu o prazo
+  assert.equal(await imp.registrarResposta(A, { de: 'contato@alfa.com.br', assunto: 'Re: Assunto teste', trecho: 'Tenho interesse, me liga', chave: 'teste-funil-1' }), 'resposta');
+  const lead = db.prepare("SELECT * FROM leads WHERE licitacao_id = ? AND tipo = 'importacao'").get(`imp:${A}`);
+  assert.ok(lead); assert.equal(lead.status, 'respondeu');
+  const card = crm.listar().itens.find((x) => x.leadId === lead.id);
+  assert.equal(card.tipo, 'importacao'); assert.equal(card.servico, 'Assessoria de importação');
+  assert.match(card.ultimaResposta.trecho, /interesse/); assert.match(card.ultimaNota.texto, /Importação/);
+  assert.deepEqual(imp.filaLembrete().map((x) => x.cnpj), [B]); // quem respondeu não recebe lembrete
+  assert.equal((await imp.levarParaFunil(A)).novo, false); // de novo: não duplica
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM crm_notas WHERE lead_id = ?').get(lead.id).n, 1);
+  const lista = await imp.empresas({ q: A });
+  assert.equal(lista.empresas[0].funil.leadId, lead.id);
+  assert.match(imp.textoLembrete({ assinatura: 'Gabriel' }), /China/);
+  for (const t of ['crm', 'crm_notas', 'leads_respostas']) db.prepare(`DELETE FROM ${t} WHERE lead_id = ?`).run(lead.id);
+  db.prepare('DELETE FROM leads WHERE id = ?').run(lead.id);
+  for (const c of [A, B]) for (const t of ['imp_empresas', 'imp_envios', 'imp_respostas']) db.prepare(`DELETE FROM ${t} WHERE cnpj = ?`).run(c);
+  db.prepare("DELETE FROM imp_vendas WHERE licitacao_id LIKE 'TESTE-%'").run();
+  db.prepare("DELETE FROM config WHERE chave IN ('imp_auto', 'imp_dolar')").run();
 });

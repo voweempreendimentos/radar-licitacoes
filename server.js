@@ -33,6 +33,7 @@ const agenda = await import('./lib/agenda.js');
 const painel = await import('./lib/painel.js');
 const marketing = await import('./lib/marketing.js');
 const importacao = await import('./lib/importacao.js');
+const backup = await import('./lib/backup.js');
 const meta = await import('./lib/meta.js');
 const precos = await import('./lib/precos.js');
 const cadastro = await import('./lib/cadastro.js');
@@ -475,7 +476,20 @@ app.post('/api/importacao/procurar', ...admin((req, res) => {
 app.get('/api/importacao/job', ...admin((req, res) => res.json(importacao.job)));
 app.get('/api/importacao/auto', ...admin(async (req, res) => res.json({ ...importacao.estadoAuto(), fila: (await importacao.filaAuto()).length, caixa: { configurada: caixa.caixaConfigurada(), erro: caixa.estado.erro, ultima: caixa.estado.ultima } })));
 app.put('/api/importacao/auto', ...admin(async (req, res) => res.json({ ...importacao.salvarAuto(req.body || {}), fila: (await importacao.filaAuto()).length })));
+app.post('/api/importacao/empresas/:cnpj/funil', ...admin(async (req, res) => res.json(await importacao.levarParaFunil(req.params.cnpj))));
 app.post('/api/importacao/auto/agora', ...admin(async (req, res) => res.json(await importacao.envioAutomatico(`${req.protocol}://${req.get('host')}`, { ignorarHorario: true }))));
+// Backup dos seus dados (cópia diária no volume + ZIP para baixar)
+app.get('/api/backup', ...admin((req, res) => res.json(backup.listar())));
+app.post('/api/backup/agora', ...admin((req, res) => res.json(backup.copiaDiaria({ forcar: true }))));
+app.get('/api/backup/baixar', ...admin(async (req, res) => {
+  const z = await backup.zipCompleto();
+  res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${z.nome}"`, 'Cache-Control': 'no-store' }).send(z.buffer);
+}));
+app.get('/api/backup/copias/:nome', ...admin((req, res) => {
+  const p = backup.caminhoCopia(req.params.nome);
+  if (!p) return res.status(404).json({ erro: 'Cópia não encontrada.' });
+  res.set('Cache-Control', 'no-store').download(p, req.params.nome);
+}));
 app.get('/api/importacao/empresas/:cnpj', ...admin(async (req, res) => res.json(await importacao.empresa(req.params.cnpj))));
 app.put('/api/importacao/empresas/:cnpj', ...admin((req, res) => res.json(importacao.atualizarEmpresa(req.params.cnpj, req.body || {}))));
 app.post('/api/importacao/empresas/:cnpj/contato', ...admin(async (req, res) => res.json(await importacao.buscarContato(req.params.cnpj))));
@@ -649,4 +663,7 @@ app.listen(PORT, () => {
   };
   setTimeout(rodarImportacao, 25 * 60_000);
   setInterval(rodarImportacao, 3600_000);
+  // Backup: uma cópia por dia dos seus dados (guarda as últimas 14)
+  setTimeout(() => backup.copiaDiaria(), 10 * 60_000);
+  setInterval(() => backup.copiaDiaria(), 6 * 3600_000);
 });

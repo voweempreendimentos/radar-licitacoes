@@ -15,6 +15,8 @@ const hojeISO = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0,
 async function api(url, opts = {}) {
   if (opts.body && typeof opts.body !== 'string') {
     opts = { ...opts, body: JSON.stringify(opts.body), headers: { 'Content-Type': 'application/json', ...opts.headers } };
+  } else if (!opts.body && ['POST', 'PUT', 'PATCH'].includes(String(opts.method || '').toUpperCase())) {
+    opts = { ...opts, body: '{}', headers: { 'Content-Type': 'application/json', ...opts.headers } }; // o servidor só aceita JSON
   }
   const r = await fetch(url, opts);
   if (r.status === 204) return null;
@@ -1478,6 +1480,7 @@ async function pgAdmin() {
   if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Acesso restrito ao administrador.'); return; }
   $('#corpo').innerHTML = `<div class="panel p-3 p-md-4 mb-4" id="privBox">${loading(30)}</div>
     <div class="panel p-3 p-md-4 mb-4" id="syncBox">${loading(40)}</div>
+    <div class="panel p-3 p-md-4 mb-4" id="backupBox">${loading(40)}</div>
     <h2 class="section-title">Base SINAPI</h2><div id="sinapiBox">${loading(60)}</div>
     <h2 class="section-title">Usuários</h2><div id="usuarios">${loading(100)}</div>`;
   const viva = paginaViva();
@@ -1497,6 +1500,30 @@ async function pgAdmin() {
     });
   };
   carregarPriv().catch((e) => { $('#privBox').innerHTML = erro(e.message); });
+  const tam = (b) => b >= 1048576 ? `${(b / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+  const carregarBackup = async () => {
+    const b = await api('/api/backup');
+    if (!viva()) return;
+    const ult = b.copias[0];
+    $('#backupBox').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-3">
+      <span class="ico tone-brand rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi bi-shield-check"></i></span>
+      <div class="flex-grow-1"><div class="fw-semibold" style="color:var(--ink)">Backup dos seus dados</div>
+        <div class="small text-muted">${ult ? `Última cópia automática: ${fmtDia(ult.data)} (${tam(ult.tamanho)})` : 'Nenhuma cópia automática ainda'} · uma por dia, guarda as últimas ${b.manter}.
+          Clientes, documentos, funil, leads, orçamentos, importação e configurações. As licitações públicas o sistema baixa de novo sozinho.</div>
+        ${b.estado.erro ? `<div class="small text-danger mt-1">Erro na última cópia: ${esc(b.estado.erro)}</div>` : ''}</div>
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary btn-sm" href="/api/backup/baixar" download><i class="bi bi-download me-1"></i>Baixar backup (ZIP)</a>
+        <button class="btn btn-ghost btn-sm" id="bkAgora"><i class="bi bi-arrow-repeat me-1"></i>Fazer cópia agora</button></div></div>
+      <div class="small text-muted mt-2">O ZIP leva o banco com os seus dados${b.documentos ? ` e os arquivos de documentos (${tam(b.documentos)})` : ''}, com um LEIA-ME explicando como restaurar. Guarde no seu computador ou no Google Drive.</div>
+      ${b.copias.length ? `<details class="mt-2"><summary class="small">Cópias guardadas no servidor (${b.copias.length})</summary>
+        <div class="d-flex flex-wrap gap-2 mt-2">${b.copias.map((c) => `<a class="btn btn-light btn-sm" href="/api/backup/copias/${encodeURIComponent(c.nome)}" download><i class="bi bi-file-earmark-zip me-1"></i>${fmtDia(c.data)} · ${tam(c.tamanho)}</a>`).join('')}</div></details>` : ''}`;
+    $('#bkAgora').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try { await api('/api/backup/agora', { method: 'POST' }); toast('Cópia feita.'); } catch (er) { alert(er.message); }
+      carregarBackup();
+    });
+  };
+  carregarBackup().catch((e) => { $('#backupBox').innerHTML = erro(e.message); });
   const carregarSync = async () => {
     const s = await api('/api/admin/sync');
     if (!viva()) return;
@@ -3333,7 +3360,8 @@ function cartaoFunil(x, opEtapas) {
       ${cel ? `<a class="btn btn-sm btn-success" href="https://wa.me/55${cel}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> ${fmtTel(cel)}</a>` : x.telefone ? `<a class="btn btn-sm btn-ghost" href="tel:${esc(x.telefone)}"><i class="bi bi-telephone"></i> ${fmtTel(x.telefone)}</a>` : ''}
       ${x.email ? `<a class="btn btn-sm btn-ghost" href="mailto:${esc(x.email)}"><i class="bi bi-envelope"></i> E-mail</a>` : ''}
       ${!['fechado', 'perdido'].includes(x.etapa) ? `<button class="btn btn-sm btn-outline-success" data-rapido="fechado"><i class="bi bi-trophy"></i> Fechou</button><button class="btn btn-sm btn-ghost" data-rapido="perdido"><i class="bi bi-x-circle"></i> Perdeu</button>` : ''}
-      <a class="btn btn-sm btn-ghost" href="#prospeccao?tipo=${x.tipo}&lead=${x.leadId}" title="Ver o cartão completo na Prospecção"><i class="bi bi-box-arrow-in-right"></i> Licitação</a>
+      ${x.tipo === 'importacao' ? `<a class="btn btn-sm btn-ghost" href="#importacao?q=${x.cnpj}&todas=1" title="Ver o comparativo e o estudo na Importação"><i class="bi bi-airplane"></i> Importação</a>`
+        : `<a class="btn btn-sm btn-ghost" href="#prospeccao?tipo=${x.tipo}&lead=${x.leadId}" title="Ver o cartão completo na Prospecção"><i class="bi bi-box-arrow-in-right"></i> Licitação</a>`}
     </div>
     <details class="mt-2" data-detalhe><summary class="small fw-semibold" style="cursor:pointer;color:var(--brand)">Agendar, anotar e histórico</summary>
       <form class="row g-2 mt-1" data-form-funil>
@@ -4512,12 +4540,14 @@ async function impAutoPainel() {
       <div class="col-6 col-md-3"><label class="small text-muted">E-mails por dia</label><input class="form-control form-control-sm" name="limiteDia" inputmode="numeric" value="${c.limiteDia}"></div>
       <div class="col-6 col-md-3"><label class="small text-muted">Margem mínima (%)</label><input class="form-control form-control-sm" name="margemMin" inputmode="decimal" value="${c.margemMin}"></div>
       <div class="col-6 col-md-3"><label class="small text-muted">Na mesa mínimo (R$)</label><input class="form-control form-control-sm" name="naMesaMin" inputmode="decimal" value="${c.naMesaMin}"></div>
-      <div class="col-6 col-md-3 d-flex gap-2"><button class="btn btn-sm btn-primary flex-grow-1">Salvar</button></div>
+      <div class="col-6 col-md-3"><label class="small text-muted">Lembrete depois de (dias)</label><input class="form-control form-control-sm" name="lembreteDias" inputmode="numeric" value="${c.lembreteDias ?? 5}" title="0 = sem lembrete"></div>
+      <div class="col-12 col-md-3 d-flex gap-2"><button class="btn btn-sm btn-primary flex-grow-1">Salvar</button></div>
+      <div class="col-12 small text-muted">Lembrete: quem não respondeu recebe um 2º e-mail curto, na mesma conversa, depois desses dias (só um; 0 = não manda). Quem responde vai sozinho para o <a href="#funil">Funil</a>.</div>
     </form>
-    <div class="small mt-2"><b>${fmtNum(a.fila)}</b> empresa(s) na fila agora · enviados hoje: <b>${fmtNum(a.enviadosHoje)}</b> de ${fmtNum(c.limiteDia)} · automáticos no total: ${fmtNum(a.totalAutomaticos)}${a.ultimaRodada ? ` · última rodada ${new Date(a.ultimaRodada).toLocaleString('pt-BR')}` : ''}</div>
+    <div class="small mt-2"><b>${fmtNum(a.fila)}</b> empresa(s) na fila agora · enviados hoje: <b>${fmtNum(a.enviadosHoje)}</b> de ${fmtNum(c.limiteDia)} · automáticos no total: ${fmtNum(a.totalAutomaticos)} · lembretes na fila: ${fmtNum(a.lembretesNaFila || 0)} (enviados: ${fmtNum(a.lembretesEnviados || 0)})${a.ultimaRodada ? ` · última rodada ${new Date(a.ultimaRodada).toLocaleString('pt-BR')}` : ''}</div>
     ${a.erro ? `<div class="alert alert-warning py-1 px-2 small mt-2 mb-0">${esc(a.erro)}</div>` : ''}
     <div class="small mt-2">${a.caixa?.configurada ? `<i class="bi bi-inbox text-success"></i> Respostas ligadas sozinhas: o sistema lê a sua caixa de entrada a cada 15 min e marca <b>Respondeu</b> (ou tira da lista quem pede para sair)${a.caixa.ultima ? ` · última leitura ${new Date(a.caixa.ultima).toLocaleString('pt-BR')}` : ''}.${a.caixa.erro ? ` <span class="text-danger">${esc(a.caixa.erro)}</span>` : ''}` : '<i class="bi bi-inbox text-warning"></i> Para as respostas ligarem sozinhas, falta a leitura da caixa de entrada: no Railway, IMAP_HOST, IMAP_USER e IMAP_PASS (no Gmail: imap.gmail.com, o seu e-mail e uma senha de app). É a mesma leitura usada pela Prospecção.'}</div>
-    ${a.ultimos?.length ? `<div class="small text-muted mt-2">Últimos: ${a.ultimos.map((x) => `${esc(x.empresa)} (${esc(x.para)})`).join(' · ')}</div>` : ''}
+    ${a.ultimos?.length ? `<div class="small text-muted mt-2">Últimos: ${a.ultimos.map((x) => `${esc(x.empresa)} (${esc(x.para)})${x.lembrete ? ' — lembrete' : ''}`).join(' · ')}</div>` : ''}
     ${c.ativo ? '<button class="btn btn-sm btn-ghost mt-2" id="impAutoAgora"><i class="bi bi-send"></i> Mandar o lote de hoje agora</button>' : ''}`;
   $('#impAutoForm').addEventListener('submit', async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.ativo = !!d.ativo;
@@ -4556,6 +4586,8 @@ function impCartao(e) {
       <a class="btn btn-sm btn-ghost" href="/api/importacao/empresas/${e.cnpj}/estudo.pdf" download><i class="bi bi-file-earmark-pdf"></i> Estudo (PDF)</a>
       ${e.contato ? '' : '<button class="btn btn-sm btn-ghost" data-imp-acao="contato"><i class="bi bi-telephone"></i> Buscar contato</button>'}
       ${tel ? `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://wa.me/55${esc(tel)}"><i class="bi bi-whatsapp"></i> ${esc(tel)}</a>` : ''}
+      ${e.funil ? `<a class="btn btn-sm btn-outline-primary" href="#funil?etapa=${['fechado', 'perdido'].includes(e.funil.etapa) ? e.funil.etapa : 'ativos'}&abrir=${e.funil.leadId}"><i class="bi bi-funnel"></i> No Funil${e.funil.etapaNome ? `: ${esc(e.funil.etapaNome)}` : ''}</a>`
+        : '<button class="btn btn-sm btn-outline-primary" data-imp-acao="funil"><i class="bi bi-funnel"></i> Levar para o Funil</button>'}
       <button class="btn btn-sm btn-ghost" data-imp-acao="importa">${e.jaImporta ? '<i class="bi bi-arrow-counterclockwise"></i> Não importa' : '<i class="bi bi-airplane"></i> Já importa'}</button>
       <select class="form-select form-select-sm ms-auto" style="width:auto" data-imp-status="${e.cnpj}">${Object.entries(IMP_STATUS).map(([k, n]) => `<option value="${k}" ${k === e.status ? 'selected' : ''}>${n}</option>`).join('')}</select>
     </div>
@@ -4611,6 +4643,11 @@ async function impAcoes(ev) {
       b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Buscando…';
       const c = await api(`/api/importacao/empresas/${cnpj}/contato`, { method: 'POST' });
       toast(c.email || c.telefones?.length ? 'Contato encontrado' : 'A Receita não tem e-mail nem telefone desta empresa');
+      const e = await api(`/api/importacao/empresas/${cnpj}`); card.outerHTML = impCartao(e);
+    } else if (acao === 'funil') {
+      b.disabled = true;
+      await api(`/api/importacao/empresas/${cnpj}/funil`, { method: 'POST' });
+      toast('No Funil: defina o próximo passo lá para aparecer na Agenda.');
       const e = await api(`/api/importacao/empresas/${cnpj}`); card.outerHTML = impCartao(e);
     } else if (acao === 'importa') {
       const marcar = !b.textContent.includes('Não importa');
