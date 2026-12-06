@@ -4484,6 +4484,7 @@ async function impEmpresas(params) {
       </form>
       <div class="small text-muted mt-2" id="impJob"></div>
     </div>
+    <details class="panel p-3 mb-3" id="impAuto"><summary class="fw-semibold"><i class="bi bi-envelope-paper"></i> Envio automático de e-mail <span class="badge ms-1" id="impAutoSelo"></span></summary><div class="mt-2" id="impAutoCorpo">${loading(60)}</div></details>
     <div class="small text-muted mb-2">Empresas com "import", "export" ou "trading" no nome, e as que você marcar como "já importa", ficam escondidas. A lista oficial de importadoras por CNPJ não é mais pública, então confirme na conversa.</div>
     <div id="impLista">${r.empresas.length ? r.empresas.map(impCartao).join('') : `<div class="panel p-4 text-center text-muted">Nenhuma empresa ainda. Clique em <b>Buscar mais vendas no PNCP</b>: o sistema lê as licitações encerradas dos produtos do catálogo e encontra quem venceu.</div>`}</div>`;
   impJob(r.job);
@@ -4493,9 +4494,39 @@ async function impEmpresas(params) {
   if (r.job?.rodando) setTimeout(acompanhar, 3000);
   $('#impProcurar').addEventListener('click', async () => { impJob(await api('/api/importacao/procurar', { method: 'POST', body: { produtos: f.produto ? [f.produto] : [], uf: f.uf } })); setTimeout(acompanhar, 2000); });
   $('#impLista').addEventListener('click', impAcoes);
+  impAutoPainel();
   $('#impLista').addEventListener('change', async (e) => {
     const s = e.target.closest('[data-imp-status]'); if (!s) return;
     await api(`/api/importacao/empresas/${s.dataset.impStatus}`, { method: 'PUT', body: { status: s.value } }).then(() => toast('Status atualizado')).catch((x) => toast(x.message));
+  });
+}
+
+async function impAutoPainel() {
+  const el = $('#impAutoCorpo'); if (!el) return;
+  let a; try { a = await api('/api/importacao/auto'); } catch (e) { el.innerHTML = erro(e.message); return; }
+  const c = a.config;
+  $('#impAutoSelo').className = `badge ms-1 ${c.ativo ? 'text-bg-success' : 'text-bg-secondary'}`; $('#impAutoSelo').textContent = c.ativo ? 'ligado' : 'desligado';
+  el.innerHTML = `<div class="small text-muted mb-2">De segunda a sexta, das 8h às 18h, o sistema manda o e-mail pronto (com os números da empresa e o link para sair da lista) para as empresas da lista que passam nos filtros abaixo. Ele busca o e-mail na Receita quando falta, nunca manda duas vezes para a mesma empresa e marca a empresa como <b>Contatado</b>. Quem pede para sair não recebe mais. WhatsApp continua um clique por empresa (o automático só é permitido pela API oficial).</div>
+    <form class="row g-2 align-items-end" id="impAutoForm">
+      <div class="col-12"><label class="d-flex align-items-center gap-2"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''}> <b>Ligar o envio automático</b></label></div>
+      <div class="col-6 col-md-3"><label class="small text-muted">E-mails por dia</label><input class="form-control form-control-sm" name="limiteDia" inputmode="numeric" value="${c.limiteDia}"></div>
+      <div class="col-6 col-md-3"><label class="small text-muted">Margem mínima (%)</label><input class="form-control form-control-sm" name="margemMin" inputmode="decimal" value="${c.margemMin}"></div>
+      <div class="col-6 col-md-3"><label class="small text-muted">Na mesa mínimo (R$)</label><input class="form-control form-control-sm" name="naMesaMin" inputmode="decimal" value="${c.naMesaMin}"></div>
+      <div class="col-6 col-md-3 d-flex gap-2"><button class="btn btn-sm btn-primary flex-grow-1">Salvar</button></div>
+    </form>
+    <div class="small mt-2"><b>${fmtNum(a.fila)}</b> empresa(s) na fila agora · enviados hoje: <b>${fmtNum(a.enviadosHoje)}</b> de ${fmtNum(c.limiteDia)} · automáticos no total: ${fmtNum(a.totalAutomaticos)}${a.ultimaRodada ? ` · última rodada ${new Date(a.ultimaRodada).toLocaleString('pt-BR')}` : ''}</div>
+    ${a.erro ? `<div class="alert alert-warning py-1 px-2 small mt-2 mb-0">${esc(a.erro)}</div>` : ''}
+    ${a.ultimos?.length ? `<div class="small text-muted mt-2">Últimos: ${a.ultimos.map((x) => `${esc(x.empresa)} (${esc(x.para)})`).join(' · ')}</div>` : ''}
+    ${c.ativo ? '<button class="btn btn-sm btn-ghost mt-2" id="impAutoAgora"><i class="bi bi-send"></i> Mandar o lote de hoje agora</button>' : ''}`;
+  $('#impAutoForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); d.ativo = !!d.ativo;
+    if (d.ativo && !confirm(`Ligar o envio automático? Até ${d.limiteDia} e-mails por dia, de segunda a sexta, para as empresas da fila.`)) return;
+    try { await api('/api/importacao/auto', { method: 'PUT', body: d }); toast(d.ativo ? 'Envio automático ligado' : 'Envio automático desligado'); impAutoPainel(); } catch (x) { toast(x.message); }
+  });
+  $('#impAutoAgora')?.addEventListener('click', async (e) => {
+    if (!confirm('Mandar agora os e-mails que faltam hoje (até o limite do dia)?')) return;
+    e.target.disabled = true;
+    try { const r = await api('/api/importacao/auto/agora', { method: 'POST' }); toast(r.erro ? r.erro : `Enviados hoje: ${r.enviadosHoje}`); impAutoPainel(); } catch (x) { toast(x.message); e.target.disabled = false; }
   });
 }
 

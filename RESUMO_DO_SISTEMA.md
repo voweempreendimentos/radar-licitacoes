@@ -457,3 +457,10 @@ Desenvolvimento:
 ## radar-v49 — Importação: ordenar
 - Produtos e fornecedores: **Ordenar por** (mais vendidos R$, mais vendas, maior margem %, maior margem R$/un, mais empresas, nome; fica salvo no aparelho) e **Só com margem positiva**. Nome do produto fixo à esquerda ao arrastar a tabela no celular. Margem com valor no Brasil < 8% do vendido ganha "cotar antes" e vai para o fim na ordem por margem.
 - Empresas: **Ordenar** (mais dinheiro na mesa, quem mais vendeu, maior margem, mais vendas, venda mais recente; parâmetro `ordem`) e margem média no cartão.
+
+## radar-v50 — Importação: envio automático de e-mail
+- Painel **Envio automático de e-mail** na aba Empresas (começa desligado): e-mails por dia, margem mínima %, valor mínimo na mesa. Seg–sex, 8h–18h, a cada hora junto com a prospecção (lote espalhado no dia); botão "Mandar o lote de hoje agora".
+- Fila (`filaAuto`): status novo, nunca recebeu (tabela `imp_envios`), margem e na mesa acima do mínimo, ao menos um produto sem "cotar antes". Busca o e-mail na Receita quando falta (até 8 por rodada). E-mail com link de descadastro (bloqueio compartilhado com a prospecção), reply-to de "Sua oferta"; marca Contatado. Para no primeiro erro do provedor (ex.: Brevo 403).
+- Mensagem agora oferece o produto: "conseguimos esses mesmos produtos direto da China por um custo menor: podemos fornecer ou cuidar de toda a importação".
+- WhatsApp continua manual (automático só com a API oficial).
+- Rotas: GET/PUT `/api/importacao/auto`, POST `/api/importacao/auto/agora`.

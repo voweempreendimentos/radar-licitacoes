@@ -655,3 +655,23 @@ test('importação: preço médio vendido por unidade (caixa vira unidade pelo p
   assert.equal(r.vendidoMedio, 0.3); assert.equal(r.margemPct, 60); assert.equal(r.margemUnit, 0.18);
   db.prepare("DELETE FROM imp_vendas WHERE licitacao_id LIKE 'TESTE-%'").run();
 });
+
+test('importação: envio automático começa desligado e limita os números da configuração', async () => {
+  const imp = await import('../lib/importacao.js');
+  const { getConfig, setConfig } = await import('../lib/db.js');
+  const antes = getConfig('imp_auto');
+  setConfig('imp_auto', '{}');
+  assert.equal(imp.configAuto().ativo, false);
+  const c = imp.salvarAuto({ ativo: true, limiteDia: 999, margemMin: '-5', naMesaMin: 'abc' }).config;
+  assert.deepEqual(c, { ativo: true, limiteDia: 100, margemMin: 0, naMesaMin: 2000 });
+  setConfig('imp_auto', antes || '{}');
+});
+
+test('importação: desligar o envio automático mantém os outros números', async () => {
+  const imp = await import('../lib/importacao.js');
+  const { getConfig, setConfig } = await import('../lib/db.js');
+  const antes = getConfig('imp_auto');
+  setConfig('imp_auto', JSON.stringify({ ativo: true, limiteDia: 30, margemMin: 40, naMesaMin: 5000 }));
+  assert.deepEqual(imp.salvarAuto({ ativo: false }).config, { ativo: false, limiteDia: 30, margemMin: 40, naMesaMin: 5000 });
+  setConfig('imp_auto', antes || '{}');
+});

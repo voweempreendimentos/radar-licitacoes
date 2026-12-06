@@ -473,6 +473,9 @@ app.post('/api/importacao/procurar', ...admin((req, res) => {
   res.json(importacao.job);
 }));
 app.get('/api/importacao/job', ...admin((req, res) => res.json(importacao.job)));
+app.get('/api/importacao/auto', ...admin(async (req, res) => res.json({ ...importacao.estadoAuto(), fila: (await importacao.filaAuto()).length })));
+app.put('/api/importacao/auto', ...admin(async (req, res) => res.json({ ...importacao.salvarAuto(req.body || {}), fila: (await importacao.filaAuto()).length })));
+app.post('/api/importacao/auto/agora', ...admin(async (req, res) => res.json(await importacao.envioAutomatico(`${req.protocol}://${req.get('host')}`, { ignorarHorario: true }))));
 app.get('/api/importacao/empresas/:cnpj', ...admin(async (req, res) => res.json(await importacao.empresa(req.params.cnpj))));
 app.put('/api/importacao/empresas/:cnpj', ...admin((req, res) => res.json(importacao.atualizarEmpresa(req.params.cnpj, req.body || {}))));
 app.post('/api/importacao/empresas/:cnpj/contato', ...admin(async (req, res) => res.json(await importacao.buscarContato(req.params.cnpj))));
@@ -601,6 +604,7 @@ app.listen(PORT, () => {
     if (!process.env.REEQUILIBRIO_DESLIGADO) prospeccao.procurarReequilibrio().then(() => prospeccao.manterReequilibrio()).catch((e) => console.error('[reequilibrio]', e.message));
     const base = process.env.BASE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : `http://localhost:${process.env.PORT || 3000}`);
     prospeccao.envioAutomatico(base).catch((e) => console.error('[prospeccao] envio automático', e.message));
+    importacao.envioAutomatico(base).catch((e) => console.error('[importacao] envio automático', e.message));
     const ultima = Number(getConfig('prospeccao_ultima') || 0);
     if (Date.now() - ultima < 20 * 3600_000) return;
     setConfig('prospeccao_ultima', String(Date.now()));
