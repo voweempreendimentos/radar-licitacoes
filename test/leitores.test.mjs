@@ -427,3 +427,14 @@ test('reequilíbrio: sem o contrato no PNCP, lê a cláusula de reajuste na minu
   assert.equal(r.perfil({ objeto: 'EXECUÇÃO DOS SERVIÇOS DE CONSERVAÇÃO RODOVIÁRIA NA BR-101/SC' }).regimePadrao, 'reajuste');
   assert.equal(r.perfil({ objeto: 'Serviços de limpeza com dedicação exclusiva de mão de obra' }).regimePadrao, 'repactuacao');
 });
+
+test('prospecção: CNPJ com dígito errado é detectado e o nome sai sem a posição', async () => {
+  const p = await import('../lib/prospeccao.js');
+  assert.equal(p.cnpjValido('42040380000103'), false);
+  assert.equal(p.cnpjValido('42040380000138'), true);
+  assert.equal(p.dvCnpj('420403800001'), '38');
+  assert.equal(p.cnpjValido('11111111111111'), false);
+  const { lerAta } = await import('../lib/atas.js');
+  const r = lerAta(['DESCLASSIFICADAS', '6º BIMEX RS COMERCIO DE MEDICAMENTOS LTDA CNPJ 42.040.380/0001-38 desclassificada por não enviar a planilha']);
+  if (r.length) assert.ok(!/^6/.test(r[0].empresa), r[0].empresa);
+});
