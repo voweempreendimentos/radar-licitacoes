@@ -624,7 +624,7 @@ test('importação: reconhece produto pelo começo da descrição, ignora servi�
   assert.equal(imp.produtoDe('Manutenção preventiva de nobreak 3 kVA'), null);
   assert.equal(imp.produtoDe('Cartucho de toner compatível Brother TN-2370'), 'toner');
   const luva = imp.PRODUTOS.find((p) => p.chave === 'luva');
-  assert.equal(imp.pesoDe(luva, 'CX'), 0.6); assert.equal(imp.pesoDe(luva, 'UN'), 0.006);
+  assert.equal(imp.pesoDe(luva, 'CX'), 0.45); assert.equal(imp.pesoDe(luva, 'UN'), 0.0045);
   // NCM de teste: US$ 2/kg
   db.prepare("INSERT OR REPLACE INTO imp_ncm (ncm, descricao, fob, kg, qtd, periodo, atualizado) VALUES ('94013900', 't', 2000, 1000, 100, 'x', 'x')").run();
   db.prepare("DELETE FROM imp_produtos WHERE chave = 'cadeira_escritorio'").run();
@@ -642,4 +642,16 @@ test('importação: reconhece produto pelo começo da descrição, ignora servi�
   const txt = imp.textoMensagem({ empresa: 'EMPRESA TESTE LTDA', faturamento: 10000, orgaos: 2, naMesa: p.naMesa, produtos: [p], contato: {} }, { assinatura: 'Gabriel' });
   assert.match(txt, /Empresa Teste LTDA/); assert.match(txt, /estimativas/); assert.doesNotMatch(txt, /garant/i);
   db.prepare("DELETE FROM imp_ncm WHERE periodo = 'x'").run();
+});
+
+test('importação: preço médio vendido por unidade (caixa vira unidade pelo peso) e margem', async () => {
+  const imp = await import('../lib/importacao.js');
+  const { db } = await import('../lib/db.js');
+  const ins = db.prepare("INSERT INTO imp_vendas (produto, licitacao_id, numero, cnpj, unidade, quantidade, valor_unit, valor_total, data) VALUES ('luva', ?, 1, '11111111000191', ?, ?, ?, ?, date('now'))");
+  ins.run('TESTE-A', 'CX', 10, 30, 300); // 10 caixas de 100 luvas a R$ 30 → R$ 0,30 a luva
+  ins.run('TESTE-B', 'UN', 1000, 0.3, 300);
+  const luva = imp.PRODUTOS.find((p) => p.chave === 'luva');
+  const r = imp.vendidoMedio(luva, { custoBrasil: 0.12 });
+  assert.equal(r.vendidoMedio, 0.3); assert.equal(r.margemPct, 60); assert.equal(r.margemUnit, 0.18);
+  db.prepare("DELETE FROM imp_vendas WHERE licitacao_id LIKE 'TESTE-%'").run();
 });

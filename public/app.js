@@ -4525,13 +4525,14 @@ function impCartao(e) {
 
 function impTabela(e) {
   return `<div class="table-responsive mt-2"><table class="table table-sm small align-middle mb-1">
-    <thead><tr><th>Produto</th><th class="text-end">Qtd.</th><th class="text-end">Preço vendido</th><th class="text-end">FOB China</th><th class="text-end">Custo no Brasil (×2)</th><th class="text-end">Na mesa</th></tr></thead>
+    <thead><tr><th>Produto</th><th class="text-end">Qtd.</th><th class="text-end">Preço vendido</th><th class="text-end">FOB China</th><th class="text-end">Custo no Brasil (×2)</th><th class="text-end">Margem</th><th class="text-end">Na mesa</th></tr></thead>
     <tbody>${e.produtos.map((p) => `<tr><td>${esc(p.nome)}${p.china?.fonte === 'cotacao' ? ' <span class="badge text-bg-success">sua cotação</span>' : ''}${p.china?.fornecedor ? `<div class="text-muted">${esc(p.china.fornecedor)}</div>` : ''}</td>
       <td class="text-end">${fmtNum(p.quantidade)}</td><td class="text-end">${fmtR(p.precoMedio)}</td>
       <td class="text-end">${p.china?.fobUsd ? `${impUsd(p.china.fobUsd)}<div class="text-muted">${fmtR(p.china.fobBrl)}</div>` : '—'}</td>
       <td class="text-end">${fmtR(p.custoMedio)}</td>
+      <td class="text-end ${p.margemPct == null ? '' : p.margemPct >= 30 ? 'text-success' : p.margemPct > 0 ? 'text-warning' : 'text-danger'}">${p.margemPct == null || p.conferir ? '—' : `${p.margemPct}%`}</td>
       <td class="text-end fw-semibold">${p.conferir ? '<span class="badge text-bg-warning" title="O preço médio do NCM ficou muito abaixo do vendido: provavelmente outro padrão de produto. Coloque a sua cotação em Produtos e fornecedores.">cotar antes</span>' : fmtR(p.naMesa)}</td></tr>
-      ${p.exemplos.map((x) => `<tr class="text-muted"><td colspan="6" class="ps-3" style="font-size:.75rem">↳ ${esc(String(x.data).split('-').reverse().join('/'))} · ${esc(x.orgao)} (${esc(x.municipio)}/${esc(x.uf)}) · ${fmtNum(x.quantidade)} ${esc(x.unidade || 'un')} × ${fmtR(x.valorUnit)} — ${esc(String(x.descricao).slice(0, 140))} ${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">PNCP</a>` : ''}</td></tr>`).join('')}`).join('')}</tbody></table></div>
+      ${p.exemplos.map((x) => `<tr class="text-muted"><td colspan="7" class="ps-3" style="font-size:.75rem">↳ ${esc(String(x.data).split('-').reverse().join('/'))} · ${esc(x.orgao)} (${esc(x.municipio)}/${esc(x.uf)}) · ${fmtNum(x.quantidade)} ${esc(x.unidade || 'un')} × ${fmtR(x.valorUnit)} — ${esc(String(x.descricao).slice(0, 140))} ${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">PNCP</a>` : ''}</td></tr>`).join('')}`).join('')}</tbody></table></div>
     <div class="small text-muted">FOB = preço médio por kg que as empresas brasileiras pagaram à China por esse NCM (Comex Stat, 12 meses) × peso típico, ou a sua cotação. Custo no Brasil = FOB × 2. São estimativas: a conta exata sai com a cotação.</div>`;
 }
 
@@ -4584,11 +4585,11 @@ async function impProdutos() {
   let r; try { r = await api('/api/importacao/catalogo'); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
   if (!viva()) return;
   $('#corpo').innerHTML = `<div class="panel p-3 mb-3 small">
-      <b>Como o preço China é calculado:</b> média do que as empresas brasileiras pagaram por kg ao importar esse NCM da China (Comex Stat/MDIC, ${esc(r.produtos.find((p) => p.preco?.periodo)?.preco.periodo || 'últimos 12 meses')}) × peso típico do produto.
+      <b>Como o preço China é calculado:</b> média do que as empresas brasileiras pagaram por kg ao importar esse NCM da China (Comex Stat/MDIC, ${esc(r.produtos.find((p) => p.preco?.periodo)?.preco.periodo || 'últimos 12 meses')}) × peso típico do produto. <b>Preço médio vendido</b> = média do que os órgãos pagaram por unidade nas licitações (12 meses); <b>margem</b> = quanto desse preço sobra depois do custo no Brasil.
       Quando você coloca a <b>sua cotação FOB</b> (US$ por unidade), ela substitui a média. <b>Custo no Brasil = FOB × ${r.multiplicador}</b> (frete, seguro, impostos e despesas). Dólar PTAX R$ ${Number(r.cambio.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}${r.cambio.data ? ` (${esc(r.cambio.data)})` : ''}.
     </div>
     <div class="table-responsive panel p-0"><table class="table table-sm small align-middle mb-0">
-      <thead><tr><th>Usar</th><th>Produto</th><th>NCM</th><th class="text-end">Peso típico</th><th class="text-end">FOB médio China</th><th class="text-end">Custo no Brasil</th><th style="min-width:110px">Sua cotação FOB (US$/un)</th><th style="min-width:200px">Fornecedor</th><th class="text-end">Vendas ao governo (12m)</th><th></th></tr></thead>
+      <thead><tr><th>Usar</th><th>Produto</th><th>NCM</th><th class="text-end">Peso típico</th><th class="text-end">FOB médio China</th><th class="text-end">Custo no Brasil</th><th class="text-end">Preço médio vendido (licitações)</th><th class="text-end">Margem importando</th><th style="min-width:110px">Sua cotação FOB (US$/un)</th><th style="min-width:200px">Fornecedor</th><th class="text-end">Vendas ao governo (12m)</th><th></th></tr></thead>
       <tbody>${r.produtos.map((p) => `<tr data-prod="${p.chave}">
         <td><input type="checkbox" data-c="ativo" ${p.ativo ? 'checked' : ''}></td>
         <td class="fw-semibold">${esc(p.nome)}</td>
@@ -4596,6 +4597,8 @@ async function impProdutos() {
         <td class="text-end text-nowrap">${String(p.peso).replace('.', ',')} kg</td>
         <td class="text-end text-nowrap">${p.preco?.fonte === 'comex' || p.preco?.fonte === 'cotacao' ? `${impUsd(p.preco.fobUsd)}<div class="text-muted">${p.preco.fonte === 'cotacao' ? 'sua cotação' : `${impUsd(p.preco.usdKg)}/kg`}</div>` : '—'}</td>
         <td class="text-end text-nowrap fw-semibold">${p.preco?.custoBrasil ? fmtR(p.preco.custoBrasil) : '—'}</td>
+        <td class="text-end text-nowrap">${p.vendidoMedio ? fmtR(p.vendidoMedio) : '—'}</td>
+        <td class="text-end text-nowrap fw-semibold ${p.margemPct == null ? '' : p.margemPct >= 30 ? 'text-success' : p.margemPct > 0 ? 'text-warning' : 'text-danger'}">${p.margemPct == null ? '—' : `${p.margemPct}%<div class="fw-normal small">${fmtR(p.margemUnit)}/un</div>`}</td>
         <td><input class="form-control form-control-sm" data-c="fobCotado" inputmode="decimal" placeholder="vazio = média" value="${p.fobCotado ?? ''}"></td>
         <td><input class="form-control form-control-sm" data-c="fornecedor" placeholder="nome, contato, link…" value="${esc(p.fornecedor)}"></td>
         <td class="text-end text-nowrap">${p.vendas ? `${fmtNum(p.vendas)} · ${fmtNum(p.empresas)} empresas<div class="text-muted">${fmtCompacto(p.faturamento)}</div>` : '—'}</td>
