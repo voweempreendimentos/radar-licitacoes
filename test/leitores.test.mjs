@@ -392,3 +392,38 @@ test('marketing: publicação automática agenda, espera o vídeo processar e pu
     assert.ok(mk.caminhoMidia(x[0].midia.arquivo)); assert.equal(mk.caminhoMidia('../radar.db'), null);
   } finally { mk.excluirCampanha(uid, c.id); delete process.env.META_TOKEN; delete process.env.META_GRAPH_URL; srv.close(); }
 });
+
+test('reequilíbrio: sem o contrato no PNCP, lê a cláusula de reajuste na minuta do edital', async () => {
+  const r = await import('../lib/reequilibrio.js');
+  // PDF mínimo com texto (para o leitor de PDF de verdade)
+  const pdfCom = (texto) => {
+    const linhas = texto.match(/.{1,90}(\s|$)/g).map((l, i) => `BT /F1 10 Tf 40 ${780 - i * 14} Td (${l.trim()}) Tj ET`).join('\n');
+    const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+      `<< /Length ${linhas.length} >>\nstream\n${linhas}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+    let out = '%PDF-1.4\n'; const pos = [];
+    objs.forEach((o, i) => { pos.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const x = out.length;
+    out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${pos.map((p) => `${String(p).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`;
+    return Buffer.from(out, 'latin1');
+  };
+  const minuta = pdfCom('CLAUSULA DECIMA - DO REAJUSTE. Os precos contratados serao reajustados apos o interregno de um ano contado da data do orcamento estimado, mediante a aplicacao do indice INCC-DI da Fundacao Getulio Vargas, ou outro que venha a substitui-lo. '.repeat(3));
+  const fetchOriginal = globalThis.fetch;
+  const vistos = [];
+  globalThis.fetch = async (url) => {
+    const u = String(url); vistos.push(u);
+    const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    if (u.includes('/contratos/2025/7/arquivos')) return json([]);
+    if (u.includes('/compras/2025/3/arquivos')) return json([{ titulo: 'Aviso', tipoDocumentoNome: 'Aviso de Contratação Direta', url: 'https://x/aviso.pdf' }, { titulo: 'Minuta do Contrato', tipoDocumentoNome: 'Minuta do Contrato', url: 'https://x/minuta.pdf' }]);
+    if (u === 'https://x/minuta.pdf') return new Response(minuta, { status: 200 });
+    return new Response('', { status: 404 });
+  };
+  try {
+    const cl = await r.lerClausula({ contrato: { orgaoCnpj: '00000000000191', ano: 2025, seq: 7 }, compra: { cnpj: '00000000000191', ano: 2025, seq: 3 } });
+    assert.equal(cl.indice, 'INCC-DI'); assert.equal(cl.fonte, 'edital'); assert.equal(cl.documento, 'Minuta do Contrato'); assert.equal(cl.v, r.VERSAO_LEITURA);
+    assert.ok(!vistos.includes('https://x/aviso.pdf')); // aviso não é minuta/edital
+  } finally { globalThis.fetch = fetchOriginal; }
+  // obra rodoviária não vira "mão de obra dedicada"
+  assert.equal(r.perfil({ objeto: 'EXECUÇÃO DOS SERVIÇOS DE CONSERVAÇÃO RODOVIÁRIA NA BR-101/SC' }).regimePadrao, 'reajuste');
+  assert.equal(r.perfil({ objeto: 'Serviços de limpeza com dedicação exclusiva de mão de obra' }).regimePadrao, 'repactuacao');
+});
