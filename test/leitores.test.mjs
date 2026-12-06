@@ -312,3 +312,14 @@ test('reequilíbrio: nota de confiança sobe com cláusula lida e cai com risco 
   assert.equal(confianca({ ...base, contrato: { valorInicial: 900e6 }, clausula: { indice: 'IPCA' } }, a).nivel, 'media');
   assert.equal(confianca(base, { ...a, situacao: 'em_dia' }).nivel, 'baixa');
 });
+
+test('marketing: números do criativo saem da base, sem repetir a mesma licitação na lista', async () => {
+  const mk = await import('../lib/marketing.js');
+  const d = mk.dados({ q: 'reforma', dias: 7 });
+  assert.ok(typeof d.total === 'number' && d.total >= 0);
+  assert.equal(d.rotulo, 'reforma');
+  const chaves = d.fechando.map((x) => `${x.objeto.toLowerCase().slice(0, 60)}|${x.municipio}`);
+  assert.equal(new Set(chaves).size, chaves.length);
+  assert.ok(d.exemplos.every((x) => x.valor === null || x.valor < 150e6));
+  assert.ok(mk.ramos().length > 5);
+});

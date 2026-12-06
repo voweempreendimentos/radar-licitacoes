@@ -321,3 +321,15 @@ a.raiox-item:hover { border-color: var(--brand, #0f766e); }
 .conf-alta { background: #e8f7ee; color: #157347; border-color: #bfe6cf; }
 .conf-media { background: var(--blue-50, #eff6ff); color: var(--blue, #1d4ed8); border-color: #c7dbfb; }
 .conf-baixa { background: var(--red-50, #fef2f2); color: var(--red, #b91c1c); border-color: #f6caca; }
+
+/* Marketing */
+.mkt-modelos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .5rem; }
+.mkt-modelo { text-align: left; border: 1px solid var(--line, #e5e7eb); background: #fff; border-radius: 12px; padding: .6rem .7rem; display: flex; flex-direction: column; gap: .15rem; font-size: .82rem; }
+.mkt-modelo i { color: var(--brand, #0f766e); font-size: 1.1rem; }
+.mkt-modelo small { color: var(--muted, #6b7280); font-size: .72rem; line-height: 1.3; }
+.mkt-modelo.ativo { border-color: var(--brand, #0f766e); box-shadow: inset 0 0 0 1px var(--brand, #0f766e); background: var(--brand-50, #ecfdf5); }
+.mkt-tema { width: 44px; height: 44px; border-radius: 12px; border: 2px solid transparent; position: relative; }
+.mkt-tema span { position: absolute; right: 6px; bottom: 6px; width: 12px; height: 12px; border-radius: 50%; }
+.mkt-tema.ativo { border-color: var(--ink, #111827); }
+.mkt-palco { background: var(--bg, #f6f7f9); border: 1px solid var(--line, #e5e7eb); border-radius: 16px; padding: 1rem; display: flex; justify-content: center; }
+.mkt-palco canvas { max-width: 100%; max-height: 72vh; height: auto; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.15); }

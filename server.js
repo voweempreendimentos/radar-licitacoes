@@ -31,6 +31,7 @@ const clientes = await import('./lib/clientes.js');
 const crm = await import('./lib/crm.js');
 const agenda = await import('./lib/agenda.js');
 const painel = await import('./lib/painel.js');
+const marketing = await import('./lib/marketing.js');
 const precos = await import('./lib/precos.js');
 const cadastro = await import('./lib/cadastro.js');
 
@@ -422,6 +423,10 @@ app.get('/api/clientes/:id/documentos/:did/arquivo', ...meu((req, res) => {
 /* ---------- Agente de prospecção (só administrador) ---------- */
 const urlBase = (req) => process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
 const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
+// Marketing: dados reais para os criativos
+app.get('/api/marketing/ramos', ...admin((req, res) => res.json(marketing.ramos())));
+app.get('/api/marketing/dados', ...admin((req, res) => res.json(marketing.dados({ ramo: req.query.ramo, q: String(req.query.q || '').slice(0, 80), uf: String(req.query.uf || ''), dias: req.query.dias }))));
+app.get('/api/marketing/licitacao', ...admin((req, res) => res.json(marketing.licitacao(String(req.query.id || '')))));
 app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || ''), setor: String(req.query.setor || ''), ganhando: req.query.ganhando === '1' ? '1' : '', semProposta: req.query.semProposta === '1' ? '1' : '', semPlanilha: req.query.semPlanilha === '1' ? '1' : '', reeqFiltro: ['pendente', 'urgente', 'em_breve'].includes(req.query.reeq) ? req.query.reeq : '', lead: String(req.query.lead || '') }) })));
 // Funil de vendas (CRM) das empresas que responderam
 app.get('/api/crm', ...admin((req, res) => res.json(crm.listar({ etapa: String(req.query.etapa || '') }))));

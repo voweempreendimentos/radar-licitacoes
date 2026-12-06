@@ -223,6 +223,7 @@ de habilitação em dia e calcular lances.
   `/app/radar-licitacoes.apk`, `/.well-known/assetlinks.json` liga o app ao site; a chave de assinatura fica fora do Git).
 - **Planos** Grátis / Pro (limites em `lib/auth.js`), troca manual pelo administrador.
 - **Administração**: usuários, troca de plano, link de redefinição de senha, status da base e do índice.
+- **Marketing** (só administrador, menu *Marketing*): criativos prontos para Instagram/WhatsApp com os números reais da base (PNCP). Modelos: *Oportunidades da semana*, *Licitação em destaque*, *Últimos dias*, *Números do setor* e *Reajuste* (chama empresas com contrato público, sem prometer valor). Formatos feed 1080×1350, quadrado 1080×1080 e story 1080×1920; 4 combinações de cores; filtro por ramo ou palavras e por estado; marca, contato e chamada próprios (cada modelo guarda a sua). Gera a imagem PNG (baixar ou compartilhar) e a legenda com hashtags e a fonte (PNCP). Código: `lib/marketing.js` e `/api/marketing/*`; o desenho é feito no navegador (canvas).
 - **Página de apresentação**, **Termos de Uso** e **Política de Privacidade (LGPD)**.
 
 ---

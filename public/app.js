@@ -44,6 +44,7 @@ function renderUserArea() {
   $('#favCount').textContent = USUARIO ? FAVS.size : '';
   $('#menuAdmin').classList.toggle('d-none', !USUARIO?.admin);
   $('#menuProsp')?.classList.toggle('d-none', !USUARIO?.admin);
+  $('#menuMkt')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#userArea').innerHTML = USUARIO
     ? `<div class="dropdown">
         <button class="user-btn" data-bs-toggle="dropdown" aria-label="Menu da conta"><span class="avatar">${esc(USUARIO.nome.trim()[0]?.toUpperCase() || '?')}</span>
@@ -451,6 +452,203 @@ async function pgLicitacao(params) {
   $('#lista').innerHTML = cardLicitacao(it);
   bindLista($('#lista'), [it]);
   abrirDetalhe(it);
+}
+
+/* ---------- Marketing: criativos com as oportunidades reais ---------- */
+const MKT_MODELOS = {
+  semana: ['bi-collection', 'Oportunidades da semana', 'Quantas licitações estão abertas no ramo, quanto somam e as maiores.'],
+  destaque: ['bi-star', 'Licitação em destaque', 'Uma licitação aberta, com objeto, cidade, valor e prazo.'],
+  fechando: ['bi-hourglass-split', 'Últimos dias', 'As que fecham nos próximos dias: "ainda dá tempo".'],
+  numeros: ['bi-bar-chart', 'O governo está comprando', 'O tamanho do mercado no estado: licitações, valor e cidades.'],
+  reajuste: ['bi-graph-up-arrow', 'Reajuste de contrato', 'Educativo, sem números: quem tem contrato público pode ter reajuste parado.'],
+};
+const MKT_FORMATOS = { feed: [1080, 1350, 'Feed (4:5)'], quadrado: [1080, 1080, 'Quadrado'], story: [1080, 1920, 'Story / status'] };
+const MKT_TEMAS = {
+  verde: { fundo: ['#0f766e', '#064e3b'], texto: '#ffffff', suave: 'rgba(255,255,255,.78)', destaque: '#fbbf24', cartao: 'rgba(255,255,255,.10)', tag: '#fbbf24', tagTexto: '#1f2937' },
+  escuro: { fundo: ['#0b1220', '#111c33'], texto: '#ffffff', suave: 'rgba(255,255,255,.72)', destaque: '#34d399', cartao: 'rgba(255,255,255,.07)', tag: '#34d399', tagTexto: '#052e1c' },
+  claro: { fundo: ['#f8fafc', '#e2f3ef'], texto: '#0f172a', suave: '#475569', destaque: '#0f766e', cartao: '#ffffff', tag: '#0f766e', tagTexto: '#ffffff' },
+  azul: { fundo: ['#1e3a8a', '#0f172a'], texto: '#ffffff', suave: 'rgba(255,255,255,.76)', destaque: '#facc15', cartao: 'rgba(255,255,255,.09)', tag: '#facc15', tagTexto: '#1f2937' },
+};
+const MKT_CHAMADA = { semana: 'Quer participar? Nós cuidamos da sua proposta.', destaque: 'Quer participar? Nós cuidamos da sua proposta.', fechando: 'Chame a gente e preparamos a sua proposta a tempo.', numeros: 'Quer vender para o governo? Fale com a gente.', reajuste: 'Quer saber se a sua empresa tem? Fale com a gente.' };
+const mktValor = (v) => { const n = Number(v) || 0; if (n >= 1e9) return `R$ ${(n / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} bilhões`; if (n >= 1e6) return `R$ ${(n / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} milhões`; if (n >= 1e3) return `R$ ${Math.round(n / 1e3).toLocaleString('pt-BR')} mil`; return n ? `R$ ${Math.round(n)}` : ''; };
+const mktCurto = (t, n) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); const f = s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(); return f.length > n ? `${f.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : f; };
+const mktCidade = (x) => `${String(x.municipio || '').toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos)\b/g, (w) => w.toLowerCase())}/${x.uf}`;
+const mktDia = (d) => (d ? String(d).slice(0, 10).split('-').reverse().slice(0, 2).join('/') : '');
+
+function mktLinhas(ctx, texto, largura, max) {
+  const palavras = String(texto || '').split(/\s+/).filter(Boolean), linhas = [];
+  let atual = '';
+  for (const p of palavras) {
+    const t = atual ? `${atual} ${p}` : p;
+    if (ctx.measureText(t).width > largura && atual) { linhas.push(atual); atual = p; } else atual = t;
+  }
+  if (atual) linhas.push(atual);
+  if (linhas.length > max) { linhas.length = max; let u = linhas[max - 1]; while (ctx.measureText(`${u}…`).width > largura && u.includes(' ')) u = u.replace(/\s+\S*$/, ''); linhas[max - 1] = `${u}…`; }
+  return linhas;
+}
+function mktRet(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+/** Desenha o criativo no canvas */
+function mktDesenhar(cv, o) {
+  const [W, H] = MKT_FORMATOS[o.formato]; cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d'), T = MKT_TEMAS[o.tema], P = 84, LW = W - 2 * P, F = 'Inter, system-ui, Arial, sans-serif';
+  const g = ctx.createLinearGradient(0, 0, W * 0.4, H); g.addColorStop(0, T.fundo[0]); g.addColorStop(1, T.fundo[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // detalhe gráfico discreto
+  ctx.globalAlpha = 0.08; ctx.fillStyle = T.destaque; ctx.beginPath(); ctx.arc(W - 60, 120, 260, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.arc(80, H - 80, 180, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  const story = o.formato === 'story';
+  let y = story ? 200 : P + 10;
+  const fonte = (peso, tam) => { ctx.font = `${peso} ${tam}px ${F}`; };
+  const texto = (t, x, yy, cor) => { ctx.fillStyle = cor; ctx.fillText(t, x, yy); };
+  const tag = (t) => { fonte(700, 30); const w = ctx.measureText(t).width + 48; ctx.fillStyle = T.tag; mktRet(ctx, P, y, w, 58, 29); ctx.fill(); texto(t, P + 24, y + 40, T.tagTexto); y += 58 + 48; };
+  const bloco = (t, peso, tam, cor, max, entre = 1.18) => { fonte(peso, tam); for (const l of mktLinhas(ctx, t, LW, max)) { y += tam; texto(l, P, y, cor); y += tam * (entre - 1); } };
+  // rodapé (fixo embaixo): chamada + marca
+  const rodape = () => {
+    const yb = H - (story ? 230 : P) ;
+    fonte(800, 44); const cta = mktLinhas(ctx, o.chamada, LW, 2);
+    let yy = yb - 46 - 26 - cta.length * 54;
+    ctx.fillStyle = T.destaque; ctx.fillRect(P, yy - 30, 90, 8);
+    for (const l of cta) { yy += 50; texto(l, P, yy, T.texto); yy += 4; }
+    fonte(600, 30); yy += 50; texto([o.marca, o.contato].filter(Boolean).join('  ·  '), P, yy, T.suave);
+    return yb - 46 - 26 - cta.length * 54 - 70; // limite de altura para o conteúdo
+  };
+  const limite = rodape();
+  const cartoes = (lista, meta) => {
+    for (const x of lista) {
+      fonte(700, 34); const linhas = mktLinhas(ctx, mktCurto(x.objeto, 160), LW - 56, 2);
+      const h = 36 + linhas.length * 42 + 44;
+      if (y + h > limite) break;
+      ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 24); ctx.fill();
+      let yy = y + 26; for (const l of linhas) { yy += 36; texto(l, P + 28, yy, T.texto); yy += 6; }
+      fonte(500, 28); texto(meta(x), P + 28, yy + 38, T.suave);
+      y += h + 18;
+    }
+  };
+  const D = o.dados || {}, onde = D.uf ? `em ${D.uf}` : 'no Brasil';
+  if (o.modelo === 'semana') {
+    tag(o.titulo || 'OPORTUNIDADES ABERTAS');
+    fonte(800, story ? 220 : 190); y += story ? 190 : 160; texto(fmtNum(D.total), P, y, T.destaque); y += 24;
+    bloco(`licitações abertas para ${D.rotulo} ${onde}`, 700, 50, T.texto, 3);
+    y += 18; bloco([D.valorTotal ? `${mktValor(D.valorTotal)} em disputa` : '', D.fechamSemana ? `${fmtNum(D.fechamSemana)} fecham em ${D.dias} dias` : ''].filter(Boolean).join('  ·  '), 600, 34, T.suave, 2);
+    y += 40; cartoes(D.exemplos || [], (x) => [mktCidade(x), mktValor(x.valor), x.encerramento ? `até ${mktDia(x.encerramento)}` : ''].filter(Boolean).join('  ·  '));
+  } else if (o.modelo === 'destaque') {
+    const x = o.lic || {};
+    tag(o.titulo || 'LICITAÇÃO ABERTA');
+    bloco(mktCurto(x.objeto, 260), 800, story ? 64 : 58, T.texto, story ? 7 : 5, 1.16);
+    y += 40;
+    const linha = (rot, val) => { if (!val) return; fonte(600, 30); texto(rot.toUpperCase(), P, y + 30, T.suave); fonte(800, 52); texto(val, P, y + 92, rot === 'Valor estimado' ? T.destaque : T.texto); y += 132; };
+    linha('Onde', mktCidade(x)); linha('Valor estimado', mktValor(x.valor)); linha('Propostas até', x.encerramento ? fmtData(x.encerramento) : '');
+  } else if (o.modelo === 'fechando') {
+    tag(o.titulo || 'ÚLTIMOS DIAS');
+    bloco(`Ainda dá tempo: licitações de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias`, 800, 52, T.texto, 4);
+    y += 36; cartoes(D.fechando || [], (x) => [`até ${mktDia(x.encerramento)}`, mktCidade(x), mktValor(x.valor)].filter(Boolean).join('  ·  '));
+  } else if (o.modelo === 'numeros') {
+    tag(o.titulo || 'O GOVERNO ESTÁ COMPRANDO');
+    bloco(`Agora, ${onde}, para ${D.rotulo}:`, 700, 46, T.suave, 2);
+    y += 30;
+    const num = (n, rot) => { fonte(800, story ? 150 : 120); y += story ? 150 : 120; texto(n, P, y, T.destaque); y += 6; bloco(rot, 600, 40, T.texto, 2); y += story ? 50 : 30; };
+    num(fmtNum(D.total), 'licitações abertas'); if (D.valorTotal) num(mktValor(D.valorTotal).replace(/ (mil|milhões|bilhões)$/, ''), `${(mktValor(D.valorTotal).match(/(mil|milhões|bilhões)$/) || [''])[0]} de reais em disputa`.trim());
+    if (D.cidades && y + 200 < limite) num(fmtNum(D.cidades), 'cidades comprando');
+  } else if (o.modelo === 'reajuste') {
+    tag(o.titulo || 'CONTRATO PÚBLICO');
+    bloco('Sua empresa tem contrato com o governo há mais de 1 ano?', 800, story ? 84 : 72, T.texto, 4, 1.12);
+    y += 40; bloco('Pode haver um reajuste parado — e esse pedido tem prazo.', 700, 46, T.destaque, 3);
+    y += 30; bloco('Muita empresa nem sabe que pode pedir. Analisamos o seu contrato e, se houver direito, cuidamos do pedido junto ao órgão.', 500, 36, T.suave, 5, 1.3);
+  }
+}
+
+function mktLegenda(o) {
+  const D = o.dados || {}, onde = D.uf ? `em ${D.uf}` : 'no Brasil';
+  const tagRamo = String(D.rotulo || '').split(/\s+e\s+|,\s*/)[0].normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '');
+  const tags = ['#licitacao', '#licitacoes', '#pregaoeletronico', '#vendaparaogoverno', tagRamo && `#${tagRamo.toLowerCase()}`, D.uf && `#${D.uf.toLowerCase()}`].filter(Boolean).join(' ');
+  const contato = [o.contato && `📲 ${o.contato}`].filter(Boolean).join('\n');
+  const ex = (D.exemplos || []).slice(0, 3).map((x) => `• ${mktCurto(x.objeto, 90)} — ${mktCidade(x)}${x.valor ? ` (${mktValor(x.valor)})` : ''}`).join('\n');
+  const x = o.lic || {};
+  const corpo = {
+    semana: `📢 ${fmtNum(D.total)} licitações abertas agora para ${D.rotulo} ${onde}${D.valorTotal ? `, somando ${mktValor(D.valorTotal)}` : ''}.\n\nAlgumas delas:\n${ex}\n\nSua empresa pode estar disputando essas vendas. ${o.chamada}`,
+    destaque: `📢 Licitação aberta: ${mktCurto(x.objeto, 200)}\n\n📍 ${mktCidade(x)}${x.valor ? `\n💰 Valor estimado: ${mktValor(x.valor)}` : ''}${x.encerramento ? `\n📅 Propostas até ${fmtData(x.encerramento)}` : ''}\n\n${o.chamada}`,
+    fechando: `⏳ Ainda dá tempo! Licitações de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias:\n${(D.fechando || []).slice(0, 4).map((y) => `• ${mktCurto(y.objeto, 80)} — ${mktCidade(y)}, até ${mktDia(y.encerramento)}`).join('\n')}\n\n${o.chamada}`,
+    numeros: `🏛️ O governo está comprando: ${fmtNum(D.total)} licitações abertas ${onde} para ${D.rotulo}${D.valorTotal ? `, ${mktValor(D.valorTotal)} em disputa` : ''}${D.cidades ? `, em ${fmtNum(D.cidades)} cidades` : ''}.\n\nVender para o governo é para empresas de todos os tamanhos. ${o.chamada}`,
+    reajuste: '📄 Sua empresa tem contrato com o governo há mais de 1 ano?\n\nPode haver um reajuste parado — e esse pedido tem prazo. Muita empresa nem sabe que pode pedir.\n\nAnalisamos o seu contrato e, se houver direito, cuidamos de todo o pedido junto ao órgão. ' + o.chamada,
+  }[o.modelo];
+  return `${corpo}\n\n${contato}${contato ? '\n\n' : ''}${tags}\n\nFonte: Portal Nacional de Contratações Públicas (PNCP).`;
+}
+
+async function pgMarketing(params) {
+  view.innerHTML = `${cabecalho('Marketing', 'Criativos prontos para Instagram e WhatsApp com as oportunidades reais da base — os números se atualizam a cada 3 horas.')}<div id="corpo">${loading(300)}</div>`;
+  if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Área restrita ao administrador.'); return; }
+  const viva = paginaViva();
+  let ramos; try { ramos = await api('/api/marketing/ramos'); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
+  const salvo = (() => { try { return JSON.parse(localStorage.getItem('mkt') || '{}'); } catch { return {}; } })();
+  const o = { modelo: params.modelo || salvo.modelo || 'semana', formato: salvo.formato || 'feed', tema: salvo.tema || 'verde', ramo: salvo.ramo ?? '', q: salvo.q || '', uf: salvo.uf ?? (USUARIO.empresa?.cidade ? '' : ''),
+    dias: salvo.dias || 7, marca: salvo.marca || USUARIO.empresa?.razao || '', contato: salvo.contato || USUARIO.empresa?.telefone || '', titulo: '',
+    chamadas: salvo.chamadas || {}, dados: null, lic: null, licId: params.id || '' };
+  $('#corpo').innerHTML = `<div class="row g-4">
+    <div class="col-lg-5"><form class="panel p-3" id="fMkt">
+      <div class="small fw-semibold mb-2">Modelo</div>
+      <div class="mkt-modelos mb-3">${Object.entries(MKT_MODELOS).map(([k, [i, t, d]]) => `<button type="button" class="mkt-modelo ${k === o.modelo ? 'ativo' : ''}" data-modelo="${k}"><i class="bi ${i}"></i><b>${t}</b><small>${d}</small></button>`).join('')}</div>
+      <div class="row g-2">
+        <div class="col-7" data-so="semana fechando numeros destaque"><label class="form-label small mb-1">Ramo</label><select class="form-select form-select-sm" name="ramo"><option value="">Todos os ramos</option>${ramos.map((r) => `<option value="${r.id}" ${String(r.id) === String(o.ramo) ? 'selected' : ''}>${esc(r.rotulo)}</option>`).join('')}</select></div>
+        <div class="col-5" data-so="semana fechando numeros destaque"><label class="form-label small mb-1">Estado</label><select class="form-select form-select-sm" name="uf"><option value="">Brasil todo</option>${META.ufs.map((u) => `<option ${u === o.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+        <div class="col-12" data-so="semana fechando numeros destaque"><input class="form-control form-control-sm" name="q" value="${esc(o.q)}" placeholder="…ou palavras próprias (ex.: transporte escolar). Vazio = usa o ramo"></div>
+        <div class="col-12" data-so="destaque"><label class="form-label small mb-1">Licitação em destaque</label><select class="form-select form-select-sm" name="licId"></select></div>
+        <div class="col-6" data-so="fechando semana"><label class="form-label small mb-1">"Fecham em"</label><select class="form-select form-select-sm" name="dias">${[3, 7, 15].map((d) => `<option value="${d}" ${Number(o.dias) === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></div>
+        <div class="col-6"><label class="form-label small mb-1">Formato</label><select class="form-select form-select-sm" name="formato">${Object.entries(MKT_FORMATOS).map(([k, f]) => `<option value="${k}" ${k === o.formato ? 'selected' : ''}>${f[2]}</option>`).join('')}</select></div>
+        <div class="col-12"><label class="form-label small mb-1">Cores</label><div class="d-flex gap-2">${Object.entries(MKT_TEMAS).map(([k, t]) => `<button type="button" class="mkt-tema ${k === o.tema ? 'ativo' : ''}" data-tema="${k}" style="background:linear-gradient(135deg,${t.fundo[0]},${t.fundo[1]})" title="${k}"><span style="background:${t.destaque}"></span></button>`).join('')}</div></div>
+        <div class="col-12"><label class="form-label small mb-1">Etiqueta do topo (opcional)</label><input class="form-control form-control-sm" name="titulo" maxlength="34" placeholder="padrão do modelo"></div>
+        <div class="col-12"><label class="form-label small mb-1">Chamada</label><input class="form-control form-control-sm" name="chamada" maxlength="90" value=""></div>
+        <div class="col-7"><label class="form-label small mb-1">Sua marca</label><input class="form-control form-control-sm" name="marca" maxlength="40" value="${esc(o.marca)}" placeholder="Nome da empresa"></div>
+        <div class="col-5"><label class="form-label small mb-1">Contato</label><input class="form-control form-control-sm" name="contato" maxlength="40" value="${esc(o.contato)}" placeholder="WhatsApp ou @instagram"></div>
+      </div></form></div>
+    <div class="col-lg-7"><div class="mkt-palco"><canvas id="cvMkt"></canvas></div>
+      <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" id="mktBaixar"><i class="bi bi-download"></i> Baixar imagem</button>
+        ${navigator.canShare ? '<button class="btn btn-success" id="mktShare"><i class="bi bi-share"></i> Compartilhar</button>' : ''}
+        <span class="small text-muted align-self-center" id="mktInfo"></span></div>
+      <div class="small fw-semibold mt-3 mb-1">Legenda</div><textarea class="form-control form-control-sm" rows="9" id="mktLegenda"></textarea>
+      <button class="btn btn-sm btn-ghost mt-2" id="mktCopiar"><i class="bi bi-clipboard"></i> Copiar legenda</button></div>
+  </div>`;
+  const f = $('#fMkt'), cv = $('#cvMkt');
+  // cada modelo tem a sua chamada padrão; o que o usuário escrever fica guardado só para aquele modelo
+  const acertarChamada = () => { o.chamada = o.chamadas[o.modelo] || MKT_CHAMADA[o.modelo]; f.chamada.value = o.chamada; f.chamada.placeholder = MKT_CHAMADA[o.modelo]; };
+  acertarChamada();
+  const mostrarCampos = () => f.querySelectorAll('[data-so]').forEach((el) => el.classList.toggle('d-none', !el.dataset.so.split(' ').includes(o.modelo) || (o.modelo === 'destaque' && el.querySelector('[name="dias"]'))));
+  const desenhar = () => { mktDesenhar(cv, o); $('#mktLegenda').value = mktLegenda(o); };
+  const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, marca: o.marca, contato: o.contato, chamadas: o.chamadas })); } catch { /* sem armazenamento */ } };
+  let pedido = 0;
+  const buscar = async () => {
+    const n = ++pedido; $('#mktInfo').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Contando as licitações…';
+    try {
+      o.dados = await api('/api/marketing/dados?' + new URLSearchParams({ ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias }));
+      if (n !== pedido) return;
+      const sel = f.licId, lista = [...(o.dados.exemplos || []), ...(o.dados.fechando || [])].filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
+      if (o.licId && !lista.some((x) => x.id === o.licId)) { try { lista.unshift(await api(`/api/marketing/licitacao?id=${encodeURIComponent(o.licId)}`)); } catch { /* fora da base */ } }
+      sel.innerHTML = lista.map((x) => `<option value="${esc(x.id)}" ${x.id === o.licId ? 'selected' : ''}>${esc(mktCurto(x.objeto, 70))} — ${esc(mktCidade(x))}${x.valor ? ` · ${mktValor(x.valor)}` : ''}</option>`).join('') || '<option value="">Nenhuma licitação com esse filtro</option>';
+      o.lic = lista.find((x) => x.id === (o.licId || sel.value)) || lista[0] || null;
+      $('#mktInfo').textContent = `${fmtNum(o.dados.total)} licitações abertas encontradas`;
+    } catch (e) { $('#mktInfo').textContent = e.message; }
+    desenhar();
+  };
+  f.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-modelo]'), t = e.target.closest('[data-tema]');
+    if (m) { o.modelo = m.dataset.modelo; f.querySelectorAll('[data-modelo]').forEach((b) => b.classList.toggle('ativo', b === m)); mostrarCampos(); acertarChamada(); salvar(); desenhar(); }
+    if (t) { o.tema = t.dataset.tema; f.querySelectorAll('[data-tema]').forEach((b) => b.classList.toggle('ativo', b === t)); salvar(); desenhar(); }
+  });
+  let tq;
+  f.addEventListener('input', (e) => {
+    const k = e.target.name; if (!k) return;
+    o[k] = e.target.value;
+    if (k === 'chamada') { if (o.chamada.trim() && o.chamada !== MKT_CHAMADA[o.modelo]) o.chamadas[o.modelo] = o.chamada; else { delete o.chamadas[o.modelo]; o.chamada = MKT_CHAMADA[o.modelo]; } }
+    if (k === 'licId') { o.lic = [...(o.dados?.exemplos || []), ...(o.dados?.fechando || [])].find((x) => x.id === o.licId) || o.lic; desenhar(); return; }
+    salvar();
+    if (['ramo', 'uf', 'dias'].includes(k)) buscar(); else if (k === 'q') { clearTimeout(tq); tq = setTimeout(buscar, 500); } else desenhar();
+  });
+  const arquivo = () => new Promise((ok) => cv.toBlob((b) => ok(new File([b], `criativo-${o.modelo}-${o.formato}.png`, { type: 'image/png' })), 'image/png'));
+  $('#mktBaixar').addEventListener('click', async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(await arquivo()); a.download = `criativo-${o.modelo}-${o.formato}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+  $('#mktShare')?.addEventListener('click', async () => { const file = await arquivo(); if (navigator.canShare({ files: [file] })) navigator.share({ files: [file], text: $('#mktLegenda').value }).catch(() => {}); else toast('Este aparelho não compartilha imagens; use "Baixar imagem".'); });
+  $('#mktCopiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#mktLegenda').value); toast('Legenda copiada'); } catch { $('#mktLegenda').select(); document.execCommand('copy'); } });
+  mostrarCampos();
+  try { await document.fonts.load('800 60px Inter'); await document.fonts.load('600 30px Inter'); } catch { /* usa a fonte do sistema */ }
+  buscar();
 }
 
 /* ---------- Agenda dos clientes (calendário) ---------- */
@@ -3654,7 +3852,7 @@ async function pgOrcamento(params) {
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
-  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, marketing: pgMarketing, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
 let navId = 0; // muda a cada troca de página: respostas atrasadas de uma página antiga são descartadas
 function router() {
