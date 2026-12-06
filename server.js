@@ -69,7 +69,7 @@ app.use((req, res, next) => {
 // Proteção simples contra CSRF: requisições que alteram dados precisam ser JSON
 // (o envio de arquivos usa um cabeçalho próprio, que outro site não consegue mandar sem permissão)
 app.use((req, res, next) => {
-  const upload = req.method === 'POST' && (['/api/documentos', '/api/orcamentos/ler-planilha', '/api/orcamentos/ler-edital', '/api/sinapi/importar'].includes(req.path) || /^\/api\/orcamentos\/\d+\/pacote$/.test(req.path) || /^\/api\/clientes\/\d+\/documentos$/.test(req.path) || /^\/api\/marketing\/campanhas\/\d+\/posts\/\d+\/midia$/.test(req.path)) && req.get('X-Radar-Upload') === '1';
+  const upload = req.method === 'POST' && (['/api/documentos', '/api/orcamentos/ler-planilha', '/api/orcamentos/ler-edital', '/api/sinapi/importar'].includes(req.path) || /^\/api\/orcamentos\/\d+\/pacote$/.test(req.path) || /^\/api\/clientes\/\d+\/(documentos|documentos\/auto|declaracoes)$/.test(req.path) || /^\/api\/marketing\/campanhas\/\d+\/posts\/\d+\/midia$/.test(req.path)) && req.get('X-Radar-Upload') === '1';
   if (['POST', 'PUT', 'PATCH'].includes(req.method) && !upload && !req.is('application/json')) {
     return res.status(415).json({ erro: 'Envie JSON' });
   }
@@ -413,6 +413,20 @@ app.post('/api/clientes/:id/documentos', auth.exigirLogin, express.raw({ type: (
     const mime = String(req.get('Content-Type') || '').split(';')[0].trim();
     const corpo = Buffer.isBuffer(req.body) ? req.body : null;
     res.status(201).json(clientes.salvarDocumento(req.usuario.id, req.params.id, req.query, req.query.nome, mime, corpo));
+  } catch (e) { res.status(e.status || 400).json({ erro: e.message }); }
+});
+app.post('/api/clientes/:id/documentos/auto', auth.exigirLogin, express.raw({ type: () => true, limit: clientes.TAMANHO_MAX * 4 + 1024 }), async (req, res) => {
+  try {
+    const mime = String(req.get('Content-Type') || '').split(';')[0].trim();
+    res.status(201).json(await clientes.salvarAuto(req.usuario.id, req.params.id, String(req.query.nome || 'documento'), mime, Buffer.isBuffer(req.body) ? req.body : null));
+  } catch (e) { res.status(e.status || 400).json({ erro: e.message }); }
+});
+app.post('/api/clientes/:id/documentos/:did/organizar', auth.exigirLogin, async (req, res) => { try { res.json(await clientes.organizarDocumento(req.usuario.id, req.params.id, req.params.did)); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } });
+app.post('/api/clientes/:id/declaracoes', auth.exigirLogin, express.raw({ type: () => true, limit: 80 * 1024 * 1024 }), async (req, res) => {
+  try {
+    const r = await clientes.declaracoes(req.usuario.id, req.params.id, Buffer.isBuffer(req.body) ? req.body : null);
+    res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Disposition': `attachment; filename="${r.nome}"`,
+      'X-Declaracoes': encodeURIComponent(JSON.stringify({ nomes: r.nomes, lidoDoEdital: r.lidoDoEdital, semTexto: !!r.semTexto })), 'Access-Control-Expose-Headers': 'X-Declaracoes' }).send(r.buffer);
   } catch (e) { res.status(e.status || 400).json({ erro: e.message }); }
 });
 app.put('/api/clientes/:id/documentos/:did', ...meu((req, res) => res.json(clientes.atualizarDocumento(req.usuario.id, req.params.id, req.params.did, req.body || {}))));

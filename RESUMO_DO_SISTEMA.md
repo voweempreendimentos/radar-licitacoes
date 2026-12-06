@@ -415,3 +415,8 @@ Desenvolvimento:
 - Botão **Proposta** no card do lead: PDF com os dados da sua empresa (Minha conta → Dados da empresa), da empresa do lead (Receita), a referência (licitação ou contrato), o serviço, prazo, investimento e condições de "Sua oferta", validade de 15 dias e assinatura. Diz que o serviço é de meio (não promete resultado). No reequilíbrio, a estimativa sai como faixa e marcada como preliminar.
 - **Balanço da semana** no resumo diário de segunda-feira (e-mail e WhatsApp): empresas contatadas, respostas, taxa, clientes novos e a tabela por serviço oferecido.
 - O lembrete de retorno já existia: Sua oferta → Follow-up (segundo e-mail após N dias).
+
+### Documentos do cliente: leitura automática e declarações (v41)
+- Cliente → Documentos → **Subir vários de uma vez**: arquivos, pasta inteira ou ZIP. Cada PDF/Word é lido (lib/leitordocs.js): tipo (CND federal/estadual/municipal, FGTS, CNDT, falência, balanço, contrato social, cartão CNPJ, atestado, alvará, conselho, SICAF, procuração), validade escrita no documento (ou emissão + validade típica, marcada como estimada) e aviso se o CNPJ do documento é de outra empresa. PDF de imagem é classificado pelo nome do arquivo.
+- Documento já guardado como ZIP ou "Outro": botão **Ler e organizar** (o ZIP vira um documento por arquivo).
+- **Declarações prontas pelo edital** (lib/declaracoes.js): sobe o edital em PDF, o sistema detecta as declarações pedidas (mais as obrigatórias da Lei 14.133) e gera um Word, uma por página, com razão social, CNPJ, endereço (Receita), representante (contato do cliente), órgão, modalidade, número e objeto. CPF e cargo saem em amarelo (não guardamos CPF). ME/EPP entra quando o porte da Receita é ME/EPP.

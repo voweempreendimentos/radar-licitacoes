@@ -3460,7 +3460,19 @@ async function pgCliente(params) {
     if (aba === 'documentos') {
       const td = tipos.tiposDocumento;
       const corDoc = { vencido: 'danger', vencendo: 'warning', em_dia: 'success', sem_validade: 'light' };
-      el.innerHTML = `<form class="panel p-3 mb-3 row g-2 align-items-end" id="fDocCli">
+      el.innerHTML = `<div class="row g-3 mb-3">
+          <div class="col-lg-7"><div class="panel p-3 h-100">
+            <div class="fw-semibold mb-1"><i class="bi bi-magic"></i> Subir vários de uma vez: o sistema lê e organiza</div>
+            <div class="small text-muted mb-2">Escolha os arquivos, uma pasta inteira ou um ZIP. Cada PDF é lido: o sistema descobre o tipo (CND federal, estadual, municipal, FGTS, CNDT, falência, balanço, contrato social, atestado…), a validade escrita no documento e confere se o CNPJ é do cliente.</div>
+            <div class="d-flex flex-wrap gap-2"><label class="btn btn-sm btn-primary mb-0"><i class="bi bi-files"></i> Escolher arquivos<input type="file" multiple hidden id="docAuto"></label>
+              <label class="btn btn-sm btn-ghost mb-0"><i class="bi bi-folder2-open"></i> Escolher pasta<input type="file" multiple webkitdirectory hidden id="docPasta"></label></div>
+            <div id="docAutoRes" class="small mt-2"></div></div></div>
+          <div class="col-lg-5"><div class="panel p-3 h-100">
+            <div class="fw-semibold mb-1"><i class="bi bi-file-earmark-text"></i> Declarações prontas pelo edital</div>
+            <div class="small text-muted mb-2">Suba o edital em PDF: o sistema vê quais declarações ele pede e monta todas em Word, com os dados do cliente e da licitação. O que faltar (CPF, cargo) sai em amarelo.</div>
+            <label class="btn btn-sm btn-primary mb-0"><i class="bi bi-upload"></i> Subir o edital (PDF)<input type="file" accept="application/pdf,.pdf" hidden id="declEdital"></label>
+            <div id="declRes" class="small mt-2"></div></div></div></div>
+        <form class="panel p-3 mb-3 row g-2 align-items-end" id="fDocCli">
           <div class="col-md-3"><label class="form-label small text-muted mb-1">Documento</label><select class="form-select form-select-sm" name="tipo">${Object.entries(td).map(([k, t]) => `<option value="${k}" data-dias="${t.dias || ''}">${esc(t.nome)}</option>`).join('')}</select></div>
           <div class="col-md-3"><label class="form-label small text-muted mb-1">Descrição</label><input class="form-control form-control-sm" name="descricao"></div>
           <div class="col-md-2"><label class="form-label small text-muted mb-1">Validade</label><input class="form-control form-control-sm" type="date" name="validade"></div>
@@ -3470,9 +3482,45 @@ async function pgCliente(params) {
         ${c.documentos.length ? `<div class="panel">${c.documentos.map((x, i) => `<div class="d-flex flex-wrap align-items-center gap-2 p-3 ${i ? 'border-top' : ''}" data-doc="${x.id}">
             <div class="flex-grow-1"><b>${esc(x.tipoNome)}</b> ${x.descricao ? `<span class="text-muted small">· ${esc(x.descricao)}</span>` : ''}
               ${x.temArquivo ? `<div class="small"><a href="/api/clientes/${c.id}/documentos/${x.id}/arquivo?ver=1" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> ${esc(x.nomeOriginal || 'arquivo')}</a></div>` : ''}</div>
+            ${x.temArquivo && (x.zip || x.tipo === 'outro') ? `<button class="btn btn-sm btn-primary" data-organizar title="Lê o arquivo e organiza (ZIP vira um documento para cada arquivo)"><i class="bi bi-magic"></i> Ler e organizar</button>` : ''}
             <input class="form-control form-control-sm" style="width:auto" type="date" value="${esc(x.validade || '')}" data-validade>
             <span class="badge text-bg-${corDoc[x.status]}">${x.status === 'vencido' ? `vencido há ${-x.dias} dia(s)` : x.status === 'vencendo' ? `vence em ${x.dias} dia(s)` : x.status === 'em_dia' ? 'em dia' : 'sem validade'}</span>
             <button class="btn btn-sm btn-ghost text-danger" data-del-doc title="Excluir"><i class="bi bi-trash"></i></button></div>`).join('')}</div>` : vazio('bi-folder2', 'Nenhum documento do cliente ainda.')}`;
+      const mostrarLidos = (lidos) => lidos.map((x) => x.erro ? `<div class="text-danger"><i class="bi bi-x-circle"></i> ${esc(x.nome)}: ${esc(x.erro)}</div>`
+        : `<div><i class="bi bi-check-circle text-success"></i> ${esc(x.nome)} → <b>${esc(x.tipoNome)}</b>${x.validade ? ` · válido até ${x.validade.split("-").reverse().join("/")}${x.estimada ? ' (estimado pela emissão)' : ''}` : x.tipo === 'outro' ? ' · <span class="text-warning">não reconheci o tipo: confira</span>' : ''}${x.semTexto ? ' · <span class="text-muted">PDF de imagem (lido pelo nome)</span>' : ''}${x.outraEmpresa ? ' · <span class="text-danger">o CNPJ do documento não é deste cliente!</span>' : ''}</div>`).join('');
+      const subirVarios = async (arqs) => {
+        const lista = [...arqs].filter((a) => !/(^|\/)\./.test(a.webkitRelativePath || a.name) && a.size > 0);
+        if (!lista.length) return;
+        const res = $('#docAutoRes'); const lidos = []; let ultimo = null;
+        for (const [i, a] of lista.entries()) {
+          res.innerHTML = `<span class="spinner-border spinner-border-sm"></span> Lendo ${i + 1} de ${lista.length}: ${esc(a.name)}…` + mostrarLidos(lidos);
+          if (a.size > 60 * 1024 * 1024) { lidos.push({ nome: a.name, erro: 'maior que 60 MB' }); continue; }
+          try {
+            const r = await fetch(`/api/clientes/${c.id}/documentos/auto?nome=${encodeURIComponent(a.name)}`, { method: 'POST', headers: { 'Content-Type': a.type || 'application/octet-stream', 'X-Radar-Upload': '1' }, body: a });
+            const d = await r.json(); if (!r.ok) throw new Error(d.erro || `Erro ${r.status}`);
+            lidos.push(...d.lidos); ultimo = d.cliente;
+          } catch (e) { lidos.push({ nome: a.name, erro: e.message }); }
+        }
+        if (ultimo) { atualizar(ultimo); setTimeout(() => { const r2 = $('#docAutoRes'); if (r2) r2.innerHTML = `<div class="fw-semibold">${lidos.filter((x) => !x.erro).length} documento(s) organizados:</div>` + mostrarLidos(lidos); }, 50); }
+        else res.innerHTML = mostrarLidos(lidos);
+      };
+      $('#docAuto').addEventListener('change', (e) => subirVarios(e.target.files));
+      $('#docPasta').addEventListener('change', (e) => subirVarios(e.target.files));
+      $('#declEdital').addEventListener('change', async (e) => {
+        const a = e.target.files[0]; if (!a) return; const res = $('#declRes');
+        res.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo o edital e montando as declarações…';
+        try {
+          const r = await fetch(`/api/clientes/${c.id}/declaracoes`, { method: 'POST', headers: { 'Content-Type': 'application/pdf', 'X-Radar-Upload': '1' }, body: a });
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || `Erro ${r.status}`);
+          const info = JSON.parse(decodeURIComponent(r.headers.get('X-Declaracoes') || '%7B%7D'));
+          const nome = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'declaracoes.docx';
+          const url = URL.createObjectURL(await r.blob()); const l = document.createElement('a'); l.href = url; l.download = nome; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+          res.innerHTML = `<div class="text-success fw-semibold"><i class="bi bi-download"></i> ${info.nomes?.length || 0} declarações baixadas em Word</div>
+            <div class="text-muted">${info.semTexto ? 'O PDF parece digitalizado (sem texto): montei o pacote padrão da Lei 14.133. ' : info.lidoDoEdital ? 'Conforme o que o edital pede, mais as obrigatórias da Lei 14.133. ' : 'Pacote padrão da Lei 14.133. '}Se o edital tiver modelo próprio (anexo), confira o texto com o do anexo.</div>
+            <ul class="mb-0 ps-3">${(info.nomes || []).map((n) => `<li>${esc(n.toLowerCase().replace(/^declaração de /, ''))}</li>`).join('')}</ul>`;
+        } catch (err) { res.innerHTML = `<span class="text-danger">${esc(err.message)}</span>`; }
+        e.target.value = '';
+      });
       const f = $('#fDocCli');
       f.tipo.addEventListener('change', () => { const dias = Number(f.tipo.selectedOptions[0].dataset.dias); if (dias && !f.validade.value) f.validade.value = new Date(Date.now() + dias * 86400_000).toISOString().slice(0, 10); });
       f.addEventListener('submit', async (e) => {
@@ -3490,6 +3538,13 @@ async function pgCliente(params) {
         atualizar(await api(`/api/clientes/${c.id}/documentos/${v.closest('[data-doc]').dataset.doc}`, { method: 'PUT', body: { validade: v.value } }));
       });
       el.addEventListener('click', async (e) => {
+        const og = e.target.closest('[data-organizar]');
+        if (og) {
+          og.disabled = true; og.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo…';
+          try { const d = await api(`/api/clientes/${c.id}/documentos/${og.closest('[data-doc]').dataset.doc}/organizar`, { method: 'POST', body: {} }); atualizar(d.cliente); setTimeout(() => { const r2 = $('#docAutoRes'); if (r2) r2.innerHTML = `<div class="fw-semibold">${d.lidos.filter((x) => !x.erro).length} documento(s) organizados:</div>` + mostrarLidos(d.lidos); }, 50); }
+          catch (err) { toast(err.message); og.disabled = false; og.innerHTML = '<i class="bi bi-magic"></i> Ler e organizar'; }
+          return;
+        }
         const b = e.target.closest('[data-del-doc]'); if (!b || !confirm('Excluir este documento?')) return;
         atualizar(await api(`/api/clientes/${c.id}/documentos/${b.closest('[data-doc]').dataset.doc}`, { method: 'DELETE' }));
       });

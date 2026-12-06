@@ -549,3 +549,37 @@ test('resumo semanal: balanço dos 7 dias sem quebrar com banco vazio', async ()
   assert.equal(s.taxa, null);
   assert.ok(Array.isArray(s.porServico));
 });
+
+const pdfTexto = async (linhas) => { const PDFDocument = (await import('pdfkit')).default; const d = new PDFDocument(); const p = []; d.on('data', (c) => p.push(c)); const fim = new Promise((r) => d.on('end', () => r(Buffer.concat(p)))); for (const l of linhas) d.text(l); d.end(); return fim; };
+
+test('leitor de documentos: tipo, validade e CNPJ de cada certidão (inclusive dentro de ZIP)', async () => {
+  const L = await import('../lib/leitordocs.js');
+  const JSZip = (await import('jszip')).default;
+  const cnd = await pdfTexto(['MINISTÉRIO DA FAZENDA', 'CERTIDÃO NEGATIVA DE DÉBITOS RELATIVOS AOS TRIBUTOS FEDERAIS E À DÍVIDA ATIVA DA UNIÃO', 'Nome: EMPRESA TESTE LTDA', 'CNPJ: 11.222.333/0001-81', 'Emitida às 10:00 do dia 01/12/2026.', 'Válida até 30/05/2027.']);
+  const fgts = await pdfTexto(['Certificado de Regularidade do FGTS - CRF', 'Inscrição: 11.222.333/0001-81', 'Validade: 01/12/2026 a 30/12/2026']);
+  const cndt = await pdfTexto(['CERTIDÃO NEGATIVA DE DÉBITOS TRABALHISTAS', 'CNPJ: 99.888.777/0001-66', 'Expedição: 01/12/2026']);
+  let r = await L.ler('doc1.pdf', 'application/pdf', cnd, '11222333000181');
+  assert.equal(r.tipo, 'cnd_federal'); assert.equal(r.validade, '2027-05-30'); assert.equal(r.outraEmpresa, false);
+  r = await L.ler('x.pdf', 'application/pdf', fgts, '11222333000181');
+  assert.equal(r.tipo, 'fgts'); assert.equal(r.validade, '2026-12-30');
+  r = await L.ler('y.pdf', 'application/pdf', cndt, '11222333000181');
+  assert.equal(r.tipo, 'cndt'); assert.equal(r.validade, '2027-05-30'); assert.equal(r.validadeEstimada, true); assert.equal(r.outraEmpresa, true);
+  assert.equal(L.classificar('Contrato Social consolidado.pdf', '').tipo, 'contrato_social');
+  const z = new JSZip(); z.file('Docs/cnd.pdf', cnd); z.file('Docs/fgts.pdf', fgts); z.file('__MACOSX/._cnd.pdf', 'x'); z.file('Docs/leia.txt', 'x');
+  const arqs = await L.abrirZip(await z.generateAsync({ type: 'nodebuffer' }));
+  assert.deepEqual(arqs.map((a) => a.nome).sort(), ['cnd.pdf', 'fgts.pdf']);
+});
+
+test('declarações: lê o que o edital pede e gera o Word com os dados do cliente', async () => {
+  const D = await import('../lib/declaracoes.js');
+  const txt = 'O licitante deverá apresentar declaração de que tem pleno conhecimento das condições locais, podendo realizar vistoria. Cumprimento da cota de aprendizes. '.repeat(30);
+  const { chaves, lidoDoEdital } = D.exigidas(txt, { porte: 'MICRO EMPRESA' });
+  assert.ok(lidoDoEdital);
+  for (const k of ['habilitacao', 'menor', 'reserva', 'custos', 'vistoria', 'aprendiz', 'me_epp']) assert.ok(chaves.includes(k), k);
+  assert.ok(!chaves.includes('tecnico'));
+  const buf = await D.gerar({ chaves, empresa: { razao: 'CLIMA FACIL LTDA', cnpj: '11222333000181', cidade: 'Araranguá', uf: 'SC', representante: 'Fulano' }, edital: { orgao: 'Prefeitura de Tubarão', modalidade: 'Pregão Eletrônico', numero: '12/2026' } });
+  const JSZip = (await import('jszip')).default;
+  const xml = await (await JSZip.loadAsync(buf)).file('word/document.xml').async('string');
+  const texto = xml.replace(/<[^>]+>/g, '');
+  for (const t of ['CLIMA FACIL LTDA', '11.222.333/0001-81', 'Prefeitura de Tubarão', 'Pregão Eletrônico nº 12/2026', 'NÃO EMPREGO DE MENOR', 'CONDIÇÕES LOCAIS', '[CPF]']) assert.ok(texto.includes(t), t);
+});
