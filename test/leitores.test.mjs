@@ -614,3 +614,32 @@ test('o que oferecer: junta reajuste, prorrogação, recurso e licitações do r
   assert.match(msg, /estimativas/);
   assert.doesNotMatch(msg, /garant/i);
 });
+
+test('importação: reconhece produto pelo começo da descrição, ignora serviço e calcula o que fica na mesa (FOB × 2)', async () => {
+  const imp = await import('../lib/importacao.js');
+  const { db } = await import('../lib/db.js');
+  assert.equal(imp.produtoDe('LUMINÁRIA DE LED 150W PARA ILUMINAÇÃO PÚBLICA, IP66'), 'luminaria_publica');
+  assert.equal(imp.produtoDe('Cadeira giratória tipo presidente com braços'), 'cadeira_escritorio');
+  assert.equal(imp.produtoDe('CÂMERA WEBCAM FULL HD compatível com notebook'), null); // notebook só no fim não conta
+  assert.equal(imp.produtoDe('Manutenção preventiva de nobreak 3 kVA'), null);
+  assert.equal(imp.produtoDe('Cartucho de toner compatível Brother TN-2370'), 'toner');
+  const luva = imp.PRODUTOS.find((p) => p.chave === 'luva');
+  assert.equal(imp.pesoDe(luva, 'CX'), 0.6); assert.equal(imp.pesoDe(luva, 'UN'), 0.006);
+  // NCM de teste: US$ 2/kg
+  db.prepare("INSERT OR REPLACE INTO imp_ncm (ncm, descricao, fob, kg, qtd, periodo, atualizado) VALUES ('94013900', 't', 2000, 1000, 100, 'x', 'x')").run();
+  db.prepare("DELETE FROM imp_produtos WHERE chave = 'cadeira_escritorio'").run();
+  const pc = imp.precoChina('cadeira_escritorio', 'UN', 5);
+  assert.equal(pc.fobUsd, 26); assert.equal(pc.custoBrasil, 260); assert.equal(pc.fonte, 'comex'); // 13 kg × 2 × 5 × 2
+  imp.salvarProduto('cadeira_escritorio', { fobCotado: '30', fornecedor: 'Fornecedor X' });
+  const pc2 = imp.precoChina('cadeira_escritorio', 'UN', 5);
+  assert.equal(pc2.fonte, 'cotacao'); assert.equal(pc2.custoBrasil, 300); assert.equal(pc2.fornecedor, 'Fornecedor X');
+  imp.salvarProduto('cadeira_escritorio', { fobCotado: '', fornecedor: '' });
+  const vendas = [{ produto: 'cadeira_escritorio', unidade: 'UN', quantidade: 10, valor_unit: 900, valor_total: 9000, orgao: 'A', descricao: 'Cadeira', uf: 'SC', municipio: 'X', data: '2026-11-01', link: '' },
+    { produto: 'cadeira_escritorio', unidade: 'UN', quantidade: 5, valor_unit: 200, valor_total: 1000, orgao: 'B', descricao: 'Cadeira', uf: 'SC', municipio: 'Y', data: '2026-10-01', link: '' }];
+  const [p] = imp._teste.produtosDaEmpresa(vendas, 5);
+  assert.equal(p.naMesa, (900 - 260) * 10); // a venda abaixo do custo não conta como negativo
+  assert.equal(p.quantidade, 15); assert.equal(p.orgaos, 2);
+  const txt = imp.textoMensagem({ empresa: 'EMPRESA TESTE LTDA', faturamento: 10000, orgaos: 2, naMesa: p.naMesa, produtos: [p], contato: {} }, { assinatura: 'Gabriel' });
+  assert.match(txt, /Empresa Teste LTDA/); assert.match(txt, /estimativas/); assert.doesNotMatch(txt, /garant/i);
+  db.prepare("DELETE FROM imp_ncm WHERE periodo = 'x'").run();
+});

@@ -45,6 +45,7 @@ function renderUserArea() {
   $('#menuAdmin').classList.toggle('d-none', !USUARIO?.admin);
   $('#menuProsp')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#menuMkt')?.classList.toggle('d-none', !USUARIO?.admin);
+  $('#menuImp')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#userArea').innerHTML = USUARIO
     ? `<div class="dropdown">
         <button class="user-btn" data-bs-toggle="dropdown" aria-label="Menu da conta"><span class="avatar">${esc(USUARIO.nome.trim()[0]?.toUpperCase() || '?')}</span>
@@ -4438,10 +4439,182 @@ async function pgOrcamento(params) {
 
 
 /* ---------- Roteador ---------- */
+/* ---------- Importação: quem vende ao governo produtos que dá para trazer da China ---------- */
+const IMP_STATUS = { novo: 'Novo', contatado: 'Contatado', respondeu: 'Respondeu', cliente: 'Cliente', descartado: 'Descartado' };
+const impAbas = (ativa) => `<ul class="nav nav-pills mb-3 gap-1"><li class="nav-item"><a class="nav-link ${ativa === 'empresas' ? 'active' : ''}" href="#importacao"><i class="bi bi-building"></i> Empresas</a></li><li class="nav-item"><a class="nav-link ${ativa === 'produtos' ? 'active' : ''}" href="#importacao?aba=produtos"><i class="bi bi-box-seam"></i> Produtos e fornecedores</a></li></ul>`;
+const impUsd = (v) => (v == null ? '—' : `US$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+
+async function pgImportacao(params) {
+  view.innerHTML = `${cabecalho('Importação', 'Empresas que já vendem ao governo produtos que dá para trazer da China, e quanto elas deixam na mesa por não importar. Ofereça a sua assessoria com os números delas.')}<div id="abas"></div><div id="corpo">${loading(300)}</div>`;
+  if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Área restrita ao administrador.'); return; }
+  $('#abas').innerHTML = impAbas(params.aba === 'produtos' ? 'produtos' : 'empresas');
+  return params.aba === 'produtos' ? impProdutos() : impEmpresas(params);
+}
+
+function impJob(j) {
+  const el = $('#impJob'); if (!el || !j) return;
+  el.innerHTML = j.rodando ? `<span class="spinner-border spinner-border-sm"></span> ${esc(j.etapa)} · ${fmtNum(j.licitacoes)} licitações lidas · ${fmtNum(j.vendas)} vendas novas`
+    : j.fim ? `Última busca: ${new Date(j.fim).toLocaleString('pt-BR')} · ${fmtNum(j.vendas)} vendas novas${j.erro ? ` · <span class="text-danger">${esc(j.erro)}</span>` : ''}` : '';
+}
+
+async function impEmpresas(params) {
+  const viva = paginaViva();
+  const f = { uf: params.uf || '', produto: params.produto || '', status: params.status || '', q: params.q || '', todas: params.todas === '1' };
+  let r; try { r = await api(`/api/importacao/empresas?${new URLSearchParams({ uf: f.uf, produto: f.produto, status: f.status, q: f.q, todas: f.todas ? '1' : '' })}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
+  const opt = (o, v) => Object.entries(o).map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const ufs = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
+  $('#corpo').innerHTML = `
+    <div class="row g-3 mb-3">
+      ${kpi('green', 'bi-cash-stack', fmtCompacto(r.totais.naMesa), 'Deixado na mesa (estimativa, 12 meses): o que essas empresas ganhariam a mais importando', '#importacao')}
+      ${kpi('blue', 'bi-building', fmtNum(r.totais.empresas), 'Empresas que vendem produtos importáveis ao governo', '#importacao')}
+      ${kpi('amber', 'bi-bag-check', fmtCompacto(r.totais.faturamento), 'Quanto elas venderam desses produtos', '#importacao')}
+      ${kpi('red', 'bi-currency-dollar', `R$ ${Number(r.cambio).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, `Dólar PTAX. Custo no Brasil = preço FOB × ${r.multiplicador}`, '#importacao?aba=produtos')}
+    </div>
+    <div class="panel p-3 mb-3">
+      <form class="d-flex flex-wrap gap-2 align-items-center" id="impFiltro">
+        <input class="form-control form-control-sm" style="max-width:220px" name="q" placeholder="Empresa ou CNPJ" value="${esc(f.q)}">
+        <select class="form-select form-select-sm" style="width:auto" name="produto"><option value="">Todos os produtos</option>${opt(Object.fromEntries(r.produtos.map((p) => [p.chave, p.nome])), f.produto)}</select>
+        <select class="form-select form-select-sm" style="width:auto" name="uf"><option value="">Todas as UFs</option>${opt(Object.fromEntries(ufs.map((u) => [u, u])), f.uf)}</select>
+        <select class="form-select form-select-sm" style="width:auto" name="status"><option value="">Todos os status</option>${opt(IMP_STATUS, f.status)}</select>
+        <label class="small d-flex align-items-center gap-1"><input type="checkbox" name="todas" ${f.todas ? 'checked' : ''}> Mostrar também quem já importa</label>
+        <button class="btn btn-sm btn-ghost"><i class="bi bi-funnel"></i> Filtrar</button>
+        <button type="button" class="btn btn-sm btn-primary ms-auto" id="impProcurar"><i class="bi bi-search"></i> Buscar mais vendas no PNCP</button>
+      </form>
+      <div class="small text-muted mt-2" id="impJob"></div>
+    </div>
+    <div class="small text-muted mb-2">Ordenado por quanto a empresa deixa na mesa. Empresas com "import", "export" ou "trading" no nome, e as que você marcar como "já importa", ficam escondidas. A lista oficial de importadoras por CNPJ não é mais pública, então confirme na conversa.</div>
+    <div id="impLista">${r.empresas.length ? r.empresas.map(impCartao).join('') : `<div class="panel p-4 text-center text-muted">Nenhuma empresa ainda. Clique em <b>Buscar mais vendas no PNCP</b>: o sistema lê as licitações encerradas dos produtos do catálogo e encontra quem venceu.</div>`}</div>`;
+  impJob(r.job);
+  $('#impFiltro').addEventListener('submit', (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); location.hash = `importacao?${new URLSearchParams({ ...d, todas: d.todas ? '1' : '' })}`; });
+  const acompanhar = async () => { if (!viva()) return; const j = await api('/api/importacao/job').catch(() => null); impJob(j); if (j?.rodando) setTimeout(acompanhar, 3000); else if (j?.vendas) toast(`Busca concluída: ${j.vendas} vendas novas. Atualize a lista (F5).`); };
+  if (r.job?.rodando) setTimeout(acompanhar, 3000);
+  $('#impProcurar').addEventListener('click', async () => { impJob(await api('/api/importacao/procurar', { method: 'POST', body: { produtos: f.produto ? [f.produto] : [], uf: f.uf } })); setTimeout(acompanhar, 2000); });
+  $('#impLista').addEventListener('click', impAcoes);
+  $('#impLista').addEventListener('change', async (e) => {
+    const s = e.target.closest('[data-imp-status]'); if (!s) return;
+    await api(`/api/importacao/empresas/${s.dataset.impStatus}`, { method: 'PUT', body: { status: s.value } }).then(() => toast('Status atualizado')).catch((x) => toast(x.message));
+  });
+}
+
+function impCartao(e) {
+  const c = e.contato || {};
+  const tel = (c.celulares || [])[0];
+  return `<div class="panel p-3 mb-2" data-imp="${e.cnpj}">
+    <div class="d-flex flex-wrap gap-3 align-items-start">
+      <div class="flex-grow-1" style="min-width:260px">
+        <div class="fw-semibold">${esc(c.fantasia || e.empresa)} ${e.porte ? `<span class="badge text-bg-light">${esc(e.porte)}</span>` : ''} ${e.jaImporta ? '<span class="badge text-bg-secondary">já importa</span>' : e.pareceImportadora ? '<span class="badge text-bg-secondary">parece importadora</span>' : ''}</div>
+        <div class="small text-muted">CNPJ ${esc(e.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'))} · ${esc(e.ufs)} · ${fmtNum(e.vendas)} vendas para ${fmtNum(e.orgaos)} órgão(s) · última em ${esc(String(e.ultima || '').split('-').reverse().join('/'))}</div>
+        <div class="small mt-1">Vendeu <b>${fmtR(e.faturamento)}</b> em: ${e.produtos.map((p) => esc(p.nome)).join(', ')}</div>
+        ${c.email || c.telefones?.length ? `<div class="small mt-1"><i class="bi bi-person-lines-fill"></i> ${[c.email && esc(c.email), ...(c.telefones || []).map((t) => esc(t))].filter(Boolean).join(' · ')}</div>` : ''}
+      </div>
+      <div class="text-end"><div class="small text-muted">deixa na mesa (estimativa)</div><div class="fs-4 fw-bold" style="color:var(--brand,#0f766e)">${fmtR(e.naMesa)}</div></div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
+      <button class="btn btn-sm btn-ghost" data-imp-acao="abrir"><i class="bi bi-table"></i> Comparativo</button>
+      <button class="btn btn-sm btn-success" data-imp-acao="msg"><i class="bi bi-chat-dots"></i> Mensagem</button>
+      <a class="btn btn-sm btn-ghost" href="/api/importacao/empresas/${e.cnpj}/estudo.pdf" download><i class="bi bi-file-earmark-pdf"></i> Estudo (PDF)</a>
+      ${e.contato ? '' : '<button class="btn btn-sm btn-ghost" data-imp-acao="contato"><i class="bi bi-telephone"></i> Buscar contato</button>'}
+      ${tel ? `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://wa.me/55${esc(tel)}"><i class="bi bi-whatsapp"></i> ${esc(tel)}</a>` : ''}
+      <button class="btn btn-sm btn-ghost" data-imp-acao="importa">${e.jaImporta ? '<i class="bi bi-arrow-counterclockwise"></i> Não importa' : '<i class="bi bi-airplane"></i> Já importa'}</button>
+      <select class="form-select form-select-sm ms-auto" style="width:auto" data-imp-status="${e.cnpj}">${Object.entries(IMP_STATUS).map(([k, n]) => `<option value="${k}" ${k === e.status ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    </div>
+    <div data-imp-painel></div>
+  </div>`;
+}
+
+function impTabela(e) {
+  return `<div class="table-responsive mt-2"><table class="table table-sm small align-middle mb-1">
+    <thead><tr><th>Produto</th><th class="text-end">Qtd.</th><th class="text-end">Preço vendido</th><th class="text-end">FOB China</th><th class="text-end">Custo no Brasil (×2)</th><th class="text-end">Na mesa</th></tr></thead>
+    <tbody>${e.produtos.map((p) => `<tr><td>${esc(p.nome)}${p.china?.fonte === 'cotacao' ? ' <span class="badge text-bg-success">sua cotação</span>' : ''}${p.china?.fornecedor ? `<div class="text-muted">${esc(p.china.fornecedor)}</div>` : ''}</td>
+      <td class="text-end">${fmtNum(p.quantidade)}</td><td class="text-end">${fmtR(p.precoMedio)}</td>
+      <td class="text-end">${p.china?.fobUsd ? `${impUsd(p.china.fobUsd)}<div class="text-muted">${fmtR(p.china.fobBrl)}</div>` : '—'}</td>
+      <td class="text-end">${fmtR(p.custoMedio)}</td>
+      <td class="text-end fw-semibold">${p.conferir ? '<span class="badge text-bg-warning" title="O preço médio do NCM ficou muito abaixo do vendido: provavelmente outro padrão de produto. Coloque a sua cotação em Produtos e fornecedores.">cotar antes</span>' : fmtR(p.naMesa)}</td></tr>
+      ${p.exemplos.map((x) => `<tr class="text-muted"><td colspan="6" class="ps-3" style="font-size:.75rem">↳ ${esc(String(x.data).split('-').reverse().join('/'))} · ${esc(x.orgao)} (${esc(x.municipio)}/${esc(x.uf)}) · ${fmtNum(x.quantidade)} ${esc(x.unidade || 'un')} × ${fmtR(x.valorUnit)} — ${esc(String(x.descricao).slice(0, 140))} ${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">PNCP</a>` : ''}</td></tr>`).join('')}`).join('')}</tbody></table></div>
+    <div class="small text-muted">FOB = preço médio por kg que as empresas brasileiras pagaram à China por esse NCM (Comex Stat, 12 meses) × peso típico, ou a sua cotação. Custo no Brasil = FOB × 2. São estimativas: a conta exata sai com a cotação.</div>`;
+}
+
+async function impAcoes(ev) {
+  const b = ev.target.closest('[data-imp-acao]'); if (!b) return;
+  const card = b.closest('[data-imp]'), cnpj = card.dataset.imp, painel = $('[data-imp-painel]', card), acao = b.dataset.impAcao;
+  try {
+    if (acao === 'abrir') {
+      if (painel.dataset.aberto === 'tab') { painel.innerHTML = ''; painel.dataset.aberto = ''; return; }
+      painel.innerHTML = loading(80); painel.innerHTML = impTabela(await api(`/api/importacao/empresas/${cnpj}`)); painel.dataset.aberto = 'tab';
+    } else if (acao === 'msg') {
+      if (painel.dataset.aberto === 'msg') { painel.innerHTML = ''; painel.dataset.aberto = ''; return; }
+      painel.innerHTML = loading(80);
+      const m = await api(`/api/importacao/empresas/${cnpj}/mensagem`);
+      painel.dataset.aberto = 'msg';
+      painel.innerHTML = `<div class="raiox mt-2">
+        <label class="small text-muted">Assunto</label><input class="form-control form-control-sm mb-2" data-imp-campo="assunto" value="${esc(m.assunto)}">
+        <textarea class="form-control form-control-sm" rows="14" data-imp-campo="texto">${esc(m.texto)}</textarea>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          ${m.whatsapp ? `<a class="btn btn-sm btn-success" data-imp-acao="wa" target="_blank" rel="noopener" href="${esc(m.whatsapp)}"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : '<span class="small text-muted align-self-center">Sem celular no cadastro.</span>'}
+          ${m.email ? `<button class="btn btn-sm btn-primary" data-imp-acao="email"><i class="bi bi-envelope"></i> Enviar e-mail para ${esc(m.email)}</button>` : '<button class="btn btn-sm btn-ghost" data-imp-acao="contato"><i class="bi bi-telephone"></i> Buscar contato</button>'}
+          <button class="btn btn-sm btn-ghost" data-imp-acao="copiar"><i class="bi bi-clipboard"></i> Copiar</button>
+        </div></div>`;
+    } else if (acao === 'wa') {
+      const t = $('[data-imp-campo="texto"]', card).value; b.href = b.href.replace(/text=.*$/, `text=${encodeURIComponent(t)}`);
+      api(`/api/importacao/empresas/${cnpj}`, { method: 'PUT', body: { status: $('[data-imp-status]', card).value === 'novo' ? 'contatado' : $('[data-imp-status]', card).value } }).then(() => { const s = $('[data-imp-status]', card); if (s.value === 'novo') s.value = 'contatado'; }).catch(() => {});
+      return;
+    } else if (acao === 'copiar') {
+      await navigator.clipboard.writeText($('[data-imp-campo="texto"]', card).value); toast('Mensagem copiada');
+    } else if (acao === 'email') {
+      if (!confirm('Enviar este e-mail agora?')) return;
+      b.disabled = true;
+      const r = await api(`/api/importacao/empresas/${cnpj}/email`, { method: 'POST', body: { assunto: $('[data-imp-campo="assunto"]', card).value, texto: $('[data-imp-campo="texto"]', card).value } });
+      toast(`E-mail enviado para ${r.para}`); const s = $('[data-imp-status]', card); if (s.value === 'novo') s.value = 'contatado';
+    } else if (acao === 'contato') {
+      b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Buscando…';
+      const c = await api(`/api/importacao/empresas/${cnpj}/contato`, { method: 'POST' });
+      toast(c.email || c.telefones?.length ? 'Contato encontrado' : 'A Receita não tem e-mail nem telefone desta empresa');
+      const e = await api(`/api/importacao/empresas/${cnpj}`); card.outerHTML = impCartao(e);
+    } else if (acao === 'importa') {
+      const marcar = !b.textContent.includes('Não importa');
+      await api(`/api/importacao/empresas/${cnpj}`, { method: 'PUT', body: { jaImporta: marcar } });
+      if (marcar) { card.remove(); toast('Marcada como "já importa": sai da lista (marque "Mostrar também quem já importa" para ver).'); } else { const e = await api(`/api/importacao/empresas/${cnpj}`); card.outerHTML = impCartao(e); }
+    }
+  } catch (x) { toast(x.message); b.disabled = false; }
+}
+
+async function impProdutos() {
+  const viva = paginaViva();
+  let r; try { r = await api('/api/importacao/catalogo'); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
+  $('#corpo').innerHTML = `<div class="panel p-3 mb-3 small">
+      <b>Como o preço China é calculado:</b> média do que as empresas brasileiras pagaram por kg ao importar esse NCM da China (Comex Stat/MDIC, ${esc(r.produtos.find((p) => p.preco?.periodo)?.preco.periodo || 'últimos 12 meses')}) × peso típico do produto.
+      Quando você coloca a <b>sua cotação FOB</b> (US$ por unidade), ela substitui a média. <b>Custo no Brasil = FOB × ${r.multiplicador}</b> (frete, seguro, impostos e despesas). Dólar PTAX R$ ${Number(r.cambio.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}${r.cambio.data ? ` (${esc(r.cambio.data)})` : ''}.
+    </div>
+    <div class="table-responsive panel p-0"><table class="table table-sm small align-middle mb-0">
+      <thead><tr><th>Usar</th><th>Produto</th><th>NCM</th><th class="text-end">Peso típico</th><th class="text-end">FOB médio China</th><th class="text-end">Custo no Brasil</th><th style="min-width:110px">Sua cotação FOB (US$/un)</th><th style="min-width:200px">Fornecedor</th><th class="text-end">Vendas ao governo (12m)</th><th></th></tr></thead>
+      <tbody>${r.produtos.map((p) => `<tr data-prod="${p.chave}">
+        <td><input type="checkbox" data-c="ativo" ${p.ativo ? 'checked' : ''}></td>
+        <td class="fw-semibold">${esc(p.nome)}</td>
+        <td title="${esc(p.ncmDescricao)}">${esc(p.ncm.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3'))}</td>
+        <td class="text-end text-nowrap">${String(p.peso).replace('.', ',')} kg</td>
+        <td class="text-end text-nowrap">${p.preco?.fonte === 'comex' || p.preco?.fonte === 'cotacao' ? `${impUsd(p.preco.fobUsd)}<div class="text-muted">${p.preco.fonte === 'cotacao' ? 'sua cotação' : `${impUsd(p.preco.usdKg)}/kg`}</div>` : '—'}</td>
+        <td class="text-end text-nowrap fw-semibold">${p.preco?.custoBrasil ? fmtR(p.preco.custoBrasil) : '—'}</td>
+        <td><input class="form-control form-control-sm" data-c="fobCotado" inputmode="decimal" placeholder="vazio = média" value="${p.fobCotado ?? ''}"></td>
+        <td><input class="form-control form-control-sm" data-c="fornecedor" placeholder="nome, contato, link…" value="${esc(p.fornecedor)}"></td>
+        <td class="text-end text-nowrap">${p.vendas ? `${fmtNum(p.vendas)} · ${fmtNum(p.empresas)} empresas<div class="text-muted">${fmtCompacto(p.faturamento)}</div>` : '—'}</td>
+        <td><button class="btn btn-sm btn-ghost" data-salvar title="Salvar"><i class="bi bi-check2"></i></button></td></tr>`).join('')}</tbody></table></div>`;
+  $('#corpo').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-salvar]'); if (!b) return;
+    const tr = b.closest('[data-prod]');
+    try {
+      await api(`/api/importacao/produtos/${tr.dataset.prod}`, { method: 'PUT', body: { ativo: $('[data-c="ativo"]', tr).checked, fobCotado: $('[data-c="fobCotado"]', tr).value, fornecedor: $('[data-c="fornecedor"]', tr).value } });
+      toast('Salvo'); impProdutos();
+    } catch (x) { toast(x.message); }
+  });
+  $('#corpo').addEventListener('change', (e) => { if (e.target.matches('[data-c="ativo"]')) e.target.closest('tr').querySelector('[data-salvar]').click(); });
+}
+
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
-  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, marketing: pgMarketing, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, marketing: pgMarketing, importacao: pgImportacao, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
 let navId = 0; // muda a cada troca de página: respostas atrasadas de uma página antiga são descartadas
 function router() {

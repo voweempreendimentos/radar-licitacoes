@@ -433,3 +433,13 @@ Desenvolvimento:
 - Cada item mostra o porquê e as evidências (contratos com link do PNCP, exemplos de licitações), e tem "Mensagem só deste serviço".
 - Mensagem combinada (até 4 oportunidades) para WhatsApp/copiar. Valores de reajuste são estimativas; nada promete resultado.
 - Rota: `GET /api/prospeccao/:id/oferecer[?forcar=1]` → `prospeccao.oQueOferecer()`.
+
+## radar-v45 — Importação (assessoria de importação para quem já vende ao governo)
+- Menu **Importação** (admin). Encontra empresas que venceram licitações de produtos que dá para trazer da China e calcula quanto deixaram na mesa.
+- Fontes: PNCP (itens de licitações encerradas → vencedor, quantidade, preço homologado), Comex Stat/MDIC (US$/kg pago à China por NCM, 12 meses, mês a mês) e PTAX do Banco Central.
+- Catálogo em `lib/importacao.js` (`PRODUTOS`): 26 produtos (LED, luminárias, informática, nobreak, câmeras, ar-condicionado, eletroportáteis, ferramentas, EPI, cadeiras, armários de aço, brinquedos, bolas, termômetros…) com termo de busca, regex na descrição (o produto tem que aparecer no começo do texto; serviços ficam fora), NCM e peso típico.
+- Preço China (FOB) = US$/kg do NCM × peso típico, ou a **cotação FOB** que o usuário digitar; campo **Fornecedor** livre. **Custo no Brasil = FOB × 2** (regra do usuário). "Na mesa" = (preço vendido − custo) × quantidade, por venda, sem negativos. Produto com custo < 8% do vendido vira "cotar antes" e não entra no total.
+- A lista oficial de importadoras por CNPJ deixou de ser pública (MDIC trata como sigilo): esconde nomes com import/export/trading e quem o usuário marcar "já importa".
+- Cada empresa: comparativo por produto com exemplos (link PNCP), mensagem pronta (WhatsApp/e-mail via provedor com link de descadastro/copiar), **Estudo de importação** em PDF, buscar contato (Receita), status (novo → cliente).
+- Busca: botão "Buscar mais vendas no PNCP" + rodada automática diária (`IMPORTACAO_DESLIGADA` desliga). Tabelas: imp_produtos, imp_ncm, imp_vendas, imp_empresas, imp_lidas.
+- Rotas: `/api/importacao/{empresas,catalogo,produtos/:chave,procurar,job,empresas/:cnpj[/contato|/mensagem|/email|/estudo.pdf]}`.

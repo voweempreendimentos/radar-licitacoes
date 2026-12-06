@@ -32,6 +32,7 @@ const crm = await import('./lib/crm.js');
 const agenda = await import('./lib/agenda.js');
 const painel = await import('./lib/painel.js');
 const marketing = await import('./lib/marketing.js');
+const importacao = await import('./lib/importacao.js');
 const meta = await import('./lib/meta.js');
 const precos = await import('./lib/precos.js');
 const cadastro = await import('./lib/cadastro.js');
@@ -461,6 +462,26 @@ app.post('/api/marketing/campanhas/:id/posts/:i/midia', express.raw({ type: ['im
 app.put('/api/marketing/campanhas/:id/posts/:i/agendar', ...admin((req, res) => res.json(marketing.agendarPost(req.usuario.id, req.params.id, req.params.i, req.body || {}))));
 app.post('/api/marketing/publicar-agora', ...admin(async (req, res) => res.json(await marketing.publicarAgendados())));
 app.delete('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketing.excluirCampanha(req.usuario.id, req.params.id))));
+/* ---------- Importação: empresas que vendem ao governo produtos importáveis ---------- */
+app.get('/api/importacao/empresas', ...admin(async (req, res) => res.json(await importacao.empresas({ uf: String(req.query.uf || ''), produto: String(req.query.produto || ''), status: String(req.query.status || ''),
+  q: String(req.query.q || '').slice(0, 80), ocultarImportadoras: req.query.todas !== '1', meses: Number(req.query.meses) || 12 }))));
+app.get('/api/importacao/catalogo', ...admin(async (req, res) => res.json(await importacao.catalogo())));
+app.put('/api/importacao/produtos/:chave', ...admin((req, res) => res.json(importacao.salvarProduto(req.params.chave, req.body || {}))));
+app.post('/api/importacao/procurar', ...admin((req, res) => {
+  const b = req.body || {};
+  importacao.procurar({ produtos: Array.isArray(b.produtos) && b.produtos.length ? b.produtos.map(String) : null, porProduto: Math.min(Math.max(Number(b.porProduto) || 40, 5), 100), uf: String(b.uf || '') }).catch((e) => console.error('[importacao]', e.message));
+  res.json(importacao.job);
+}));
+app.get('/api/importacao/job', ...admin((req, res) => res.json(importacao.job)));
+app.get('/api/importacao/empresas/:cnpj', ...admin(async (req, res) => res.json(await importacao.empresa(req.params.cnpj))));
+app.put('/api/importacao/empresas/:cnpj', ...admin((req, res) => res.json(importacao.atualizarEmpresa(req.params.cnpj, req.body || {}))));
+app.post('/api/importacao/empresas/:cnpj/contato', ...admin(async (req, res) => res.json(await importacao.buscarContato(req.params.cnpj))));
+app.get('/api/importacao/empresas/:cnpj/mensagem', ...admin(async (req, res) => res.json(await importacao.mensagem(req.params.cnpj))));
+app.post('/api/importacao/empresas/:cnpj/email', ...admin(async (req, res) => res.json(await importacao.enviarEmailEmpresa(req.params.cnpj, `${req.protocol}://${req.get('host')}`, req.body || {}))));
+app.get('/api/importacao/empresas/:cnpj/estudo.pdf', ...admin(async (req, res) => {
+  const { buffer, nome } = await importacao.estudo(req.params.cnpj, auth.usuarioPublico(req.usuario).empresa || {});
+  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${nome}"` }).send(buffer);
+}));
 app.get('/api/prospeccao', ...admin((req, res) => res.json({ caixa: { ...caixa.estado, configurada: caixa.caixaConfigurada() }, ...prospeccao.listar({ status: String(req.query.status || ''), uf: String(req.query.uf || ''), q: String(req.query.q || ''), tipo: String(req.query.tipo || 'vencedor'), servico: String(req.query.servico || ''), setor: String(req.query.setor || ''), ganhando: req.query.ganhando === '1' ? '1' : '', semProposta: req.query.semProposta === '1' ? '1' : '', semPlanilha: req.query.semPlanilha === '1' ? '1' : '', reeqFiltro: ['pendente', 'urgente', 'em_breve'].includes(req.query.reeq) ? req.query.reeq : '', lead: String(req.query.lead || '') }) })));
 // Funil de vendas (CRM) das empresas que responderam
 app.get('/api/crm', ...admin((req, res) => res.json(crm.listar({ etapa: String(req.query.etapa || '') }))));
@@ -615,4 +636,13 @@ app.listen(PORT, () => {
   // Compacta o arquivo de transações do banco para não crescer sem limite
   setInterval(() => { try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch (e) { console.error('[db]', e.message); } }, 10 * 60_000);
   setInterval(seguro(documentos.avisarVencimentos), 6 * 3600_000);
+  // Importação: uma busca por dia das vendas de produtos importáveis (licitações encerradas no PNCP)
+  const rodarImportacao = () => {
+    if (lic.sync.rodando || process.env.IMPORTACAO_DESLIGADA || importacao.job.rodando) return;
+    if (Date.now() - Number(getConfig('importacao_ultima') || 0) < 22 * 3600_000) return;
+    setConfig('importacao_ultima', String(Date.now()));
+    importacao.procurar({ porProduto: 20 }).then((j) => console.log('[importacao] vendas novas', j.vendas, j.erro || '')).catch((e) => console.error('[importacao]', e.message));
+  };
+  setTimeout(rodarImportacao, 25 * 60_000);
+  setInterval(rodarImportacao, 3600_000);
 });
