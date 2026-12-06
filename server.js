@@ -476,6 +476,10 @@ app.get('/api/prospeccao/:id/pedido', ...admin(async (req, res) => {
 }));
 app.get('/api/prospeccao/:id/raiox', ...admin(async (req, res) => res.json(await prospeccao.raioxEmpresa(req.params.id, { forcar: req.query.forcar === '1' }))));
 app.post('/api/prospeccao/:id/raiox/reequilibrio', ...admin(async (req, res) => res.json(await prospeccao.raioxParaReequilibrio(req.params.id, req.body?.controle))));
+app.get('/api/prospeccao/:id/proposta', ...admin(async (req, res) => {
+  const { buffer, nome, faltando } = await prospeccao.propostaServico(req.params.id, auth.usuarioPublico(req.usuario).empresa || {});
+  res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(nome)}`, 'X-Faltando': encodeURIComponent(faltando.join(', ')), 'Access-Control-Expose-Headers': 'X-Faltando' }).send(buffer);
+}));
 app.get('/api/prospeccao/:id/contrato', ...admin(async (req, res) => {
   const { buffer, nome, faltando } = await prospeccao.contratoServico(req.params.id, auth.usuarioPublico(req.usuario).empresa || {}, { honorarios: req.query.honorarios });
   res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Disposition': `attachment; filename="${nome}"`, 'X-Faltando': encodeURIComponent(faltando.join(', ')), 'Access-Control-Expose-Headers': 'X-Faltando' }).send(buffer);

@@ -528,3 +528,24 @@ test('raio-x: a mensagem diz quais contratos têm reajuste (número, órgão, ci
   assert.ok(txt.indexOf('045/2023') < txt.indexOf('12/2024')); // o maior primeiro
   assert.doesNotMatch(txt, /9\/2025/); // confiança baixa não entra
 });
+
+test('proposta comercial em PDF: dados das duas empresas, serviço, preço e sem prometer resultado', async () => {
+  const { gerar, referencia } = await import('../lib/propostaservico.js');
+  const { extrairLinhas } = await import('../lib/edital.js');
+  const lead = { id: 7, tipo: 'vencedor', empresa: 'CONSTRUTORA TESTE LTDA', cnpj: '11222333000181', valorHomologado: 1234567.8,
+    licitacao: { modalidade: 'Concorrência', numero: '12/2026', orgao: 'MUNICIPIO DE TUBARAO', municipio: 'TUBARAO', uf: 'SC', objeto: 'Reforma da escola municipal' } };
+  assert.deepEqual(referencia(lead)[0], ['Licitação', 'Concorrência nº 12/2026 do(a) Municipio de Tubarao (Tubarao/SC)']);
+  const buf = await gerar({ lead, contratante: { razao: 'CONSTRUTORA TESTE LTDA', cidade: 'TUBARAO', uf: 'SC' }, contratada: { razao: 'Minha Empresa Ltda', cnpj: '62205267000172', cidade: 'Araranguá/SC' },
+    servico: { nome: 'Proposta readequada', texto: 'Fazemos a readequada.', prazo: 'Entrega em 24 horas.', preco: 'R$ 1.500,00.' }, cfg: { telefone: '(48) 99999-0000' }, condicoes: 'Só paga no êxito.' });
+  assert.equal(buf.subarray(0, 5).toString('latin1'), '%PDF-');
+  const txt = (await extrairLinhas(buf)).linhas?.map((l) => l.texto || l).join('\n') ?? JSON.stringify(await extrairLinhas(buf));
+  for (const t of ['PROPOSTA COMERCIAL', 'Construtora Teste LTDA', '11.222.333/0001-81', 'R$ 1.500,00', 'Entrega em 24 horas', 'Só paga no êxito', 'não podemos garantir', '(48) 99999-0000', '62.205.267/0001-72']) assert.ok(txt.includes(t), `faltou: ${t}`);
+});
+
+test('resumo semanal: balanço dos 7 dias sem quebrar com banco vazio', async () => {
+  const { semana } = await import('../lib/resumo.js');
+  const s = semana();
+  assert.equal(s.empresasContatadas, 0);
+  assert.equal(s.taxa, null);
+  assert.ok(Array.isArray(s.porServico));
+});

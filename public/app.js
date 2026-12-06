@@ -2523,6 +2523,7 @@ async function pgProspeccao(params) {
         <span class="ms-auto d-flex flex-wrap gap-2">
           ${l.tipo !== 'vencedor' ? '' : `<button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>`}
           <button class="btn btn-sm btn-ghost" data-acao="raiox" title="Contratos da empresa no PNCP (com reajuste a receber?) e licitações abertas no ramo dela, com mensagem pronta"><i class="bi bi-search"></i> Raio-X</button>
+          <button class="btn btn-sm btn-ghost" data-acao="proposta" title="Proposta comercial em PDF: serviço, prazo, preço e condições de Sua oferta, com os dados da sua empresa"><i class="bi bi-file-earmark-pdf"></i> Proposta</button>
           <button class="btn btn-sm btn-ghost" data-acao="contrato" title="Contrato de prestação de serviços em Word, com os dados das duas empresas, pronto para assinar"><i class="bi bi-file-earmark-text"></i> Contrato</button>
           <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
           <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
@@ -2571,6 +2572,7 @@ async function pgProspeccao(params) {
         <span class="ms-auto d-flex flex-wrap gap-2">
           ${l.tipo !== 'vencedor' ? '' : `<button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>`}
           <button class="btn btn-sm btn-ghost" data-acao="raiox" title="Contratos da empresa no PNCP (com reajuste a receber?) e licitações abertas no ramo dela, com mensagem pronta"><i class="bi bi-search"></i> Raio-X</button>
+          <button class="btn btn-sm btn-ghost" data-acao="proposta" title="Proposta comercial em PDF: serviço, prazo, preço e condições de Sua oferta, com os dados da sua empresa"><i class="bi bi-file-earmark-pdf"></i> Proposta</button>
           <button class="btn btn-sm btn-ghost" data-acao="contrato" title="Contrato de prestação de serviços em Word, com os dados das duas empresas, pronto para assinar"><i class="bi bi-file-earmark-text"></i> Contrato</button>
           <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
           <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
@@ -2619,6 +2621,7 @@ async function pgProspeccao(params) {
         <span class="ms-auto d-flex flex-wrap gap-2">
           <button class="btn btn-sm btn-ghost" data-acao="pedido" title="Requerimento em Word, memória de cálculo em Excel e roteiro de conferência"><i class="bi bi-file-earmark-zip"></i> Pedido pronto</button>
           <button class="btn btn-sm btn-ghost" data-acao="raiox" title="Contratos da empresa no PNCP (com reajuste a receber?) e licitações abertas no ramo dela, com mensagem pronta"><i class="bi bi-search"></i> Raio-X</button>
+          <button class="btn btn-sm btn-ghost" data-acao="proposta" title="Proposta comercial em PDF: serviço, prazo, preço e condições de Sua oferta, com os dados da sua empresa"><i class="bi bi-file-earmark-pdf"></i> Proposta</button>
           <button class="btn btn-sm btn-ghost" data-acao="contrato" title="Contrato de prestação de serviços em Word, com os dados das duas empresas, pronto para assinar"><i class="bi bi-file-earmark-text"></i> Contrato</button>
           <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
           <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
@@ -2662,6 +2665,7 @@ async function pgProspeccao(params) {
         <span class="ms-auto d-flex flex-wrap gap-2">
           ${l.tipo !== 'vencedor' ? '' : `<button class="btn btn-sm btn-ghost" data-acao="previa" title="Baixa o edital do PNCP e monta a proposta readequada no valor vencedor"><i class="bi bi-magic"></i> ${pv ? 'Abrir prévia' : 'Gerar prévia'}</button>`}
           <button class="btn btn-sm btn-ghost" data-acao="raiox" title="Contratos da empresa no PNCP (com reajuste a receber?) e licitações abertas no ramo dela, com mensagem pronta"><i class="bi bi-search"></i> Raio-X</button>
+          <button class="btn btn-sm btn-ghost" data-acao="proposta" title="Proposta comercial em PDF: serviço, prazo, preço e condições de Sua oferta, com os dados da sua empresa"><i class="bi bi-file-earmark-pdf"></i> Proposta</button>
           <button class="btn btn-sm btn-ghost" data-acao="contrato" title="Contrato de prestação de serviços em Word, com os dados das duas empresas, pronto para assinar"><i class="bi bi-file-earmark-text"></i> Contrato</button>
           <button class="btn btn-sm btn-primary" data-acao="msg"><i class="bi bi-chat-text"></i> Mensagem</button>
           <select class="form-select form-select-sm" style="width:auto" data-acao="status">${Object.entries(STATUS_LEAD).map(([k, [t]]) => `<option value="${k}" ${k === l.status ? 'selected' : ''}>${t.replace(/s$/, '').replace('Responderam', 'Respondeu')}</option>`).join('')}</select>
@@ -2797,6 +2801,21 @@ async function pgProspeccao(params) {
           toast('Pedido pronto baixado: Word + Excel + roteiro de conferência');
         } finally { b.disabled = false; b.innerHTML = antes; }
         return carregar();
+      }
+      if (b.dataset.acao === 'proposta') {
+        const antes = b.innerHTML;
+        b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Montando a proposta…';
+        try {
+          const r = await fetch(`/api/prospeccao/${id}/proposta`);
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || `Erro ${r.status}`);
+          const cd = r.headers.get('Content-Disposition') || '';
+          const nome = decodeURIComponent((/filename\*=UTF-8''([^;]+)/.exec(cd) || [])[1] || 'proposta.pdf');
+          const falta = decodeURIComponent(r.headers.get('X-Faltando') || '');
+          const url = URL.createObjectURL(await r.blob());
+          const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+          toast(falta ? 'Proposta baixada. Preencha em Minha conta → Dados da empresa o que falta para sair completa (razão social, CNPJ, cidade, representante).' : 'Proposta baixada: confira e mande para a empresa.');
+        } finally { b.disabled = false; b.innerHTML = antes; }
+        return;
       }
       if (b.dataset.acao === 'contrato') {
         const chave = `radar-honorarios-${l.tipo}`;

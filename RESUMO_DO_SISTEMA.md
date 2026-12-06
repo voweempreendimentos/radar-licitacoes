@@ -410,3 +410,8 @@ Desenvolvimento:
 - Quando a ata traz o CNPJ errado e o sistema corrige, o lead errado é **mesclado** no lead certo: fica o melhor lance (menor posição), o status mais avançado, as notas juntas, e envios/respostas/CRM/clientes passam para o lead que fica. Os duplicados antigos são mesclados ao iniciar o servidor.
 - O card "perdeu" mostra **"Lance no item X"** (quando a ata diz o item/lote), o **empate** com o 2º colocado e, numa linha separada, o **valor homologado da licitação (todos os itens)**. Os leads antigos têm a ata relida para preencher o item.
 - A mensagem do Raio-X lista até 3 contratos com reajuste (número, órgão, cidade/UF), o de maior valor primeiro; só entram os de confiança média ou alta.
+
+### Proposta comercial e balanço da semana (v37)
+- Botão **Proposta** no card do lead: PDF com os dados da sua empresa (Minha conta → Dados da empresa), da empresa do lead (Receita), a referência (licitação ou contrato), o serviço, prazo, investimento e condições de "Sua oferta", validade de 15 dias e assinatura. Diz que o serviço é de meio (não promete resultado). No reequilíbrio, a estimativa sai como faixa e marcada como preliminar.
+- **Balanço da semana** no resumo diário de segunda-feira (e-mail e WhatsApp): empresas contatadas, respostas, taxa, clientes novos e a tabela por serviço oferecido.
+- O lembrete de retorno já existia: Sua oferta → Follow-up (segundo e-mail após N dias).
