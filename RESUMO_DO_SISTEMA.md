@@ -420,3 +420,9 @@ Desenvolvimento:
 - Cliente → Documentos → **Subir vários de uma vez**: arquivos, pasta inteira ou ZIP. Cada PDF/Word é lido (lib/leitordocs.js): tipo (CND federal/estadual/municipal, FGTS, CNDT, falência, balanço, contrato social, cartão CNPJ, atestado, alvará, conselho, SICAF, procuração), validade escrita no documento (ou emissão + validade típica, marcada como estimada) e aviso se o CNPJ do documento é de outra empresa. PDF de imagem é classificado pelo nome do arquivo.
 - Documento já guardado como ZIP ou "Outro": botão **Ler e organizar** (o ZIP vira um documento por arquivo).
 - **Declarações prontas pelo edital** (lib/declaracoes.js): sobe o edital em PDF, o sistema detecta as declarações pedidas (mais as obrigatórias da Lei 14.133) e gera um Word, uma por página, com razão social, CNPJ, endereço (Receita), representante (contato do cliente), órgão, modalidade, número e objeto. CPF e cargo saem em amarelo (não guardamos CPF). ME/EPP entra quando o porte da Receita é ME/EPP.
+
+### Disputa, downloads e correção da agenda do cliente (v43)
+- Cliente → Licitações: botão **Disputa · {portal}** (lib/portais.js). Usa o link do sistema de origem do PNCP; sem link, o nome do portal no objeto ("[Portal de Compras Públicas] - …") ou o sistema que publicou, e consulta o PNCP na hora. Botão 🔗 para colar o link (coluna cliente_licitacoes.link_disputa).
+- **Edital e anexos**: ZIP com todos os arquivos publicados no PNCP para a licitação (numerados; o que falhar vai num LEIA.txt).
+- Documentos → **Baixar todos (ZIP)**: pastas por grupo (Regularidade fiscal, Habilitação jurídica…) + "Lista de documentos.csv" com validade e situação.
+- Corrigido: na agenda do cliente o id da linha era sobrescrito pelo id da licitação, e mudar situação/tirar da agenda dava 404.

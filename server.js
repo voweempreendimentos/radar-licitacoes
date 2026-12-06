@@ -389,6 +389,10 @@ const meu = (fn) => [auth.exigirLogin, (req, res) => { try { fn(req, res); } cat
 app.get('/api/agenda', ...meuP(async (req, res) => res.json(await agenda.eventos(req.usuario.id, { de: String(req.query.de || ''), ate: String(req.query.ate || ''), cliente: String(req.query.cliente || '') }))));
 app.get('/api/clientes/:id/licitacoes', ...meu((req, res) => res.json(agenda.doCliente(req.usuario.id, req.params.id))));
 app.post('/api/clientes/:id/licitacoes', ...meu((req, res) => res.status(201).json(agenda.vincular(req.usuario.id, req.params.id, req.body?.licitacaoId))));
+const enviarZip = (res, r) => res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(r.nome)}` }).send(r.buffer);
+app.get('/api/clientes/:id/licitacoes/:lid/arquivos.zip', auth.exigirLogin, async (req, res) => { try { enviarZip(res, await agenda.arquivosZip(req.usuario.id, req.params.id, req.params.lid)); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } });
+app.get('/api/clientes/:id/documentos.zip', auth.exigirLogin, async (req, res) => { try { enviarZip(res, await clientes.zipDocumentos(req.usuario.id, req.params.id)); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } });
+app.get('/api/clientes/:id/licitacoes/:lid/portal', auth.exigirLogin, async (req, res) => { try { res.json({ portal: await agenda.portal(req.usuario.id, req.params.id, req.params.lid) }); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } });
 app.put('/api/clientes/:id/licitacoes/:lid', ...meu((req, res) => res.json(agenda.atualizar(req.usuario.id, req.params.id, req.params.lid, req.body || {}))));
 app.delete('/api/clientes/:id/licitacoes/:lid', ...meu((req, res) => res.json(agenda.remover(req.usuario.id, req.params.id, req.params.lid))));
 app.get('/api/agenda/licitacao', ...meu((req, res) => res.json(agenda.clientesDaLicitacao(req.usuario.id, String(req.query.id || '')))));

@@ -583,3 +583,13 @@ test('declarações: lê o que o edital pede e gera o Word com os dados do clien
   const texto = xml.replace(/<[^>]+>/g, '');
   for (const t of ['CLIMA FACIL LTDA', '11.222.333/0001-81', 'Prefeitura de Tubarão', 'Pregão Eletrônico nº 12/2026', 'NÃO EMPREGO DE MENOR', 'CONDIÇÕES LOCAIS', '[CPF]']) assert.ok(texto.includes(t), t);
 });
+
+test('portal da disputa: link do PNCP, nome no objeto, sistema que publicou ou link colado', async () => {
+  const { portalDe } = await import('../lib/portais.js');
+  assert.deepEqual(portalDe({ linkSistemaOrigem: 'https://www.portaldecompraspublicas.com.br/processos/SC/x-528263' }), { nome: 'Portal de Compras Públicas', url: 'https://www.portaldecompraspublicas.com.br/processos/SC/x-528263', exato: true, manual: false });
+  assert.equal(portalDe({ linkSistemaOrigem: 'https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/x' }).nome, 'Compras.gov.br');
+  assert.deepEqual(portalDe({ objeto: '[LICITANET] - Registro de preços' }), { nome: 'Licitanet', url: 'https://portal.licitanet.com.br', exato: false });
+  assert.equal(portalDe({ objeto: 'Aquisição', plataforma: 'Licita + Brasil' }).nome, 'Licita Mais Brasil');
+  assert.equal(portalDe({ objeto: 'Aquisição', linkSistemaOrigem: ' ' }), null);
+  assert.equal(portalDe({ linkSistemaOrigem: ' ', linkDisputa: 'bllcompras.com/Process/1' }).nome, 'BLL Compras');
+});

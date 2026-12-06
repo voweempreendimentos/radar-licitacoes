@@ -3465,7 +3465,8 @@ async function pgCliente(params) {
             <div class="fw-semibold mb-1"><i class="bi bi-magic"></i> Subir vários de uma vez: o sistema lê e organiza</div>
             <div class="small text-muted mb-2">Escolha os arquivos, uma pasta inteira ou um ZIP. Cada PDF é lido: o sistema descobre o tipo (CND federal, estadual, municipal, FGTS, CNDT, falência, balanço, contrato social, atestado…), a validade escrita no documento e confere se o CNPJ é do cliente.</div>
             <div class="d-flex flex-wrap gap-2"><label class="btn btn-sm btn-primary mb-0"><i class="bi bi-files"></i> Escolher arquivos<input type="file" multiple hidden id="docAuto"></label>
-              <label class="btn btn-sm btn-ghost mb-0"><i class="bi bi-folder2-open"></i> Escolher pasta<input type="file" multiple webkitdirectory hidden id="docPasta"></label></div>
+              <label class="btn btn-sm btn-ghost mb-0"><i class="bi bi-folder2-open"></i> Escolher pasta<input type="file" multiple webkitdirectory hidden id="docPasta"></label>
+              ${c.documentos.some((x) => x.temArquivo) ? `<a class="btn btn-sm btn-ghost ms-auto" href="/api/clientes/${c.id}/documentos.zip" download><i class="bi bi-file-earmark-zip"></i> Baixar todos (ZIP)</a>` : ''}</div>
             <div id="docAutoRes" class="small mt-2"></div></div></div>
           <div class="col-lg-5"><div class="panel p-3 h-100">
             <div class="fw-semibold mb-1"><i class="bi bi-file-earmark-text"></i> Declarações prontas pelo edital</div>
@@ -3574,6 +3575,10 @@ async function pgCliente(params) {
         ${c.licitacoes.length ? `<div class="panel mb-4">${c.licitacoes.map((x, i) => `<div class="p-3 ${i ? 'border-top' : ''}" data-cli-lic="${x.id}">
           <div class="d-flex flex-wrap gap-2 align-items-center"><span class="chip ${x.encerramento && x.encerramento < new Date().toISOString() ? '' : 'chip-amber'}"><i class="bi bi-calendar-event"></i> ${x.encerramento ? fmtData(x.encerramento) : 'sem data'}</span>
             <a class="fw-semibold flex-grow-1" href="#licitacao?id=${encodeURIComponent(x.licitacaoId)}">${esc(x.objeto.slice(0, 140))}</a>
+            ${x.portal?.exato ? `<a class="btn btn-sm btn-success" href="${esc(x.portal.url)}" target="_blank" rel="noopener" title="Abrir a disputa no ${esc(x.portal.nome)}"><i class="bi bi-hammer"></i> Disputa · ${esc(x.portal.nome)}</a>`
+              : `<button class="btn btn-sm btn-success" data-lic-portal title="${x.portal ? `Portal: ${esc(x.portal.nome)}` : 'Descobrir o portal da disputa'}"><i class="bi bi-hammer"></i> Disputa${x.portal ? ` · ${esc(x.portal.nome)}` : ''}</button>`}
+            <button class="btn btn-sm btn-ghost" data-lic-zip title="Baixar o edital e todos os anexos publicados no PNCP (ZIP)"><i class="bi bi-file-earmark-zip"></i> Edital e anexos</button>
+            <button class="btn btn-sm btn-ghost" data-lic-link title="${x.linkDisputa ? 'Trocar o link da disputa' : 'Colar o link da disputa'}"><i class="bi bi-link-45deg"></i></button>
             <select class="form-select form-select-sm" style="width:auto" data-lic-status>${Object.entries(c.statusLicitacao).map(([k, t]) => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${t}</option>`).join('')}</select>
             <button class="btn btn-sm btn-ghost text-danger" data-lic-del title="Tirar da agenda"><i class="bi bi-x-lg"></i></button></div>
           <div class="small text-muted">${esc(x.orgao)} · ${esc(x.municipio)}/${esc(x.uf)}${x.valor ? ` · ${fmtR(x.valor)}` : ''}${x.linkPncp ? ` · <a href="${esc(x.linkPncp)}" target="_blank" rel="noopener">PNCP</a>` : ''}</div></div>`).join('')}</div>`
@@ -3582,6 +3587,39 @@ async function pgCliente(params) {
       el.onclick = async (e) => {
         const add = e.target.closest('[data-add-lic]');
         if (add) { add.disabled = true; try { c.licitacoes = await api(`/api/clientes/${c.id}/licitacoes`, { method: 'POST', body: { licitacaoId: add.dataset.addLic } }); toast('Adicionada à agenda do cliente'); desenhar(); } catch (er) { toast(er.message); add.disabled = false; } return; }
+        const linhaLic = e.target.closest('[data-cli-lic]'), lic = linhaLic && c.licitacoes.find((y) => String(y.id) === linhaLic.dataset.cliLic);
+        const pedirLink = async (aviso = '') => {
+          const l = prompt(`${aviso}Cole o link da licitação no portal da disputa (fica salvo para esta licitação):`, lic.linkDisputa || lic.portal?.url || '');
+          if (l === null) return;
+          try { c.licitacoes = await api(`/api/clientes/${c.id}/licitacoes/${lic.id}`, { method: 'PUT', body: { linkDisputa: l } }); toast(l.trim() ? 'Link da disputa salvo' : 'Link removido'); desenhar(); } catch (er) { toast(er.message); }
+        };
+        if (e.target.closest('[data-lic-link]')) return pedirLink();
+        const bz = e.target.closest('[data-lic-zip]');
+        if (bz) {
+          const antes = bz.innerHTML; bz.disabled = true; bz.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Baixando do PNCP…';
+          try {
+            const r = await fetch(`/api/clientes/${c.id}/licitacoes/${lic.id}/arquivos.zip`);
+            if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || `Erro ${r.status}`);
+            const nome = decodeURIComponent((/filename\*=UTF-8''([^;]+)/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'edital.zip');
+            const url = URL.createObjectURL(await r.blob()); const l = document.createElement('a'); l.href = url; l.download = nome; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 8000);
+            toast('Edital e anexos baixados');
+          } catch (er) { toast(er.message); } finally { bz.disabled = false; bz.innerHTML = antes; }
+          return;
+        }
+        const bp = e.target.closest('[data-lic-portal]');
+        if (bp) {
+          const janela = window.open('about:blank', '_blank');
+          bp.disabled = true;
+          try {
+            const { portal } = await api(`/api/clientes/${c.id}/licitacoes/${lic.id}/portal`);
+            if (portal?.url) {
+              if (janela) janela.location.href = portal.url; else window.open(portal.url, '_blank');
+              if (!portal.exato) toast(`O PNCP não traz o link direto: abri a página do ${portal.nome}. Procure pelo nº da licitação lá, ou cole o link com o botão 🔗.`);
+              c.licitacoes = await api(`/api/clientes/${c.id}/licitacoes`); desenhar();
+            } else { janela?.close(); await pedirLink(portal?.nome ? `Portal: ${portal.nome}, mas sem endereço conhecido. ` : 'O PNCP não informa onde é a disputa desta licitação. '); }
+          } catch (er) { janela?.close(); toast(er.message); } finally { bp.disabled = false; }
+          return;
+        }
         const del = e.target.closest('[data-lic-del]');
         if (del && confirm('Tirar esta licitação da agenda do cliente?')) { c.licitacoes = await api(`/api/clientes/${c.id}/licitacoes/${del.closest('[data-cli-lic]').dataset.cliLic}`, { method: 'DELETE' }); desenhar(); }
       };
