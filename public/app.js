@@ -4673,6 +4673,61 @@ async function impAcoes(ev) {
   } catch (x) { toast(x.message); b.disabled = false; }
 }
 
+function impFormProduto(p = null) {
+  const el = $('#impForm'); if (!el) return;
+  el.innerHTML = `<div class="panel p-3 mb-3"><form id="impFormProd" class="row g-2">
+    <div class="col-12 fw-semibold">${p ? `Editar "${esc(p.nome)}"` : 'Adicionar produto ao catálogo'}</div>
+    <div class="col-md-4"><label class="small text-muted">Nome</label><input class="form-control form-control-sm" name="nome" required value="${esc(p?.nome || '')}" placeholder="Ex.: Bicicleta"></div>
+    <div class="col-md-8"><label class="small text-muted">Palavras que aparecem na descrição do item da licitação (separe por vírgula)</label>
+      <input class="form-control form-control-sm" name="palavras" value="${esc(p?.palavras || '')}" placeholder="Ex.: bicicleta, bike aro 29"></div>
+    <div class="col-md-12"><label class="small text-muted">Palavras que excluem (opcional): itens com elas não contam</label>
+      <input class="form-control form-control-sm" name="fora" value="${esc(p?.foraTexto || '')}" placeholder="Ex.: pneu, câmara, peça, capacete"><div class="small text-muted">Serviço, manutenção, instalação e locação já ficam de fora sozinhos.</div></div>
+    <div class="col-md-6"><label class="small text-muted">NCM (para o preço médio da China)</label>
+      <div class="input-group input-group-sm"><input class="form-control" name="ncmBusca" placeholder="Procure pelo nome (ex.: bicicleta) ou digite o código"><button type="button" class="btn btn-ghost" id="impNcmBuscar"><i class="bi bi-search"></i> Procurar</button></div>
+      <div id="impNcmLista" class="mt-1"></div></div>
+    <div class="col-6 col-md-3"><label class="small text-muted">NCM escolhido</label><input class="form-control form-control-sm" name="ncm" value="${esc(p?.ncm || '')}" placeholder="0000.00.00"></div>
+    <div class="col-6 col-md-3"><label class="small text-muted">Peso de 1 unidade (kg)</label><input class="form-control form-control-sm" name="peso" inputmode="decimal" value="${p?.peso ?? ''}" placeholder="Ex.: 14"></div>
+    <div class="col-12 small" id="impNcmInfo"></div>
+    <div class="col-12 small text-muted">Sem NCM também dá: coloque a sua cotação FOB (US$ por unidade) na tabela depois de salvar.</div>
+    <div class="col-12 d-flex gap-2"><button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> ${p ? 'Salvar' : 'Adicionar e buscar vendas'}</button><button type="button" class="btn btn-sm btn-ghost" id="impFormFechar">Cancelar</button></div>
+  </form></div>`;
+  const f = $('#impFormProd');
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('#impFormFechar').addEventListener('click', () => { el.innerHTML = ''; });
+  const info = async (ncm) => {
+    $('#impNcmInfo').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Buscando o preço médio no Comex Stat…';
+    try {
+      const i = await api(`/api/importacao/ncm/${ncm.replace(/\D/g, '')}`);
+      if (i.semDados) { $('#impNcmInfo').innerHTML = '<span class="text-warning">O Brasil não importou esse NCM da China nos últimos 12 meses. Use a sua cotação FOB.</span>'; return; }
+      if (i.pesoSugerido && !f.peso.value) f.peso.value = String(i.pesoSugerido).replace('.', ',');
+      $('#impNcmInfo').innerHTML = `<b>${esc(i.descricao)}</b> · média paga à China: US$ ${String(i.usdKg).replace('.', ',')}/kg${i.pesoSugerido ? ` · média de <b>${String(i.pesoSugerido).replace('.', ',')} kg</b> por unidade (US$ ${String(i.fobUnidade).replace('.', ',')} FOB; no Brasil ≈ ${fmtR(i.custoBrasil)}). Se o seu produto for maior ou menor, ajuste o peso.` : '. Informe o peso de uma unidade.'}`;
+    } catch (x) { $('#impNcmInfo').innerHTML = `<span class="text-danger">${esc(x.message)}</span>`; }
+  };
+  if (p?.ncm) info(p.ncm);
+  const procurarNcm = async () => {
+    const q = f.ncmBusca.value.trim(); if (q.length < 3) return;
+    if (/^\d{4}\.?\d{2}\.?\d{2}$/.test(q)) { f.ncm.value = q.replace(/\D/g, ''); info(f.ncm.value); return; }
+    $('#impNcmLista').innerHTML = loading(30);
+    try {
+      const l = await api(`/api/importacao/ncm?${new URLSearchParams({ q })}`);
+      $('#impNcmLista').innerHTML = l.length ? `<div class="list-group small" style="max-height:220px;overflow:auto">${l.map((x) => `<button type="button" class="list-group-item list-group-item-action py-1" data-ncm="${x.ncm}"><b>${x.ncm.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3')}</b> ${esc(x.descricao)} <span class="text-muted">(${esc(x.unidade.toLowerCase())})</span></button>`).join('')}</div>` : '<div class="small text-muted">Nada encontrado. Tente outra palavra.</div>';
+    } catch (x) { $('#impNcmLista').innerHTML = `<div class="small text-danger">${esc(x.message)}</div>`; }
+  };
+  $('#impNcmBuscar').addEventListener('click', procurarNcm);
+  f.ncmBusca.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); procurarNcm(); } });
+  $('#impNcmLista').addEventListener('click', (e) => { const b = e.target.closest('[data-ncm]'); if (!b) return; f.ncm.value = b.dataset.ncm; f.peso.value = ''; $('#impNcmLista').innerHTML = ''; info(b.dataset.ncm); });
+  f.ncm.addEventListener('change', () => { if (f.ncm.value.replace(/\D/g, '').length === 8) info(f.ncm.value); });
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = { chave: p?.chave, nome: f.nome.value, palavras: f.palavras.value || f.nome.value, fora: f.fora.value, ncm: f.ncm.value, peso: f.peso.value };
+    try {
+      await api('/api/importacao/proprios', { method: 'POST', body: d });
+      toast(p ? 'Produto salvo. Procurando vendas de novo no PNCP…' : 'Produto adicionado. Procurando as vendas dele no PNCP (alguns minutos); as empresas aparecem na aba Empresas.');
+      impProdutos();
+    } catch (x) { toast(x.message); }
+  });
+}
+
 async function impProdutos() {
   const viva = paginaViva();
   let r; try { r = await api('/api/importacao/catalogo'); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
@@ -4689,7 +4744,9 @@ async function impProdutos() {
   $('#corpo').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><label class="small text-muted" for="impOrdem">Ordenar por</label>
       <select class="form-select form-select-sm" style="width:auto" id="impOrdem">${Object.entries(ORD).map(([k, [n]]) => `<option value="${k}" ${k === ordem ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <label class="small d-flex align-items-center gap-1 ms-2"><input type="checkbox" id="impSoMargem" ${r.soMargem ? 'checked' : ''}> Só com margem positiva</label>
-      ${nExcl || verExcl ? `<button class="btn btn-sm btn-ghost ms-auto" id="impVerExcl">${verExcl ? '<i class="bi bi-arrow-left"></i> Voltar ao catálogo' : `<i class="bi bi-trash"></i> Excluídos (${nExcl})`}</button>` : ''}</div>
+      <button class="btn btn-sm btn-primary ms-auto" id="impNovo"><i class="bi bi-plus-lg"></i> Adicionar produto</button>
+      ${nExcl || verExcl ? `<button class="btn btn-sm btn-ghost" id="impVerExcl">${verExcl ? '<i class="bi bi-arrow-left"></i> Voltar ao catálogo' : `<i class="bi bi-trash"></i> Excluídos (${nExcl})`}</button>` : ''}</div>
+    <div id="impForm"></div>
     ${verExcl ? '<div class="alert alert-secondary small py-2">Produtos excluídos: não entram na busca do PNCP nem nas contas das empresas. Clique em <b>Restaurar</b> para voltar.</div>' : ''}
     <div class="panel p-3 mb-3 small">
       <b>Como o preço China é calculado:</b> média do que as empresas brasileiras pagaram por kg ao importar esse NCM da China (Comex Stat/MDIC, ${esc(r.produtos.find((p) => p.preco?.periodo)?.preco.periodo || 'últimos 12 meses')}) × peso típico do produto. <b>Preço médio vendido</b> = média do que os órgãos pagaram por unidade nas licitações (12 meses); <b>margem</b> = quanto desse preço sobra depois do valor no Brasil (FOB × 2).
@@ -4699,8 +4756,8 @@ async function impProdutos() {
       <thead><tr><th>Usar</th><th class="imp-fixo">Produto</th><th>NCM</th><th class="text-end">Peso típico</th><th class="text-end">FOB médio China</th><th class="text-end">No Brasil (FOB × 2)</th><th class="text-end">Preço médio vendido (licitações)</th><th class="text-end">Margem importando</th><th style="min-width:110px">Sua cotação FOB (US$/un)</th><th style="min-width:200px">Fornecedor</th><th class="text-end">Vendas ao governo (12m)</th><th></th></tr></thead>
       <tbody>${r.produtos.map((p) => `<tr data-prod="${p.chave}" data-margem="${p.margemPct ?? ''}">
         <td><input type="checkbox" data-c="ativo" ${p.ativo ? 'checked' : ''}></td>
-        <td class="fw-semibold imp-fixo">${esc(p.nome)}</td>
-        <td title="${esc(p.ncmDescricao)}">${esc(p.ncm.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3'))}</td>
+        <td class="fw-semibold imp-fixo">${esc(p.nome)}${p.proprio ? ' <span class="badge text-bg-info" title="Produto que você adicionou">seu</span>' : ''}</td>
+        <td title="${esc(p.ncmDescricao)}">${p.ncm ? esc(p.ncm.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3')) : '<span class="text-muted">sem NCM</span>'}</td>
         <td class="text-end text-nowrap">${String(p.peso).replace('.', ',')} kg</td>
         <td class="text-end text-nowrap">${p.preco?.fonte === 'comex' || p.preco?.fonte === 'cotacao' ? `${impUsd(p.preco.fobUsd)}<div class="text-muted">${p.preco.fonte === 'cotacao' ? 'sua cotação' : `${impUsd(p.preco.usdKg)}/kg`}</div>` : '—'}</td>
         <td class="text-end text-nowrap fw-semibold">${p.preco?.custoBrasil ? fmtR(p.preco.custoBrasil) : '—'}</td>
@@ -4710,9 +4767,12 @@ async function impProdutos() {
         <td><input class="form-control form-control-sm" data-c="fornecedor" placeholder="nome, contato, link…" value="${esc(p.fornecedor)}"></td>
         <td class="text-end text-nowrap">${p.vendas ? `${fmtNum(p.vendas)} · ${fmtNum(p.empresas)} empresas<div class="text-muted">${fmtCompacto(p.faturamento)}</div>` : '—'}</td>
         <td class="text-nowrap">${p.excluido ? '<button class="btn btn-sm btn-ghost" data-excluir="0" title="Restaurar"><i class="bi bi-arrow-counterclockwise"></i> Restaurar</button>'
-          : '<button class="btn btn-sm btn-ghost" data-salvar title="Salvar"><i class="bi bi-check2"></i></button><button class="btn btn-sm btn-ghost text-danger" data-excluir="1" title="Excluir produto"><i class="bi bi-trash"></i></button>'}</td></tr>`).join('') || `<tr><td colspan="13" class="text-center text-muted p-3">${verExcl ? 'Nenhum produto excluído.' : 'Nenhum produto.'}</td></tr>`}</tbody></table></div>`;
+          : (p.proprio ? '<button class="btn btn-sm btn-ghost" data-editar title="Editar produto"><i class="bi bi-pencil"></i></button>' : '') + '<button class="btn btn-sm btn-ghost" data-salvar title="Salvar"><i class="bi bi-check2"></i></button><button class="btn btn-sm btn-ghost text-danger" data-excluir="1" title="Excluir produto"><i class="bi bi-trash"></i></button>'}</td></tr>`).join('') || `<tr><td colspan="13" class="text-center text-muted p-3">${verExcl ? 'Nenhum produto excluído.' : 'Nenhum produto.'}</td></tr>`}</tbody></table></div>`;
   $('#impVerExcl')?.addEventListener('click', () => { try { sessionStorage.setItem('radar-imp-excl', verExcl ? '' : '1'); } catch { /* sem armazenamento */ } impProdutos(); });
+  $('#impNovo').addEventListener('click', () => impFormProduto());
   $('#corpo').onclick = async (e) => { // onclick (e não addEventListener): a tela é redesenhada a cada salvar, sem acumular cliques
+    const ed = e.target.closest('[data-editar]');
+    if (ed) { impFormProduto(r.produtos.find((p) => p.chave === ed.closest('[data-prod]').dataset.prod)); return; }
     const x = e.target.closest('[data-excluir]');
     if (x) {
       const tr = x.closest('[data-prod]'), excluir = x.dataset.excluir === '1', nome = $('.imp-fixo', tr)?.textContent || '';

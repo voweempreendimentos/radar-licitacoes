@@ -484,3 +484,9 @@ Desenvolvimento:
 - **Quem já importa** (`sinaisImportacao`): a lista oficial de importadoras por CNPJ não é mais pública (MDIC). Sinais: nome (razão/fantasia) com import/export/trading/comex/internacional/global, ou atividade principal na Receita de importação/exportação/atacado de mercadorias em geral → **provável importadora** (escondida, como "já importa"); margem média < 15% sobre o custo importado → selo **pode importar** (só aviso); atividade "Fabricação de…" → selo **fabricante**. Motivos no tooltip.
 - `verificarEmpresas`: consulta a Receita de até 15 empresas por hora (as de mais dinheiro na mesa primeiro), o que também deixa o e-mail pronto para o envio. Botão "Verificar agora" (até 40, em segundo plano). Rota POST `/api/importacao/verificar`; `empresas` aceita `excluidas=1`.
 - Correções: `atualizarEmpresa` virou UPSERT (antes o INSERT OR REPLACE apagava `lead_id`); a tela de produtos acumulava cliques a cada salvar (agora `onclick`).
+
+## radar-v54 — Importação: adicionar produtos ao catálogo
+- Botão **Adicionar produto** (aba Produtos e fornecedores): nome, palavras que aparecem na descrição do item (vírgula), palavras que excluem, NCM e peso de 1 unidade. Tabela `imp_proprios`; os seus produtos entram antes dos do catálogo base (`montarCatalogo`), com selo "seu" e lápis para editar. Serviço/manutenção/instalação/locação ficam de fora sozinhos.
+- **Procurar NCM pelo nome**: Comex Stat `GET /tables/ncm?search=` (público). Ao escolher, `infoNcm` traz a média paga à China (US$/kg) e, quando o NCM é contado em unidades, o peso médio por unidade (kg ÷ quantidade estatística), que preenche o peso sozinho.
+- Ao salvar, já roda a busca das vendas desse produto no PNCP em segundo plano. Sem NCM também funciona (usa a sua cotação FOB). Excluir usa a mesma lixeira dos outros.
+- Rotas: GET `/api/importacao/ncm?q=`, GET `/api/importacao/ncm/:ncm`, POST `/api/importacao/proprios`.

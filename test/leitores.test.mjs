@@ -791,3 +791,20 @@ test('importação: sinais de quem já importa, excluir produto e empresa', asyn
   db.prepare("DELETE FROM imp_vendas WHERE licitacao_id LIKE 'TESTE-%'").run();
   db.prepare("DELETE FROM config WHERE chave = 'imp_dolar'").run();
 });
+
+test('importação: produto que você adiciona entra no catálogo e é reconhecido nas licitações', async () => {
+  const imp = await import('../lib/importacao.js');
+  const { db } = await import('../lib/db.js');
+  assert.throws(() => imp.salvarProprio({ nome: 'X' }), /nome/);
+  assert.throws(() => imp.salvarProprio({ nome: 'Bicicleta', ncm: '123' }), /8 números/);
+  const { chave } = imp.salvarProprio({ nome: 'Bicicleta', palavras: 'bicicleta, bike aro 29', fora: 'pneu, peça', ncm: '8712.00.10', peso: '14' });
+  assert.equal(chave, 'p_bicicleta');
+  assert.equal(imp.produtoDe('BICICLETA ARO 26 ADULTO 21 MARCHAS'), chave);
+  assert.equal(imp.produtoDe('Bike   aro 29 alumínio'), chave);
+  assert.equal(imp.produtoDe('PNEU PARA BICICLETA ARO 26'), null);
+  assert.equal(imp.produtoDe('Manutenção de bicicleta'), null);
+  assert.equal(imp.produtoDe('NOTEBOOK 15 POLEGADAS'), 'notebook'); // os do catálogo base continuam
+  assert.equal(imp.salvarProprio({ chave, nome: 'Bicicleta adulto', palavras: 'bicicleta', ncm: '87120010', peso: 15 }).chave, chave); // editar mantém a chave
+  assert.equal(imp.PRODUTOS.find((p) => p.chave === chave).peso, 15);
+  db.prepare('DELETE FROM imp_proprios WHERE chave = ?').run(chave);
+});
