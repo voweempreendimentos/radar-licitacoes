@@ -514,3 +514,7 @@ Desenvolvimento:
 - A Prospecção agora lê a **linha do tempo** da ata de sessão (desclassificação, recurso manifestado/registrado/julgado, contrarrazão, reclassificação, adjudicação) e guarda por empresa (`leads.eventos`). No cartão aparece "O que aconteceu no certame", aberto quando houve recurso e com "não recorreu" quando não houve.
 - Se o cadastro da empresa já existe (mesmo certame com outro formato de id), o sistema **completa o motivo e a linha do tempo** em vez de ignorar. O motivo escrito na ata de sessão vale mais que o lido de outro documento.
 - `juntarDuplicados()` junta o mesmo CNPJ no mesmo certame (`chaveCompra`); roda uma vez na subida e depois a cada leitura de atas. Na primeira subida as atas dos leads sem linha do tempo voltam para a fila de leitura.
+
+## v60 — Todas as empresas
+- Os setores lidos das atas voltam a ser **todos** (uma vez, na subida): antes só o setor marcado em "Sua oferta" era lido e mostrado.
+- Os três avisos laranja (proposta readequada, ganhando no lance, planilha) agora são **exclusivos**: ligar um desliga os outros, para a lista não ficar vazia por filtros somados.

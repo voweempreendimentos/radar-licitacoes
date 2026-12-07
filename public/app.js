@@ -2380,7 +2380,7 @@ async function pgProspeccao(params) {
   const semPropostaFiltro = tipo === 'vencedor' && params.semProposta === '1';
   const semPlanilhaFiltro = tipo === 'desclassificado' && params.semPlanilha === '1';
   const reeqFiltro = tipo === 'reequilibrio' && ['pendente', 'urgente', 'em_breve'].includes(params.reeq) ? params.reeq : '';
-  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ufFiltro ? { uf: ufFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...(semPropostaFiltro ? { semProposta: '1' } : {}), ...(semPlanilhaFiltro ? { semPlanilha: '1' } : {}), ...(reeqFiltro ? { reeq: reeqFiltro } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
+  const hashCom = (extra) => '#prospeccao?' + new URLSearchParams({ tipo, status, ...(servicoFiltro ? { servico: servicoFiltro } : {}), ...(setorFiltro ? { setor: setorFiltro } : {}), ...(ufFiltro ? { uf: ufFiltro } : {}), ...(ganhandoFiltro ? { ganhando: '1' } : {}), ...(semPropostaFiltro ? { semProposta: '1' } : {}), ...(semPlanilhaFiltro ? { semPlanilha: '1' } : {}), ...(reeqFiltro ? { reeq: reeqFiltro } : {}), ...(extra.ganhando === '1' || extra.semPlanilha === '1' || extra.semProposta === '1' ? { ganhando: '', semPlanilha: '', semProposta: '' } : {}), ...extra }).toString().replace(/[^&=]+=(&|$)/g, '');
   const viva = paginaViva();
   const leadUnico = Number(params.lead) > 0 ? params.lead : '';
   $('#corpo').innerHTML = `
