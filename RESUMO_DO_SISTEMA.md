@@ -504,3 +504,8 @@ Desenvolvimento:
 ## radar-v57 — Importação: mensagem e estudo só com produtos que têm margem
 - `produtosComMargem(e)`: o que vai para a empresa (mensagem e PDF) só leva produtos com margem estimada ≥ 20% (`MARGEM_MIN_CLIENTE`), sem "cotar antes", do que deixa mais na mesa para o menos (até 5 na mensagem, 12 no PDF). O total "na mesa" é somado só desses.
 - Texto para a empresa sem "FOB × 2": "Trazendo da China, chega no Brasil para vocês por cerca de R$ X a unidade". No PDF: colunas Preço vendido, **Chega no Brasil por**, Margem e Diferença (sem coluna FOB China); explicação sem multiplicador. Telas internas continuam com "No Brasil (FOB × 2)".
+
+## radar-v58 — Importação: Raio-X, itens completos, contato só por busca
+- **Raio-X** no cartão (`raioxEmpresa`, GET `/api/importacao/empresas/:cnpj/raiox`): o mesmo da Prospecção (contratos no PNCP, vigentes, reajuste provável, licitações abertas no ramo) + **tudo que ela já vendeu em item de licitação** (tabela da Importação + histórico geral de preços, sem repetir o item): total, itens, órgãos, vendas por ano e as maiores vendas.
+- **Itens** no cartão (GET `/api/importacao/empresas/:cnpj/itens`): todos os itens vendidos com a descrição completa do edital, quantidade, preço, órgão, data e link PNCP. A descrição guardada passou de 400 para 3000 caracteres (itens já salvos mantêm o corte antigo); Comparativo e Raio-X não cortam mais a descrição. O PDF do estudo lista até 40 itens com a descrição inteira ("Itens vendidos considerados").
+- Saiu o botão **Digitar contato**: ficam **Buscar contato**, **Google** (telefone/WhatsApp) e **Instagram** (busca no Google por site:instagram.com). A rota PUT `/contato` e o contato digitado antes continuam no código.

@@ -502,6 +502,8 @@ app.get('/api/backup/copias/:nome', ...admin((req, res) => {
 }));
 app.get('/api/importacao/empresas/:cnpj', ...admin(async (req, res) => res.json(await importacao.empresa(req.params.cnpj))));
 app.put('/api/importacao/empresas/:cnpj', ...admin((req, res) => res.json(importacao.atualizarEmpresa(req.params.cnpj, req.body || {}))));
+app.get('/api/importacao/empresas/:cnpj/itens', ...admin((req, res) => res.json(importacao.itensDaEmpresa(req.params.cnpj))));
+app.get('/api/importacao/empresas/:cnpj/raiox', ...admin(async (req, res) => res.json(await importacao.raioxEmpresa(req.params.cnpj, { forcar: req.query.forcar === '1' }))));
 app.put('/api/importacao/empresas/:cnpj/contato', ...admin(async (req, res) => res.json(await importacao.contatoManual(req.params.cnpj, req.body || {}))));
 app.post('/api/importacao/empresas/:cnpj/contato', ...admin(async (req, res) => res.json(await importacao.buscarContato(req.params.cnpj))));
 app.get('/api/importacao/empresas/:cnpj/mensagem', ...admin(async (req, res) => res.json(await importacao.mensagem(req.params.cnpj))));

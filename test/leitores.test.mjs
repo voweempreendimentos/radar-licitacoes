@@ -847,3 +847,13 @@ test('importação: mensagem só com produtos que têm margem e sem "FOB × 2"',
   assert.doesNotMatch(txt, /FOB/);
   assert.match(txt, /cerca de R\$\s?10\.632,50/); // soma só do que entrou: 2.632,50 + 8.000
 });
+
+test('importação: itens da empresa com descrição completa', async () => {
+  const imp = await import('../lib/importacao.js');
+  const { db } = await import('../lib/db.js');
+  const longa = 'NOTEBOOK '.concat('descrição longa do edital, '.repeat(30));
+  db.prepare("INSERT INTO imp_vendas (produto, licitacao_id, numero, cnpj, fornecedor, descricao, unidade, quantidade, valor_unit, valor_total, orgao, uf, data) VALUES ('notebook', 'TESTE-I1', 1, '77777777000191', 'X LTDA', ?, 'UN', 2, 5000, 10000, 'Prefeitura', 'SC', date('now'))").run(longa);
+  const r = imp.itensDaEmpresa('77.777.777/0001-91');
+  assert.equal(r.itens.length, 1); assert.equal(r.itens[0].descricao, longa); assert.equal(r.itens[0].produtoNome, 'Notebook'); assert.equal(r.total, 10000);
+  db.prepare("DELETE FROM imp_vendas WHERE licitacao_id LIKE 'TESTE-%'").run();
+});

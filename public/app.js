@@ -4564,6 +4564,38 @@ async function impAutoPainel() {
   });
 }
 
+function impRaiox(r) {
+  const t = r.totais, ab = r.abertas || { exemplos: [] }, v = r.vendas || {};
+  const SIT = { pendente: ['chip-amber', 'Reajuste a receber'], em_breve: ['', 'Reajuste em breve'], concedido: ['', 'Reajuste já concedido'], sem_direito: ['', 'Menos de 1 ano'], encerrado: ['', 'Encerrado'] };
+  return `<div class="raiox mt-3">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2"><b><i class="bi bi-search"></i> Raio-X da empresa</b>
+      <span class="small text-muted">${esc(r.empresa?.atividade || '')}${r.empresa?.cidade ? ` · ${esc(r.empresa.cidade)}/${esc(r.empresa.uf)}` : ''}</span>
+      <button class="btn btn-sm btn-ghost ms-auto" data-imp-acao="rx-atualizar"><i class="bi bi-arrow-clockwise"></i> Atualizar</button></div>
+    <div class="raiox-kpis">
+      <div><span>${fmtNum(t.contratos)}</span>contratos públicos${t.valor ? ` · ${fmtR(t.valor)}` : ''}</div>
+      <div><span>${fmtNum(t.ativos)}</span>vigentes agora</div>
+      <div><span>${fmtR(v.total || 0)}</span>vendido em ${fmtNum(v.itens || 0)} itens de licitação (${fmtNum(v.orgaos || 0)} órgãos)</div>
+      <div><span>${fmtNum(ab.total || 0)}</span>licitações abertas no ramo${ab.uf ? ` em ${esc(ab.uf)}` : ''}</div>
+    </div>
+    ${v.porAno?.length ? `<div class="small mt-2"><b>Vendas por ano:</b> ${v.porAno.map((x) => `${esc(x.ano)}: ${fmtR(x.total)} (${fmtNum(x.itens)} itens)`).join(' · ')}</div>` : ''}
+    ${t.comReajuste ? `<div class="small mt-2 text-success"><i class="bi bi-graph-up-arrow"></i> ${t.comReajuste} contrato(s) com reajuste provável${t.valorReajuste ? ` (~${fmtR(t.valorReajuste)})` : ''}: dá para oferecer o pedido de reajuste também.</div>` : ''}
+    <div class="small fw-semibold mt-3 mb-1"><i class="bi bi-file-earmark-text"></i> Contratos no PNCP</div>
+    ${r.erroContratos ? '<div class="small text-danger">O PNCP não respondeu agora. Toque em "Atualizar" daqui a pouco.</div>'
+      : r.contratos.length ? r.contratos.slice(0, 25).map((x) => { const sit = x.analise && SIT[x.analise.situacao]; return `<div class="raiox-item">
+        <div class="d-flex flex-wrap gap-2 align-items-baseline"><b>${esc(x.orgao)}</b><span class="text-muted">${esc(x.municipio)}/${esc(x.uf)}</span><span class="ms-auto fw-semibold">${fmtR(x.valor)}</span></div>
+        <div class="text-muted">${esc(x.objeto.slice(0, 180))}${x.objeto.length > 180 ? '…' : ''}</div>
+        <div class="d-flex flex-wrap gap-2 align-items-center mt-1"><span class="chip ${x.ativo ? 'chip-green' : ''}">${x.ativo ? 'Vigente' : 'Encerrado'} · ${fmtDia(x.inicio || x.assinatura)} a ${fmtDia(x.fim)}</span>
+          ${sit ? `<span class="chip ${sit[0]}">${sit[1]}</span>` : ''}<a href="${esc(x.link)}" target="_blank" rel="noopener">PNCP</a></div></div>`; }).join('')
+      : '<div class="small text-muted">Nenhum contrato desta empresa publicado no PNCP.</div>'}
+    ${v.principais?.length ? `<div class="small fw-semibold mt-3 mb-1"><i class="bi bi-bag-check"></i> Maiores vendas em itens de licitação</div>
+      ${v.principais.map((x) => `<div class="raiox-item"><div class="d-flex gap-2"><span style="white-space:pre-line">${esc(x.descricao)}</span><span class="ms-auto fw-semibold text-nowrap">${fmtR(x.total)}</span></div>
+        <div class="text-muted">${fmtNum(x.quantidade)} ${esc(String(x.unidade || 'un').toLowerCase())} × ${fmtR(x.valor_homologado)} · ${esc(x.orgao || '')}${x.uf ? `/${esc(x.uf)}` : ''} · ${fmtDia(String(x.data || '').slice(0, 10))}${x.link ? ` · <a href="${esc(x.link)}" target="_blank" rel="noopener">PNCP</a>` : ''}</div></div>`).join('')}` : ''}
+    ${ab.exemplos?.length ? `<div class="small fw-semibold mt-3 mb-1"><i class="bi bi-megaphone"></i> Licitações abertas para ${esc(ab.rotulo || 'o ramo dela')}</div>
+      ${ab.exemplos.map((x) => `<a class="raiox-item d-block text-reset text-decoration-none" href="#licitacao?id=${encodeURIComponent(x.id)}"><div class="d-flex gap-2"><span>${esc(x.objeto)}</span><span class="ms-auto fw-semibold text-nowrap">${x.valor ? fmtR(x.valor) : ''}</span></div>
+        <div class="text-muted">${esc(x.orgao)} · ${esc(x.municipio)}/${esc(x.uf)}${x.encerramento ? ` · até ${fmtData(x.encerramento)}` : ''}</div></a>`).join('')}` : ''}
+  </div>`;
+}
+
 function impSelos(e) {
   const i = e.importa || {}, dica = esc((i.motivos || []).join(' · '));
   return (i.nivel === 'provavel' && !e.jaImporta ? `<span class="badge text-bg-secondary" title="${dica}">provável importadora</span> ` : '')
@@ -4587,17 +4619,19 @@ function impCartao(e) {
           <span class="text-muted">· ${esc(new Date(e.resposta.data).toLocaleString('pt-BR'))}${e.resposta.de && e.resposta.tipo !== 'voltou' ? ` · ${esc(e.resposta.de)}` : ''}</span>
           ${e.resposta.trecho ? `<div class="mt-1" style="white-space:pre-line">${esc(String(e.resposta.trecho).slice(0, 400))}</div>` : ''}</div>` : ''}
         ${c.email || c.telefones?.length ? `<div class="small mt-1"><i class="bi bi-person-lines-fill"></i> ${[c.email && esc(c.email), ...(c.telefones || []).map((t) => esc(t))].filter(Boolean).join(' · ')}${c.emailFonte ? ` <span class="text-muted">(e-mail: ${esc(c.emailFonte)})</span>` : ''}${c.site ? ` · <a href="${esc(c.site)}" target="_blank" rel="noopener">site</a>` : ''}${c.instagram ? ` · <a href="${esc(c.instagram)}" target="_blank" rel="noopener">Instagram</a>` : ''}</div>`
-          : c.fontes ? '<div class="small mt-1 text-muted"><i class="bi bi-person-x"></i> Nenhuma fonte pública (SICAF, Receita, site) tem e-mail ou telefone desta empresa. Procure no Google e use "Digitar contato".</div>' : ''}
+          : c.fontes ? '<div class="small mt-1 text-muted"><i class="bi bi-person-x"></i> Nenhuma fonte pública (SICAF, Receita, site) tem e-mail ou telefone desta empresa. Procure no Google ou no Instagram.</div>' : ''}
       </div>
       <div class="text-end"><div class="small text-muted">deixa na mesa (estimativa)</div><div class="fs-4 fw-bold" style="color:var(--brand,#0f766e)">${fmtR(e.naMesa)}</div>${e.margemPct != null ? `<div class="small">margem média <b class="${e.margemPct >= 30 ? 'text-success' : e.margemPct > 0 ? 'text-warning' : 'text-danger'}">${e.margemPct}%</b></div>` : ''}</div>
     </div>
     <div class="d-flex flex-wrap gap-2 mt-2 align-items-center">
       <button class="btn btn-sm btn-ghost" data-imp-acao="abrir"><i class="bi bi-table"></i> Comparativo</button>
+      <button class="btn btn-sm btn-ghost" data-imp-acao="itens" title="Todos os itens que ela vendeu ao governo, com a descrição completa"><i class="bi bi-list-ul"></i> Itens</button>
+      <button class="btn btn-sm btn-ghost" data-imp-acao="raiox" title="Contratos da empresa no PNCP, quanto ela já vendeu ao governo e licitações abertas no ramo dela"><i class="bi bi-search"></i> Raio-X</button>
       <button class="btn btn-sm btn-success" data-imp-acao="msg"><i class="bi bi-chat-dots"></i> Mensagem</button>
       <a class="btn btn-sm btn-ghost" href="/api/importacao/empresas/${e.cnpj}/estudo.pdf" download><i class="bi bi-file-earmark-pdf"></i> Estudo (PDF)</a>
       ${c.email || c.telefones?.length ? '' : '<button class="btn btn-sm btn-ghost" data-imp-acao="contato"><i class="bi bi-telephone"></i> Buscar contato</button>'}
-      ${c.fontes && !c.email && !c.telefones?.length ? `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(`"${c.fantasia || e.empresa}" ${c.cidade || ''} telefone whatsapp`)}"><i class="bi bi-google"></i> Procurar no Google</a>` : ''}
-      <button class="btn btn-sm btn-ghost" data-imp-acao="manual" title="Digitar ou corrigir o e-mail e o WhatsApp"><i class="bi bi-pencil-square"></i> ${c.email || c.telefones?.length ? 'Editar contato' : 'Digitar contato'}</button>
+      ${tel ? '' : `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(`"${c.fantasia || e.empresa}" ${c.cidade || ''} whatsapp telefone`)}"><i class="bi bi-google"></i> Google</a>`}
+      ${c.instagram ? '' : `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(`site:instagram.com "${c.fantasia || e.empresa}" ${c.cidade || ''}`)}"><i class="bi bi-instagram"></i> Instagram</a>`}
       ${tel ? `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://wa.me/55${esc(tel)}"><i class="bi bi-whatsapp"></i> ${esc(tel)}</a>` : ''}
       ${e.funil ? `<a class="btn btn-sm btn-outline-primary" href="#funil?etapa=${['fechado', 'perdido'].includes(e.funil.etapa) ? e.funil.etapa : 'ativos'}&abrir=${e.funil.leadId}"><i class="bi bi-funnel"></i> No Funil${e.funil.etapaNome ? `: ${esc(e.funil.etapaNome)}` : ''}</a>`
         : '<button class="btn btn-sm btn-outline-primary" data-imp-acao="funil"><i class="bi bi-funnel"></i> Levar para o Funil</button>'}
@@ -4618,7 +4652,7 @@ function impTabela(e) {
       <td class="text-end">${fmtR(p.custoMedio)}</td>
       <td class="text-end ${p.margemPct == null ? '' : p.margemPct >= 30 ? 'text-success' : p.margemPct > 0 ? 'text-warning' : 'text-danger'}">${p.margemPct == null || p.conferir ? '—' : `${p.margemPct}%`}</td>
       <td class="text-end fw-semibold">${p.conferir ? '<span class="badge text-bg-warning" title="O preço médio do NCM ficou muito abaixo do vendido: provavelmente outro padrão de produto. Coloque a sua cotação em Produtos e fornecedores.">cotar antes</span>' : fmtR(p.naMesa)}</td></tr>
-      ${p.exemplos.map((x) => `<tr class="text-muted"><td colspan="7" class="ps-3" style="font-size:.75rem">↳ ${esc(String(x.data).split('-').reverse().join('/'))} · ${esc(x.orgao)} (${esc(x.municipio)}/${esc(x.uf)}) · ${fmtNum(x.quantidade)} ${esc(x.unidade || 'un')} × ${fmtR(x.valorUnit)} — ${esc(String(x.descricao).slice(0, 140))} ${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">PNCP</a>` : ''}</td></tr>`).join('')}`).join('')}</tbody></table></div>
+      ${p.exemplos.map((x) => `<tr class="text-muted"><td colspan="7" class="ps-3" style="font-size:.75rem">↳ ${esc(String(x.data).split('-').reverse().join('/'))} · ${esc(x.orgao)} (${esc(x.municipio)}/${esc(x.uf)}) · ${fmtNum(x.quantidade)} ${esc(x.unidade || 'un')} × ${fmtR(x.valorUnit)} — ${esc(String(x.descricao))} ${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">PNCP</a>` : ''}</td></tr>`).join('')}`).join('')}</tbody></table></div>
     <div class="small text-muted">FOB = preço médio por kg que as empresas brasileiras pagaram à China por esse NCM (Comex Stat, 12 meses) × peso típico, ou a sua cotação. No Brasil = FOB × 2. São estimativas: a conta exata sai com a cotação.</div>`;
 }
 
@@ -4656,20 +4690,22 @@ async function impAcoes(ev) {
     } else if (acao === 'contato') {
       b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Buscando…';
       const c = await api(`/api/importacao/empresas/${cnpj}/contato`, { method: 'POST' });
-      toast(c.email || c.telefones?.length ? `Contato encontrado${c.celulares?.length ? ' (com celular/WhatsApp)' : ''}` : 'Nenhuma fonte pública tem e-mail ou telefone. Procure no Google e digite o contato.');
+      toast(c.email || c.telefones?.length ? `Contato encontrado${c.celulares?.length ? ' (com celular/WhatsApp)' : ''}` : 'Nenhuma fonte pública tem e-mail ou telefone. Procure no Google ou no Instagram.');
       const e = await api(`/api/importacao/empresas/${cnpj}`); card.outerHTML = impCartao(e);
-    } else if (acao === 'manual') {
-      if (painel.dataset.aberto === 'manual') { painel.innerHTML = ''; painel.dataset.aberto = ''; return; }
-      const e = await api(`/api/importacao/empresas/${cnpj}`), c = e.contato || {};
-      painel.dataset.aberto = 'manual';
-      painel.innerHTML = `<form class="raiox mt-2 row g-2 align-items-end" data-imp-manual>
-        <div class="col-md-5"><label class="small text-muted">E-mail</label><input class="form-control form-control-sm" name="email" type="email" value="${esc(c.email || '')}" placeholder="compras@empresa.com.br"></div>
-        <div class="col-md-4"><label class="small text-muted">WhatsApp ou telefone (com DDD)</label><input class="form-control form-control-sm" name="telefone" inputmode="tel" value="${esc((c.celulares || [])[0] || '')}" placeholder="(48) 99999-9999"></div>
-        <div class="col-md-3"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-check2"></i> Salvar contato</button></div></form>`;
-      $('[data-imp-manual]', painel).addEventListener('submit', async (ev2) => {
-        ev2.preventDefault();
-        try { await api(`/api/importacao/empresas/${cnpj}/contato`, { method: 'PUT', body: Object.fromEntries(new FormData(ev2.target)) }); toast('Contato salvo'); card.outerHTML = impCartao(await api(`/api/importacao/empresas/${cnpj}`)); } catch (x) { toast(x.message); }
-      });
+    } else if (acao === 'itens') {
+      if (painel.dataset.aberto === 'itens') { painel.innerHTML = ''; painel.dataset.aberto = ''; return; }
+      painel.dataset.aberto = 'itens'; painel.innerHTML = loading(80);
+      const r = await api(`/api/importacao/empresas/${cnpj}/itens`);
+      painel.innerHTML = `<div class="raiox mt-3"><div class="d-flex flex-wrap align-items-center gap-2 mb-2"><b><i class="bi bi-list-ul"></i> Itens vendidos ao governo</b>
+          <span class="small text-muted">${fmtNum(r.itens.length)} itens · ${fmtR(r.total)}</span></div>
+        ${r.itens.map((x) => `<div class="raiox-item"><div class="d-flex gap-2"><b>${esc(x.produtoNome)}</b><span class="ms-auto fw-semibold text-nowrap">${fmtR(x.valor_total)}</span></div>
+          <div style="white-space:pre-line">${esc(x.descricao)}</div>
+          <div class="text-muted small mt-1">${fmtNum(x.quantidade)} ${esc(String(x.unidade || 'un').toLowerCase())} × ${fmtR(x.valor_unit)} · ${esc(x.orgao || '')}${x.uf ? ` (${esc(x.municipio || '')}/${esc(x.uf)})` : ''} · ${esc(fmtDia(String(x.data || '').slice(0, 10)))}${x.link ? ` · <a href="${esc(x.link)}" target="_blank" rel="noopener">PNCP</a>` : ''}</div></div>`).join('') || '<div class="small text-muted">Nenhum item.</div>'}</div>`;
+    } else if (acao === 'raiox' || acao === 'rx-atualizar') {
+      if (acao === 'raiox' && painel.dataset.aberto === 'raiox') { painel.innerHTML = ''; painel.dataset.aberto = ''; return; }
+      painel.dataset.aberto = 'raiox';
+      painel.innerHTML = '<div class="small text-muted mt-3"><span class="spinner-border spinner-border-sm"></span> Procurando os contratos da empresa no PNCP e o que ela já vendeu… (até 1 minuto)</div>';
+      painel.innerHTML = impRaiox(await api(`/api/importacao/empresas/${cnpj}/raiox${acao === 'rx-atualizar' ? '?forcar=1' : ''}`));
     } else if (acao === 'excluir') {
       const excluir = !b.textContent.includes('Restaurar');
       if (excluir && !confirm('Excluir esta empresa da lista? Ela não recebe e-mail automático (dá para restaurar em “Ver excluídas”).')) return;
