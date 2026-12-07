@@ -113,14 +113,30 @@ app.get('/api/municipios', (req, res) => {
 });
 
 /* ---------- Uma licitação (base local; se saiu da base de abertas, a cópia guardada na agenda de um cliente) ---------- */
-app.get('/api/licitacao', (req, res) => {
+app.get('/api/licitacao', wrap(async (req, res) => {
   const id = String(req.query.id || '');
   const r = db.prepare('SELECT dados FROM licitacoes WHERE id = ?').get(id);
   if (r) return res.json(JSON.parse(r.dados));
   const f = req.usuario && db.prepare('SELECT dados FROM favoritos WHERE usuario_id = ? AND licitacao_id = ?').get(req.usuario.id, id);
   if (f) return res.json(JSON.parse(f.dados));
+  // licitação já encerrada: procura no PNCP; se não achar, monta com o que a base de preços guardou
+  const m = /^(\d{14})-\d+-(\d+)\/(\d{4})$/.exec(id) || /^(\d{14})-(\d{4})-(\d+)$/.exec(id);
+  if (m) {
+    const [orgao, ano, seq] = id.includes('/') ? [m[1], m[3], Number(m[2])] : [m[1], m[2], Number(m[3])];
+    try {
+      const b = await pncp.buscar({ q: id, status: 'todos', tamPagina: 5 }, { retries: 1, ttlMs: 3600_000 });
+      const achou = b.items.find((x) => x.orgaoCnpj === orgao && String(x.ano) === String(ano) && Number(x.sequencial) === seq);
+      if (achou) return res.json(achou);
+    } catch { /* usa a base */ }
+    const p = db.prepare('SELECT * FROM precos WHERE licitacao_id = ? LIMIT 1').get(id);
+    if (p) {
+      const soma = db.prepare('SELECT SUM(valor_estimado * quantidade) v FROM precos WHERE licitacao_id = ?').get(id)?.v || null;
+      return res.json({ id, titulo: `${p.modalidade || 'Licitação'} ${seq}/${ano}`, objeto: p.descricao || '', orgao: p.orgao, orgaoCnpj: orgao, unidade: '', municipio: p.municipio, uf: p.uf,
+        esfera: p.esfera, modalidade: p.modalidade, situacao: 'Encerrada', ano, sequencial: seq, publicacao: p.data, valor: soma, linkPncp: p.link || `https://pncp.gov.br/app/editais/${orgao}/${ano}/${seq}`, temResultado: true });
+    }
+  }
   res.status(404).json({ erro: 'Licitação não encontrada (as propostas já podem ter encerrado).' });
-});
+}));
 
 /* ---------- Busca ---------- */
 app.get('/api/busca', wrap(async (req, res) => {

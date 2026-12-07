@@ -521,3 +521,6 @@ Desenvolvimento:
 
 ## v61 — Selo "Mensagem enviada em …"
 - Os cartões da Prospecção mostram "Mensagem enviada em dd/mm" quando a empresa já foi contatada (WhatsApp ou e-mail); no WhatsApp em sequência a empresa passa para "Contatados" sozinha.
+
+## v62 — Botão "Detalhes" na Análise de mercado
+- Cada linha de "Preços pagos" tem **Detalhes**, que abre a licitação completa (itens, documentos, edital, resultado). `/api/licitacao` agora também acha licitações **encerradas**: procura no PNCP e, se não achar, monta com o que a base de preços guardou.

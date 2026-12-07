@@ -2233,11 +2233,12 @@ function desenharMercado(r, params) {
     <h2 class="section-title">Preços pagos <span class="small text-muted fw-normal">os ${Math.min(r.registros.length, 300)} mais recentes</span></h2>
     <div class="panel table-responsive"><table class="table table-sm small align-middle mb-0">
       <thead><tr class="text-muted"><th class="fw-medium ps-3">Data</th><th class="fw-medium">Comprador</th><th class="fw-medium">Item</th><th class="fw-medium text-end">Qtd</th>
-        <th class="fw-medium text-end">Estimado</th><th class="fw-medium text-end">Pago</th><th class="fw-medium pe-3">Vencedor</th></tr></thead>
+        <th class="fw-medium text-end">Estimado</th><th class="fw-medium text-end">Pago</th><th class="fw-medium">Vencedor</th><th class="pe-3"></th></tr></thead>
       <tbody>${r.registros.map((x) => `<tr><td class="ps-3 text-nowrap">${fmtDia(x.data)}</td><td>${esc(x.orgao)}<div class="text-muted" style="font-size:.75rem">${esc(x.municipio)}/${esc(x.uf)}</div></td>
         <td style="min-width:220px">${esc(String(x.descricao).slice(0, 140))}</td><td class="text-end text-nowrap">${fmtNum(x.quantidade)} ${esc(x.unidade)}</td>
         <td class="text-end">${fmtR(x.valorEstimado)}</td><td class="text-end fw-semibold" style="color:var(--ink)">${fmtR(x.valorHomologado)}</td>
-        <td class="pe-3">${esc(x.fornecedor)}${x.porte ? ` <span class="chip">${esc(x.porte)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
+        <td>${esc(x.fornecedor)}${x.porte ? ` <span class="chip">${esc(x.porte)}</span>` : ''}</td>
+        <td class="pe-3">${x.lid ? `<a class="btn btn-sm btn-outline-primary text-nowrap" href="#licitacao?id=${encodeURIComponent(x.lid)}"><i class="bi bi-search"></i> Detalhes</a>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <p class="small text-muted mt-3">Fonte: resultados publicados no PNCP. Unidades de medida diferentes (caixa, pacote, resma) são separadas; a mediana é o valor mais confiável quando há preços fora do padrão.</p>`;
 
   $('#expMerc').addEventListener('click', () => {
