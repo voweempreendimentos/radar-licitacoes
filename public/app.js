@@ -2086,9 +2086,18 @@ function tabelaDesertas(itens) {
       <th class="fw-medium text-end">Estimado (un.)</th><th class="fw-medium">Situação</th><th class="fw-medium pe-3">Repetição</th></tr></thead>
     <tbody>${itens.map((x) => `<tr><td class="ps-3 text-nowrap">${fmtDia(x.data)}</td>
       <td>${esc(x.orgao)}<div class="text-muted" style="font-size:.75rem">${esc(x.municipio || '')}/${esc(x.uf || '')}</div></td>
-      <td style="min-width:240px">${esc(String(x.descricao).slice(0, 150))}
+      <td style="min-width:240px">${esc(String(x.descricao).slice(0, 150))}${String(x.descricao).length > 150 ? '…' : ''}
         <div style="font-size:.75rem">${x.beneficio ? `<span class="chip">${esc(x.beneficio)}</span> ` : ''}<span class="text-muted">${esc(x.materialServico || '')}</span>
-        ${x.linkPncp ? ` · <a href="${esc(x.linkPncp)}" target="_blank" rel="noopener">ver no PNCP</a>` : ''}</div></td>
+        ${x.linkPncp ? ` · <a href="${esc(x.linkPncp)}" target="_blank" rel="noopener">ver no PNCP</a>` : ''}</div>
+        <details style="font-size:.78rem" class="mt-1"><summary class="text-primary" style="cursor:pointer"><i class="bi bi-card-list"></i> Detalhes do item</summary>
+          <div class="mt-1 p-2 rounded-2" style="background:var(--bg)">
+            <div style="white-space:pre-line">${esc(String(x.descricao || ''))}</div>
+            <div class="row g-1 mt-1">${[['Licitação', x.titulo], ['Modalidade', x.modalidade], ['Item nº', x.numero], ['Órgão (CNPJ)', x.orgaoCnpj ? `${x.orgao} · ${fmtDoc(x.orgaoCnpj)}` : x.orgao],
+              ['Quantidade', `${fmtNum(x.quantidade)} ${x.unidade || ''}`], ['Valor unitário estimado', x.valorUnitario != null ? fmtR(x.valorUnitario) : 'sigiloso'],
+              ['Valor total estimado', x.valorTotal != null ? fmtR(x.valorTotal) : 'sigiloso'], ['Situação', x.situacao], ['Benefício ME/EPP', x.beneficio || 'ampla participação'], ['Tipo', x.materialServico]]
+              .filter(([, v]) => v != null && v !== '').map(([k, v]) => `<div class="col-6"><span class="text-muted">${k}:</span> <b>${esc(String(v))}</b></div>`).join('')}</div>
+            ${x.lid ? `<a class="btn btn-sm btn-outline-primary mt-2" href="#licitacao?id=${encodeURIComponent(x.lid)}"><i class="bi bi-search"></i> Abrir a licitação completa (itens e edital)</a>` : ''}
+          </div></details></td>
       <td class="text-end text-nowrap">${fmtNum(x.quantidade)} ${esc(x.unidade)}</td>
       <td class="text-end">${fmtR(x.valorUnitario)}</td>
       <td><span class="badge ${x.situacao === 'Deserto' ? 'text-bg-warning' : 'text-bg-danger'}">${esc(x.situacao)}</span></td>

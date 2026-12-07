@@ -536,3 +536,6 @@ Desenvolvimento:
 
 ## v66 — Mais filtros na Análise de mercado
 - "Preços e concorrência" ganhou **Mais filtros**: cidade, órgão, quem venceu e período (de/até). Com filtros a análise sai na hora, só da base de preços pagos (até 10 anos se pedir datas antigas); sem resultado, avisa qual filtro tirar.
+
+## v67 — Detalhes dos itens (desertos e fracassados)
+- Cada item da tabela de desertos/fracassados tem **Detalhes do item**: descrição completa, licitação, modalidade, nº do item, órgão e CNPJ, quantidade, valores estimados, situação, benefício ME/EPP, e botão para abrir a licitação completa.
