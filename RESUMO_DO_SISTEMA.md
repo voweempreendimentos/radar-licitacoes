@@ -527,3 +527,6 @@ Desenvolvimento:
 
 ## v63 — WhatsApp Web como padrão
 - No computador, "Onde abrir a conversa" vem em **WhatsApp Web** (a escolha antiga foi reiniciada; se trocar, o sistema lembra). No celular continua "Celular / navegador".
+
+## v64 — WhatsApp Web na mesma aba
+- `abrirWhats`: no modo WhatsApp Web a conversa abre sempre na aba "radar_whatsapp" (reaproveitada), em vez de uma aba nova por empresa; se o navegador bloquear pop-up, avisa.

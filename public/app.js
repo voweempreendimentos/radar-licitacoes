@@ -2277,6 +2277,13 @@ const linkWhats = (numero, texto, modo) => {
   const q = `phone=55${numero}&text=${encodeURIComponent(texto)}`;
   return modo === 'app' ? `whatsapp://send?${q}` : modo === 'web' ? `https://web.whatsapp.com/send?${q}` : `https://wa.me/55${numero}?text=${encodeURIComponent(texto)}`;
 };
+/** Abre a conversa: o WhatsApp Web sempre na MESMA aba (nome fixo), para não pedir "usar aqui" e não abrir uma aba nova a cada empresa */
+const abrirWhats = (url, modo) => {
+  if (modo === 'app') { location.href = url; return; }
+  const j = window.open(url, modo === 'web' ? 'radar_whatsapp' : '_blank');
+  if (!j) alert('O navegador bloqueou a nova aba. Permita pop-ups para este site (ícone na barra de endereço) e clique de novo.');
+  else try { j.focus(); } catch { /* segue */ }
+};
 const NO_CELULAR = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const modoWhats = () => { const p = NO_CELULAR ? 'celular' : 'web'; try { return localStorage.getItem('modoWhats2') || p; } catch { return p; } };
 
@@ -2976,7 +2983,7 @@ async function pgProspeccao(params) {
       if (b.dataset.acao === 'raiox') return abrirRaiox(card, id);
       if (b.dataset.acao === 'oferecer') return abrirOferecer(card, id);
       if (b.dataset.acao === 'of-atualizar') return abrirOferecer(card, id, true);
-      if (b.dataset.acao === 'of-wa') { e.preventDefault(); window.open(linkWhats(b.dataset.cel, val('ofmsg'), modoWhats()), '_blank'); return; }
+      if (b.dataset.acao === 'of-wa') { e.preventDefault(); abrirWhats(linkWhats(b.dataset.cel, val('ofmsg'), modoWhats()), modoWhats()); return; }
       if (b.dataset.acao === 'of-serv') {
         await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { servico: b.dataset.servico } });
         if (l) l.servico = b.dataset.servico;
@@ -2984,7 +2991,7 @@ async function pgProspeccao(params) {
         return abrirMensagem(card, id);
       }
       if (b.dataset.acao === 'rx-atualizar') return abrirRaiox(card, id, true);
-      if (b.dataset.acao === 'rx-wa') { e.preventDefault(); window.open(linkWhats(b.dataset.cel, val('rxmsg'), modoWhats()), '_blank'); return; }
+      if (b.dataset.acao === 'rx-wa') { e.preventDefault(); abrirWhats(linkWhats(b.dataset.cel, val('rxmsg'), modoWhats()), modoWhats()); return; }
       if (b.dataset.acao === 'rx-reeq') {
         b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo o contrato…';
         const r = await api(`/api/prospeccao/${id}/raiox/reequilibrio`, { method: 'POST', body: { controle: b.dataset.controle } });
@@ -3053,7 +3060,7 @@ async function pgProspeccao(params) {
         try { localStorage.setItem('modoWhats2', modo); } catch {}
         if (tel !== (l.contato?.celulares || [])[0]) await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { telefone: tel } });
         const url = linkWhats(tel, val('wa'), modo);
-        if (modo === 'app') location.href = url; else window.open(url, '_blank', 'noopener');
+        abrirWhats(url, modo);
         await api(`/api/prospeccao/${id}/whatsapp`, { method: 'POST', body: {} });
         return msg('<div class="alert alert-success py-2 small mb-0">Marcado como contatado. Quando a empresa responder, mude o status para "Respondeu".</div>');
       }
@@ -3111,7 +3118,7 @@ async function pgProspeccao(params) {
       const modo = $('#seqModo').value;
       try { localStorage.setItem('modoWhats2', modo); } catch {}
       const url = linkWhats(tel, $('#seqTexto').value, modo);
-      if (modo === 'app') location.href = url; else window.open(url, '_blank', 'noopener');
+      abrirWhats(url, modo);
       if (tel !== seq.m.telefone) api(`/api/prospeccao/${l.id}`, { method: 'PUT', body: { telefone: tel } }).catch(() => {});
       await api(`/api/prospeccao/${l.id}/whatsapp`, { method: 'POST', body: {} }).catch(() => {});
       seq.enviados++;
