@@ -344,6 +344,7 @@ const linhaLic = (x) => `<a class="raiox-item d-block text-reset text-decoration
   <div class="d-flex gap-2"><span class="flex-grow-1">${esc(x.objeto.slice(0, 140))}${x.objeto.length > 140 ? '…' : ''}</span><span class="fw-semibold text-nowrap">${x.valor ? fmtR(x.valor) : ''}</span></div>
   <div class="text-muted">${esc(x.municipio)}/${esc(x.uf)}${x.encerramento ? ` · propostas até <b>${fmtData(x.encerramento)}</b>` : ''}</div></a>`;
 const CONF = { alta: ['conf-alta', 'bi-shield-check', 'Confiança alta'], media: ['conf-media', 'bi-shield', 'Confiança média'], baixa: ['conf-baixa', 'bi-shield-exclamation', 'Confiança baixa'] };
+const seloContatado = (l) => (l.contatadoEm ? `<div class="small mt-2"><span class="chip chip-green" title="Esta empresa já recebeu mensagem"><i class="bi bi-check2-all"></i> Mensagem enviada em ${esc(fmtData(String(l.contatadoEm).replace(' ', 'T') + 'Z'))}</span></div>` : '');
 const linhaDoTempo = (evs) => (evs && evs.length ? `<details class="small mt-2" ${evs.some((e) => /recurso|reclass/.test(e.evento)) ? 'open' : ''}><summary class="text-muted" style="cursor:pointer"><i class="bi bi-clock-history"></i> O que aconteceu no certame (${evs.length})${evs.some((e) => /recurso/.test(e.evento)) ? ' · <b>teve recurso</b>' : ' · não recorreu'}</summary>
   <ul class="mb-0 ps-3 mt-1">${evs.map((e) => `<li><b>${esc(e.data)}</b> · ${esc(e.evento)}<div class="text-muted">${esc(String(e.texto || '').slice(0, 280))}${String(e.texto || '').length > 280 ? '…' : ''}</div></li>`).join('')}</ul></details>` : '');
 const seloConfianca = (cf) => (cf && CONF[cf.nivel] ? `<span class="chip ${CONF[cf.nivel][0]}" title="${esc((cf.motivos || []).map((m) => `${m.tipo === 'pro' ? '+' : m.tipo === 'contra' ? '−' : '•'} ${m.texto}`).join('\n'))}"><i class="bi ${CONF[cf.nivel][1]}"></i> ${CONF[cf.nivel][2]}</span>` : '');
@@ -2664,6 +2665,7 @@ async function pgProspeccao(params) {
       ${l.tipo !== 'vencedor' ? `<div class="small mt-2"><span class="chip" title="Setor da licitação"><i class="bi bi-tag"></i> ${esc(dados.setores?.[l.setor] || '')}</span> <span class="chip">${esc(dados.categorias?.[l.categoria] || '')}</span> → <span class="chip chip-amber">${esc(dados.servicos?.[l.servico]?.nome || '')}</span>${dados.servicos?.[l.servico]?.ativo === false ? ' <span class="text-danger small">(você marcou que não oferece)</span>' : ''}</div>` : ''}
       ${l.tipo !== 'vencedor' ? `<div class="small mt-2 p-2 rounded-2" style="background:var(--bg)"><b>Motivo:</b> ${l.motivo ? esc(l.motivo.slice(0, 500)) + (l.motivo.length > 500 ? '…' : '') : '<span class="text-muted">não registrado na ata — veja o documento</span>'}</div>` : ''}
       ${l.tipo !== 'vencedor' ? linhaDoTempo(l.eventos) : ''}
+      ${seloContatado(l)}
       <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top small">
         ${c.celulares?.length ? `<span title="Celular (WhatsApp)"><i class="bi bi-whatsapp text-success"></i> ${c.celulares.map(fmtTel).join(' · ')}</span>` : ''}
         ${c.fixos?.length ? `<span class="text-muted" title="Telefone fixo — normalmente sem WhatsApp"><i class="bi bi-telephone"></i> ${c.fixos.map(fmtTel).join(' · ')} <span class="chip">fixo</span></span>` : ''}
@@ -2804,6 +2806,7 @@ async function pgProspeccao(params) {
       ${l.lance ? `<div class="mt-2"><span class="small text-muted">Lance${l.lanceItem ? ` no ${esc(l.lanceItem)}` : ' (no item disputado)'}:</span> <b style="color:var(--ink)">${fmtR(l.lance)}</b>${ref || homolog ? ` <span class="small text-muted">· ${[ref, homolog].filter(Boolean).join(' · ')}</span>` : ''}</div>${total}` : ''}
       <div class="small mt-2 p-2 rounded-2" style="background:var(--bg)"><b>Perdeu por:</b> ${l.motivo ? esc(l.motivo.slice(0, 260)) + (l.motivo.length > 260 ? '…' : '') : '<span class="text-muted">motivo não escrito na ata — veja o documento</span>'}</div>
       ${linhaDoTempo(l.eventos)}
+      ${seloContatado(l)}
       <div class="small text-muted mt-2">${esc(String(lic.objeto || '').replace(/^\[[^\]]+\]\s*-\s*/, '').slice(0, 140))}${String(lic.objeto || '').length > 140 ? '…' : ''}</div>
       <div class="small text-muted">${esc(lic.orgao)} · ${esc(lic.municipio)}/${esc(lic.uf)} · ${fmtDia(l.dataResultado)} · <a href="${esc(lic.linkPncp)}" target="_blank" rel="noopener">PNCP</a>${l.ataUrl ? ` · <a href="${esc(l.ataUrl)}" target="_blank" rel="noopener">ata</a>` : ''}</div>
       <div class="small mt-2">Oferecer: <span class="chip chip-amber">${esc(dados.servicos?.[l.servico]?.nome || '')}</span>${dados.servicos?.[l.servico]?.ativo === false ? ' <span class="text-danger small">(você marcou que não oferece)</span>' : ''}</div>

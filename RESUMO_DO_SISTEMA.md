@@ -518,3 +518,6 @@ Desenvolvimento:
 ## v60 — Todas as empresas
 - Os setores lidos das atas voltam a ser **todos** (uma vez, na subida): antes só o setor marcado em "Sua oferta" era lido e mostrado.
 - Os três avisos laranja (proposta readequada, ganhando no lance, planilha) agora são **exclusivos**: ligar um desliga os outros, para a lista não ficar vazia por filtros somados.
+
+## v61 — Selo "Mensagem enviada em …"
+- Os cartões da Prospecção mostram "Mensagem enviada em dd/mm" quando a empresa já foi contatada (WhatsApp ou e-mail); no WhatsApp em sequência a empresa passa para "Contatados" sozinha.
