@@ -822,3 +822,15 @@ test('importação: sugestões de produtos pelo nome e filtros do catálogo sem 
   const r = imp.sugestoes({ forcar: true });
   assert.ok(Array.isArray(r.sugestoes));
 });
+
+test('importação: contato digitado à mão (e-mail e WhatsApp) fica guardado', async () => {
+  const imp = await import('../lib/importacao.js');
+  const { db } = await import('../lib/db.js');
+  const A = '66666666000191';
+  await assert.rejects(imp.contatoManual(A, { email: 'xx' }), /inválido/);
+  await assert.rejects(imp.contatoManual(A, { telefone: '123' }), /DDD/);
+  const c = await imp.contatoManual(A, { email: 'Compras@Empresa.com.br', telefone: '+55 (48) 99988-7766' });
+  assert.equal(c.email, 'compras@empresa.com.br'); assert.deepEqual(c.celulares, ['48999887766']);
+  assert.equal(c.manual.email, 'compras@empresa.com.br');
+  db.prepare('DELETE FROM imp_empresas WHERE cnpj = ?').run(A);
+});

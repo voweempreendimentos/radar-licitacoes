@@ -4586,7 +4586,8 @@ function impCartao(e) {
           <b>${e.resposta.tipo === 'resposta' ? '<i class="bi bi-reply-fill text-success"></i> Respondeu' : e.resposta.tipo === 'sair' ? '<i class="bi bi-x-circle text-danger"></i> Pediu para não receber mais' : '<i class="bi bi-exclamation-triangle text-warning"></i> E-mail voltou'}</b>
           <span class="text-muted">· ${esc(new Date(e.resposta.data).toLocaleString('pt-BR'))}${e.resposta.de && e.resposta.tipo !== 'voltou' ? ` · ${esc(e.resposta.de)}` : ''}</span>
           ${e.resposta.trecho ? `<div class="mt-1" style="white-space:pre-line">${esc(String(e.resposta.trecho).slice(0, 400))}</div>` : ''}</div>` : ''}
-        ${c.email || c.telefones?.length ? `<div class="small mt-1"><i class="bi bi-person-lines-fill"></i> ${[c.email && esc(c.email), ...(c.telefones || []).map((t) => esc(t))].filter(Boolean).join(' · ')}</div>` : ''}
+        ${c.email || c.telefones?.length ? `<div class="small mt-1"><i class="bi bi-person-lines-fill"></i> ${[c.email && esc(c.email), ...(c.telefones || []).map((t) => esc(t))].filter(Boolean).join(' · ')}${c.emailFonte ? ` <span class="text-muted">(e-mail: ${esc(c.emailFonte)})</span>` : ''}${c.site ? ` · <a href="${esc(c.site)}" target="_blank" rel="noopener">site</a>` : ''}${c.instagram ? ` · <a href="${esc(c.instagram)}" target="_blank" rel="noopener">Instagram</a>` : ''}</div>`
+          : c.fontes ? '<div class="small mt-1 text-muted"><i class="bi bi-person-x"></i> Nenhuma fonte pública (SICAF, Receita, site) tem e-mail ou telefone desta empresa. Procure no Google e use "Digitar contato".</div>' : ''}
       </div>
       <div class="text-end"><div class="small text-muted">deixa na mesa (estimativa)</div><div class="fs-4 fw-bold" style="color:var(--brand,#0f766e)">${fmtR(e.naMesa)}</div>${e.margemPct != null ? `<div class="small">margem média <b class="${e.margemPct >= 30 ? 'text-success' : e.margemPct > 0 ? 'text-warning' : 'text-danger'}">${e.margemPct}%</b></div>` : ''}</div>
     </div>
@@ -4594,7 +4595,9 @@ function impCartao(e) {
       <button class="btn btn-sm btn-ghost" data-imp-acao="abrir"><i class="bi bi-table"></i> Comparativo</button>
       <button class="btn btn-sm btn-success" data-imp-acao="msg"><i class="bi bi-chat-dots"></i> Mensagem</button>
       <a class="btn btn-sm btn-ghost" href="/api/importacao/empresas/${e.cnpj}/estudo.pdf" download><i class="bi bi-file-earmark-pdf"></i> Estudo (PDF)</a>
-      ${e.contato ? '' : '<button class="btn btn-sm btn-ghost" data-imp-acao="contato"><i class="bi bi-telephone"></i> Buscar contato</button>'}
+      ${c.email || c.telefones?.length ? '' : '<button class="btn btn-sm btn-ghost" data-imp-acao="contato"><i class="bi bi-telephone"></i> Buscar contato</button>'}
+      ${c.fontes && !c.email && !c.telefones?.length ? `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(`"${c.fantasia || e.empresa}" ${c.cidade || ''} telefone whatsapp`)}"><i class="bi bi-google"></i> Procurar no Google</a>` : ''}
+      <button class="btn btn-sm btn-ghost" data-imp-acao="manual" title="Digitar ou corrigir o e-mail e o WhatsApp"><i class="bi bi-pencil-square"></i> ${c.email || c.telefones?.length ? 'Editar contato' : 'Digitar contato'}</button>
       ${tel ? `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="https://wa.me/55${esc(tel)}"><i class="bi bi-whatsapp"></i> ${esc(tel)}</a>` : ''}
       ${e.funil ? `<a class="btn btn-sm btn-outline-primary" href="#funil?etapa=${['fechado', 'perdido'].includes(e.funil.etapa) ? e.funil.etapa : 'ativos'}&abrir=${e.funil.leadId}"><i class="bi bi-funnel"></i> No Funil${e.funil.etapaNome ? `: ${esc(e.funil.etapaNome)}` : ''}</a>`
         : '<button class="btn btn-sm btn-outline-primary" data-imp-acao="funil"><i class="bi bi-funnel"></i> Levar para o Funil</button>'}
@@ -4653,8 +4656,20 @@ async function impAcoes(ev) {
     } else if (acao === 'contato') {
       b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Buscando…';
       const c = await api(`/api/importacao/empresas/${cnpj}/contato`, { method: 'POST' });
-      toast(c.email || c.telefones?.length ? 'Contato encontrado' : 'A Receita não tem e-mail nem telefone desta empresa');
+      toast(c.email || c.telefones?.length ? `Contato encontrado${c.celulares?.length ? ' (com celular/WhatsApp)' : ''}` : 'Nenhuma fonte pública tem e-mail ou telefone. Procure no Google e digite o contato.');
       const e = await api(`/api/importacao/empresas/${cnpj}`); card.outerHTML = impCartao(e);
+    } else if (acao === 'manual') {
+      if (painel.dataset.aberto === 'manual') { painel.innerHTML = ''; painel.dataset.aberto = ''; return; }
+      const e = await api(`/api/importacao/empresas/${cnpj}`), c = e.contato || {};
+      painel.dataset.aberto = 'manual';
+      painel.innerHTML = `<form class="raiox mt-2 row g-2 align-items-end" data-imp-manual>
+        <div class="col-md-5"><label class="small text-muted">E-mail</label><input class="form-control form-control-sm" name="email" type="email" value="${esc(c.email || '')}" placeholder="compras@empresa.com.br"></div>
+        <div class="col-md-4"><label class="small text-muted">WhatsApp ou telefone (com DDD)</label><input class="form-control form-control-sm" name="telefone" inputmode="tel" value="${esc((c.celulares || [])[0] || '')}" placeholder="(48) 99999-9999"></div>
+        <div class="col-md-3"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-check2"></i> Salvar contato</button></div></form>`;
+      $('[data-imp-manual]', painel).addEventListener('submit', async (ev2) => {
+        ev2.preventDefault();
+        try { await api(`/api/importacao/empresas/${cnpj}/contato`, { method: 'PUT', body: Object.fromEntries(new FormData(ev2.target)) }); toast('Contato salvo'); card.outerHTML = impCartao(await api(`/api/importacao/empresas/${cnpj}`)); } catch (x) { toast(x.message); }
+      });
     } else if (acao === 'excluir') {
       const excluir = !b.textContent.includes('Restaurar');
       if (excluir && !confirm('Excluir esta empresa da lista? Ela não recebe e-mail automático (dá para restaurar em “Ver excluídas”).')) return;
