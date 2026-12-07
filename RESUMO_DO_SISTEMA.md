@@ -524,3 +524,6 @@ Desenvolvimento:
 
 ## v62 — Botão "Detalhes" na Análise de mercado
 - Cada linha de "Preços pagos" tem **Detalhes**, que abre a licitação completa (itens, documentos, edital, resultado). `/api/licitacao` agora também acha licitações **encerradas**: procura no PNCP e, se não achar, monta com o que a base de preços guardou.
+
+## v63 — WhatsApp Web como padrão
+- No computador, "Onde abrir a conversa" vem em **WhatsApp Web** (a escolha antiga foi reiniciada; se trocar, o sistema lembra). No celular continua "Celular / navegador".

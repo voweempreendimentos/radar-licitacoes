@@ -2278,7 +2278,7 @@ const linkWhats = (numero, texto, modo) => {
   return modo === 'app' ? `whatsapp://send?${q}` : modo === 'web' ? `https://web.whatsapp.com/send?${q}` : `https://wa.me/55${numero}?text=${encodeURIComponent(texto)}`;
 };
 const NO_CELULAR = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-const modoWhats = () => { const p = NO_CELULAR ? 'celular' : 'app'; try { return localStorage.getItem('modoWhats') || p; } catch { return p; } };
+const modoWhats = () => { const p = NO_CELULAR ? 'celular' : 'web'; try { return localStorage.getItem('modoWhats2') || p; } catch { return p; } };
 
 /* "Cliente respondeu?": acha a empresa em todas as abas pelo número do WhatsApp, e-mail, CNPJ ou nome */
 const NOME_ABA = { desclassificado: 'Perderam', empresa: 'Novos clientes', vencedor: 'Venceram', reequilibrio: 'Reequilíbrio' };
@@ -3050,7 +3050,7 @@ async function pgProspeccao(params) {
         const tel = celularWhats(val('telefone'));
         if (!tel) return msg(erro('Esse número não é de celular. Informe o celular/WhatsApp com DDD (ex.: 21 99021-9579).'));
         const modo = val('modo') || 'app';
-        try { localStorage.setItem('modoWhats', modo); } catch {}
+        try { localStorage.setItem('modoWhats2', modo); } catch {}
         if (tel !== (l.contato?.celulares || [])[0]) await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { telefone: tel } });
         const url = linkWhats(tel, val('wa'), modo);
         if (modo === 'app') location.href = url; else window.open(url, '_blank', 'noopener');
@@ -3109,7 +3109,7 @@ async function pgProspeccao(params) {
       const tel = celularWhats($('#seqTel').value);
       if (!tel) { alert('Esse número não é de celular. Corrija ou clique em Pular.'); return; }
       const modo = $('#seqModo').value;
-      try { localStorage.setItem('modoWhats', modo); } catch {}
+      try { localStorage.setItem('modoWhats2', modo); } catch {}
       const url = linkWhats(tel, $('#seqTexto').value, modo);
       if (modo === 'app') location.href = url; else window.open(url, '_blank', 'noopener');
       if (tel !== seq.m.telefone) api(`/api/prospeccao/${l.id}`, { method: 'PUT', body: { telefone: tel } }).catch(() => {});
