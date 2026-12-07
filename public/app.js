@@ -4673,10 +4673,35 @@ async function impAcoes(ev) {
   } catch (x) { toast(x.message); b.disabled = false; }
 }
 
+async function impSugestoes(forcar = false) {
+  const el = $('#impSug'); if (!el) return;
+  $('#impForm').innerHTML = '';
+  el.innerHTML = `<div class="panel p-3 mb-3">${loading(80)}</div>`;
+  let r; try { r = await api(`/api/importacao/sugestoes${forcar ? '?forcar=1' : ''}`); } catch (e) { el.innerHTML = erro(e.message); return; }
+  el.innerHTML = `<div class="panel p-3 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2"><div class="fw-semibold flex-grow-1"><i class="bi bi-lightbulb"></i> O que o governo mais compra e ainda não está no seu catálogo</div>
+      <button class="btn btn-sm btn-ghost" id="impSugFechar">Fechar</button></div>
+    <div class="small text-muted mb-2">Dos ${fmtNum(r.itens)} itens com preço homologado guardados no sistema (últimos 12 meses), agrupados pelo nome do produto, do maior valor comprado para o menor. Ficam de fora serviços, obras, alimentos, remédios, combustível e material de construção básico. Veja se dá para importar e toque em <b>Adicionar</b>: o NCM é procurado na hora. A base cresce sozinha todo dia.</div>
+    ${r.sugestoes.length ? `<div class="d-flex flex-column gap-2">${r.sugestoes.map((x) => `<div class="border rounded p-2 small" data-sug="${esc(x.chave)}">
+      <div class="d-flex flex-wrap align-items-center gap-2"><b class="fs-6">${esc(x.nome)}</b>
+        <span class="text-muted">${fmtNum(x.vendas)} vendas · ${fmtNum(x.empresas)} empresas · <b>${fmtR(x.faturamento)}</b> · preço típico ${fmtR(x.precoMediano)}${x.unidade ? `/${esc(x.unidade.toLowerCase())}` : ''}</span>
+        <span class="ms-auto d-flex gap-1"><button class="btn btn-sm btn-primary" data-sug-add><i class="bi bi-plus-lg"></i> Adicionar</button><button class="btn btn-sm btn-ghost" data-sug-ign title="Não mostrar mais"><i class="bi bi-eye-slash"></i></button></span></div>
+      <details class="text-muted mt-1" style="font-size:.75rem"><summary>ver exemplos</summary>${x.exemplos.map((t) => `↳ ${esc(t)}`).join('<br>')}</details></div>`).join('')}</div>`
+      : '<div class="small text-muted">Nenhuma sugestão agora. O histórico de preços ainda está pequeno; ele cresce sozinho.</div>'}
+    ${r.ignoradas ? `<div class="small text-muted mt-2">${fmtNum(r.ignoradas)} escondida(s) por você.</div>` : ''}</div>`;
+  $('#impSugFechar').addEventListener('click', () => { el.innerHTML = ''; });
+  el.onclick = async (e) => {
+    const card = e.target.closest('[data-sug]'); if (!card) return;
+    const x = r.sugestoes.find((s) => s.chave === card.dataset.sug);
+    if (e.target.closest('[data-sug-add]')) { el.innerHTML = ''; impFormProduto({ nome: x.nome, palavras: x.nome.toLowerCase(), sugestao: x.chave }); }
+    else if (e.target.closest('[data-sug-ign]')) { await api('/api/importacao/sugestoes/ignorar', { method: 'POST', body: { chave: x.chave } }).catch(() => {}); card.remove(); }
+  };
+}
+
 function impFormProduto(p = null) {
   const el = $('#impForm'); if (!el) return;
   el.innerHTML = `<div class="panel p-3 mb-3"><form id="impFormProd" class="row g-2">
-    <div class="col-12 fw-semibold">${p ? `Editar "${esc(p.nome)}"` : 'Adicionar produto ao catálogo'}</div>
+    <div class="col-12 fw-semibold">${p?.chave ? `Editar "${esc(p.nome)}"` : 'Adicionar produto ao catálogo'}</div>
     <div class="col-md-4"><label class="small text-muted">Nome</label><input class="form-control form-control-sm" name="nome" required value="${esc(p?.nome || '')}" placeholder="Ex.: Bicicleta"></div>
     <div class="col-md-8"><label class="small text-muted">Palavras que aparecem na descrição do item da licitação (separe por vírgula)</label>
       <input class="form-control form-control-sm" name="palavras" value="${esc(p?.palavras || '')}" placeholder="Ex.: bicicleta, bike aro 29"></div>
@@ -4689,7 +4714,7 @@ function impFormProduto(p = null) {
     <div class="col-6 col-md-3"><label class="small text-muted">Peso de 1 unidade (kg)</label><input class="form-control form-control-sm" name="peso" inputmode="decimal" value="${p?.peso ?? ''}" placeholder="Ex.: 14"></div>
     <div class="col-12 small" id="impNcmInfo"></div>
     <div class="col-12 small text-muted">Sem NCM também dá: coloque a sua cotação FOB (US$ por unidade) na tabela depois de salvar.</div>
-    <div class="col-12 d-flex gap-2"><button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> ${p ? 'Salvar' : 'Adicionar e buscar vendas'}</button><button type="button" class="btn btn-sm btn-ghost" id="impFormFechar">Cancelar</button></div>
+    <div class="col-12 d-flex gap-2"><button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> ${p?.chave ? 'Salvar' : 'Adicionar e buscar vendas'}</button><button type="button" class="btn btn-sm btn-ghost" id="impFormFechar">Cancelar</button></div>
   </form></div>`;
   const f = $('#impFormProd');
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -4717,12 +4742,14 @@ function impFormProduto(p = null) {
   f.ncmBusca.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); procurarNcm(); } });
   $('#impNcmLista').addEventListener('click', (e) => { const b = e.target.closest('[data-ncm]'); if (!b) return; f.ncm.value = b.dataset.ncm; f.peso.value = ''; $('#impNcmLista').innerHTML = ''; info(b.dataset.ncm); });
   f.ncm.addEventListener('change', () => { if (f.ncm.value.replace(/\D/g, '').length === 8) info(f.ncm.value); });
+  if (p?.sugestao && !p.ncm) { f.ncmBusca.value = p.nome; procurarNcm(); } // sugestão: já procura o NCM pelo nome
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const d = { chave: p?.chave, nome: f.nome.value, palavras: f.palavras.value || f.nome.value, fora: f.fora.value, ncm: f.ncm.value, peso: f.peso.value };
     try {
       await api('/api/importacao/proprios', { method: 'POST', body: d });
-      toast(p ? 'Produto salvo. Procurando vendas de novo no PNCP…' : 'Produto adicionado. Procurando as vendas dele no PNCP (alguns minutos); as empresas aparecem na aba Empresas.');
+      if (p?.sugestao) api('/api/importacao/sugestoes/ignorar', { method: 'POST', body: { chave: p.sugestao } }).catch(() => {}); // já virou produto
+      toast(p?.chave ? 'Produto salvo. Procurando vendas de novo no PNCP…' : 'Produto adicionado. Procurando as vendas dele no PNCP (alguns minutos); as empresas aparecem na aba Empresas.');
       impProdutos();
     } catch (x) { toast(x.message); }
   });
@@ -4745,8 +4772,9 @@ async function impProdutos() {
       <select class="form-select form-select-sm" style="width:auto" id="impOrdem">${Object.entries(ORD).map(([k, [n]]) => `<option value="${k}" ${k === ordem ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <label class="small d-flex align-items-center gap-1 ms-2"><input type="checkbox" id="impSoMargem" ${r.soMargem ? 'checked' : ''}> Só com margem positiva</label>
       <button class="btn btn-sm btn-primary ms-auto" id="impNovo"><i class="bi bi-plus-lg"></i> Adicionar produto</button>
+      <button class="btn btn-sm btn-outline-primary" id="impSugBtn"><i class="bi bi-lightbulb"></i> Sugestões</button>
       ${nExcl || verExcl ? `<button class="btn btn-sm btn-ghost" id="impVerExcl">${verExcl ? '<i class="bi bi-arrow-left"></i> Voltar ao catálogo' : `<i class="bi bi-trash"></i> Excluídos (${nExcl})`}</button>` : ''}</div>
-    <div id="impForm"></div>
+    <div id="impForm"></div><div id="impSug"></div>
     ${verExcl ? '<div class="alert alert-secondary small py-2">Produtos excluídos: não entram na busca do PNCP nem nas contas das empresas. Clique em <b>Restaurar</b> para voltar.</div>' : ''}
     <div class="panel p-3 mb-3 small">
       <b>Como o preço China é calculado:</b> média do que as empresas brasileiras pagaram por kg ao importar esse NCM da China (Comex Stat/MDIC, ${esc(r.produtos.find((p) => p.preco?.periodo)?.preco.periodo || 'últimos 12 meses')}) × peso típico do produto. <b>Preço médio vendido</b> = média do que os órgãos pagaram por unidade nas licitações (12 meses); <b>margem</b> = quanto desse preço sobra depois do valor no Brasil (FOB × 2).
@@ -4770,6 +4798,7 @@ async function impProdutos() {
           : (p.proprio ? '<button class="btn btn-sm btn-ghost" data-editar title="Editar produto"><i class="bi bi-pencil"></i></button>' : '') + '<button class="btn btn-sm btn-ghost" data-salvar title="Salvar"><i class="bi bi-check2"></i></button><button class="btn btn-sm btn-ghost text-danger" data-excluir="1" title="Excluir produto"><i class="bi bi-trash"></i></button>'}</td></tr>`).join('') || `<tr><td colspan="13" class="text-center text-muted p-3">${verExcl ? 'Nenhum produto excluído.' : 'Nenhum produto.'}</td></tr>`}</tbody></table></div>`;
   $('#impVerExcl')?.addEventListener('click', () => { try { sessionStorage.setItem('radar-imp-excl', verExcl ? '' : '1'); } catch { /* sem armazenamento */ } impProdutos(); });
   $('#impNovo').addEventListener('click', () => impFormProduto());
+  $('#impSugBtn').addEventListener('click', () => impSugestoes());
   $('#corpo').onclick = async (e) => { // onclick (e não addEventListener): a tela é redesenhada a cada salvar, sem acumular cliques
     const ed = e.target.closest('[data-editar]');
     if (ed) { impFormProduto(r.produtos.find((p) => p.chave === ed.closest('[data-prod]').dataset.prod)); return; }

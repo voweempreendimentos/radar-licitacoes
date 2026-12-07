@@ -808,3 +808,17 @@ test('importação: produto que você adiciona entra no catálogo e é reconheci
   assert.equal(imp.PRODUTOS.find((p) => p.chave === chave).peso, 15);
   db.prepare('DELETE FROM imp_proprios WHERE chave = ?').run(chave);
 });
+
+test('importação: sugestões de produtos pelo nome e filtros do catálogo sem pegar pedaço de palavra', async () => {
+  const imp = await import('../lib/importacao.js');
+  assert.deepEqual(imp.chaveSugestao('LOTE 2 - CADEIRA GIRATÓRIA PRESIDENTE'), { chave: 'cadeira giratoria', nome: 'Cadeira giratória' });
+  assert.equal(imp.chaveSugestao('Kit Ferramentas com 129 peças').chave, 'kit ferramentas');
+  assert.equal(imp.chaveSugestao('Microfone tipo: de mesa').chave, 'microfone');
+  // "capa" não pode pegar "capacidade", nem "uti" pegar "utilização"
+  assert.equal(imp.produtoDe('Notebook tela: superior a 14, memória ram: 8 GB, capacidade 256 GB, bateria 4 células'), 'notebook');
+  assert.equal(imp.produtoDe('Mochila para notebook 15 polegadas'), null);
+  assert.equal(imp.produtoDe('Ventilador de coluna 40 cm para utilização em salas'), 'ventilador');
+  assert.equal(imp.produtoDe('Ventilador pulmonar UTI adulto'), null);
+  const r = imp.sugestoes({ forcar: true });
+  assert.ok(Array.isArray(r.sugestoes));
+});

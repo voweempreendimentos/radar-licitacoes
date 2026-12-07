@@ -467,6 +467,8 @@ app.delete('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marke
 app.get('/api/importacao/empresas', ...admin(async (req, res) => res.json(await importacao.empresas({ uf: String(req.query.uf || ''), produto: String(req.query.produto || ''), status: String(req.query.status || ''),
   q: String(req.query.q || '').slice(0, 80), ocultarImportadoras: req.query.todas !== '1', meses: Number(req.query.meses) || 12, ordem: String(req.query.ordem || 'mesa'), excluidas: req.query.excluidas === '1' }))));
 app.get('/api/importacao/catalogo', ...admin(async (req, res) => res.json(await importacao.catalogo())));
+app.get('/api/importacao/sugestoes', ...admin((req, res) => res.json(importacao.sugestoes({ forcar: req.query.forcar === '1' }))));
+app.post('/api/importacao/sugestoes/ignorar', ...admin((req, res) => res.json(importacao.ignorarSugestao(String(req.body?.chave || ''), req.body?.ignorar !== false))));
 app.get('/api/importacao/ncm', ...admin(async (req, res) => res.json(await importacao.buscarNcm(String(req.query.q || '').slice(0, 80)))));
 app.get('/api/importacao/ncm/:ncm', ...admin(async (req, res) => res.json(await importacao.infoNcm(req.params.ncm))));
 app.post('/api/importacao/proprios', ...admin(async (req, res) => {

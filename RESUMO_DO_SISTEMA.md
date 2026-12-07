@@ -490,3 +490,8 @@ Desenvolvimento:
 - **Procurar NCM pelo nome**: Comex Stat `GET /tables/ncm?search=` (público). Ao escolher, `infoNcm` traz a média paga à China (US$/kg) e, quando o NCM é contado em unidades, o peso médio por unidade (kg ÷ quantidade estatística), que preenche o peso sozinho.
 - Ao salvar, já roda a busca das vendas desse produto no PNCP em segundo plano. Sem NCM também funciona (usa a sua cotação FOB). Excluir usa a mesma lixeira dos outros.
 - Rotas: GET `/api/importacao/ncm?q=`, GET `/api/importacao/ncm/:ncm`, POST `/api/importacao/proprios`.
+
+## radar-v55 — Importação: sugestões de produtos
+- Botão **Sugestões** (aba Produtos e fornecedores): agrupa os itens do histórico de preços local (`precos`, 12 meses, com vencedor) pelo nome do produto (`chaveSugestao`: 1ª palavra, ou 2 se a 1ª for genérica — "cadeira giratória", "kit ferramentas", "caixa plástica") e mostra o que o governo mais comprou e ainda não está no catálogo (≥3 vendas, ≥2 empresas; vendas, empresas, total, preço típico, exemplos). Fora: serviços/obras, alimentos, remédios/exames/reagentes, combustível, material de construção básico, livros, unidades de serviço (mês, hora, diária…).
+- **Adicionar** abre o formulário já preenchido e procurando o NCM pelo nome; o olho esconde a sugestão (`imp_sug_ignoradas`). Cache de 1 h. Rotas GET `/api/importacao/sugestoes`, POST `/api/importacao/sugestoes/ignorar`.
+- Correção no catálogo: filtros pegavam pedaço de palavra ("capa" em "capacidade" descartava notebooks; "uti" em "utilização" descartava ventiladores/aspiradores). Notebook agora só exclui acessório quando ele vem antes do nome ("mochila para notebook", `foraAntes`).
