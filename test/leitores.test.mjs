@@ -857,3 +857,32 @@ test('importação: itens da empresa com descrição completa', async () => {
   assert.equal(r.itens.length, 1); assert.equal(r.itens[0].descricao, longa); assert.equal(r.itens[0].produtoNome, 'Notebook'); assert.equal(r.total, 10000);
   db.prepare("DELETE FROM imp_vendas WHERE licitacao_id LIKE 'TESTE-%'").run();
 });
+
+test('ata de sessão: linha do tempo com recurso, reclassificação e quem não recorreu; ids da mesma compra juntam', async () => {
+  const { lerEventos, eventosDaEmpresa } = await import('../lib/atas.js');
+  const { chaveCompra, juntarDuplicados } = await import('../lib/prospeccao.js');
+  const { db } = await import('../lib/db.js');
+  const t = `15/07/2026 10:18:43 DESCLASSIFICAÇÃO DE PARTICIPANTE AGENTE DE CONTRATAÇÃO
+ENERBRAS INSTALAÇÕES ELÉTRICAS LTDA desclassificado. Motivo: inexequível, art. 59, §4º.
+15/07/2026 10:19:02 DESCLASSIFICAÇÃO DE PARTICIPANTE AGENTE DE CONTRATAÇÃO
+LAYOUT REFORMAS LTDA desclassificado. Motivo: inexequível.
+30/07/2026 14:28:13 RECURSO MANIFESTADO LAYOUT REFORMAS LTDA
+Apontamentos em peça recursal.
+17/08/2026 08:11:00 RECURSO JULGADO AGENTE DE CONTRATAÇÃO
+Recursos de Layout Reformas Ltda PROCEDENTES.
+17/08/2026 08:11:30 RECURSO JULGADO AGENTE DE CONTRATAÇÃO
+Recursos de Layout Reformas Ltda PROCEDENTES.
+17/08/2026 08:12:00 RECLASSIFICAÇÃO DE PARTICIPANTE AGENTE DE CONTRATAÇÃO
+LAYOUT REFORMAS LTDA reclassificado.`.split('\n');
+  const ev = lerEventos(t);
+  assert.equal(ev.length, 5); // o recurso julgado repetido entra uma vez só
+  assert.deepEqual(eventosDaEmpresa(ev, 'ENERBRAS INSTALAÇÕES ELÉTRICAS LTDA').map((e) => e.evento), ['desclassificação']);
+  assert.deepEqual(eventosDaEmpresa(ev, 'LAYOUT REFORMAS LTDA').map((e) => e.evento), ['desclassificação', 'recurso (intenção)', 'recurso julgado', 'reclassificação']);
+  assert.equal(chaveCompra('89658025000190-1-000074/2026'), chaveCompra('89658025000190-2026-74'));
+  const ins = db.prepare("INSERT INTO leads (licitacao_id, cnpj, empresa, licitacao, tipo, motivo) VALUES (?, '13885262000122', 'ENERBRAS', '{}', 'desclassificada', ?)");
+  ins.run('89658025000190-2026-74', 'Proposta reajustada não apresentou a planilha');
+  ins.run('89658025000190-1-000074/2026', '');
+  assert.equal(juntarDuplicados(), 1);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM leads WHERE cnpj = '13885262000122'").get().n, 1);
+  db.prepare("DELETE FROM leads WHERE cnpj = '13885262000122'").run();
+});

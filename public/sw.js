@@ -1,7 +1,7 @@
 // Service worker do app (PWA): deixa o Radar instalável e abrindo mesmo com internet ruim.
 // Telas e scripts: rede primeiro (sempre a versão nova) e, sem rede, a última cópia guardada.
 // Dados da API (/api) nunca são guardados no aparelho.
-const CACHE = 'radar-v58';
+const CACHE = 'radar-v59';
 const BASICO = ['/', '/app.js', '/style.css', '/logo.svg', '/manifest.webmanifest', '/icones/icone-192.png',
   '/vendor/bootstrap/css/bootstrap.min.css', '/vendor/bootstrap/js/bootstrap.bundle.min.js', '/vendor/bootstrap-icons/bootstrap-icons.min.css'];
 
