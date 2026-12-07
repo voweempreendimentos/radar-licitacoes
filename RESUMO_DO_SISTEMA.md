@@ -530,3 +530,6 @@ Desenvolvimento:
 
 ## v64 — WhatsApp Web na mesma aba
 - `abrirWhats`: no modo WhatsApp Web a conversa abre sempre na aba "radar_whatsapp" (reaproveitada), em vez de uma aba nova por empresa; se o navegador bloquear pop-up, avisa.
+
+## v65 — Nomes das etapas da busca
+- A busca da Prospecção mostra "Etapa 1 de 2: obras já vencidas" e "Etapa 2 de 2: atas de sessão de todos os setores", para não parecer que só procura engenharia.
