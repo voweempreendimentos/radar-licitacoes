@@ -2030,6 +2030,15 @@ async function pgMercado(params) {
         <div class="col-6 col-lg-2"><select class="form-select" name="amostra" title="Quantas licitações encerradas analisar">${opts({ 40: '40 licitações', 80: '80 licitações', 150: '150 licitações' }, params.amostra || '40', '').replace('<option value=""></option>', '')}</select></div>
         <div class="col-lg-2 d-grid"><button class="btn btn-primary"><i class="bi bi-graph-up"></i> Analisar</button></div>
       </div>
+      <details class="mt-2" ${params.municipio || params.orgao || params.vencedor || params.de || params.ate ? 'open' : ''}><summary class="small text-muted" style="cursor:pointer"><i class="bi bi-funnel"></i> Mais filtros (cidade, órgão, vencedor, datas)</summary>
+        <div class="row g-2 mt-1">
+          <div class="col-6 col-lg-3"><input class="form-control form-control-sm" name="municipio" placeholder="Cidade" value="${esc(params.municipio || '')}"></div>
+          <div class="col-6 col-lg-3"><input class="form-control form-control-sm" name="orgao" placeholder="Órgão (ex.: prefeitura, hospital)" value="${esc(params.orgao || '')}"></div>
+          <div class="col-12 col-lg-3"><input class="form-control form-control-sm" name="vencedor" placeholder="Quem venceu (fornecedor)" value="${esc(params.vencedor || '')}"></div>
+          <div class="col-6 col-lg-3"><div class="input-group input-group-sm"><span class="input-group-text">De</span><input type="date" class="form-control" name="de" value="${esc(params.de || '')}"></div></div>
+          <div class="col-6 col-lg-3"><div class="input-group input-group-sm"><span class="input-group-text">Até</span><input type="date" class="form-control" name="ate" value="${esc(params.ate || '')}"></div></div>
+          <div class="col-12 col-lg-9 small text-muted align-self-center">Com filtros, a análise usa o histórico de preços pagos da nossa base (últimos meses), na hora.</div>
+        </div></details>
       <div class="small text-muted mt-2">Mostra preço pago, quem compra, quem vence, nível de concorrência e itens desertos. Para tirar produtos parecidos, use o sinal de menos: <code>papel A4 -verge -fotográfico</code>.</div>
     </form>
     <div id="resMerc">${params.termo ? '' : vazio('bi-graph-up', 'Digite um produto e clique em Analisar. Leva de 20 segundos a 2 minutos. Sem ideia do que vender? Veja a aba <a href="#mercado?aba=comprados">Mais comprados agora</a>.')}</div>`;
@@ -2038,7 +2047,7 @@ async function pgMercado(params) {
     location.hash = 'mercado?' + new URLSearchParams({ aba: 'produto', ...Object.fromEntries(new FormData(e.target)) });
   });
   if (!params.termo) return;
-  const r = await rodarMercado({ tipo: 'produto', termo: params.termo, uf: params.uf || '', amostra: params.amostra || 40, atualizar: !!params.atualizar });
+  const r = await rodarMercado({ tipo: 'produto', termo: params.termo, uf: params.uf || '', amostra: params.amostra || 40, atualizar: !!params.atualizar, municipio: params.municipio || '', orgao: params.orgao || '', vencedor: params.vencedor || '', de: params.de || '', ate: params.ate || '' });
   if (r) desenharMercado(r, params);
 }
 

@@ -533,3 +533,6 @@ Desenvolvimento:
 
 ## v65 — Nomes das etapas da busca
 - A busca da Prospecção mostra "Etapa 1 de 2: obras já vencidas" e "Etapa 2 de 2: atas de sessão de todos os setores", para não parecer que só procura engenharia.
+
+## v66 — Mais filtros na Análise de mercado
+- "Preços e concorrência" ganhou **Mais filtros**: cidade, órgão, quem venceu e período (de/até). Com filtros a análise sai na hora, só da base de preços pagos (até 10 anos se pedir datas antigas); sem resultado, avisa qual filtro tirar.
