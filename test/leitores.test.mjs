@@ -834,3 +834,16 @@ test('importação: contato digitado à mão (e-mail e WhatsApp) fica guardado',
   assert.equal(c.manual.email, 'compras@empresa.com.br');
   db.prepare('DELETE FROM imp_empresas WHERE cnpj = ?').run(A);
 });
+
+test('importação: mensagem só com produtos que têm margem e sem "FOB × 2"', async () => {
+  const imp = await import('../lib/importacao.js');
+  const p = (nome, preco, custo, q) => ({ nome, quantidade: q, precoMedio: preco, custoMedio: custo, faturamento: preco * q, naMesa: (preco - custo) * q, margemPct: Math.round((1 - custo / preco) * 100), conferir: false, china: { custoBrasil: custo } });
+  const e = { empresa: 'MELUZ MATERIAIS ELETRICOS LTDA', faturamento: 50000, orgaos: 3, naMesa: 99999, contato: {},
+    produtos: [p('Refletor LED', 79.64, 77.87, 300), p('Luminária LED (interna)', 155.83, 97.33, 45), p('Lâmpada LED', 12, 4, 1000)] };
+  const txt = imp.textoMensagem(e, {});
+  assert.doesNotMatch(txt, /Refletor/); // 2% de margem: fica fora
+  assert.match(txt, /Luminária LED \(interna\).*chega no Brasil para vocês por cerca de R\$\s?97,33 a unidade/);
+  assert.match(txt, /Lâmpada LED/);
+  assert.doesNotMatch(txt, /FOB/);
+  assert.match(txt, /cerca de R\$\s?10\.632,50/); // soma só do que entrou: 2.632,50 + 8.000
+});

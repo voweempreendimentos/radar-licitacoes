@@ -500,3 +500,7 @@ Desenvolvimento:
 - `buscarContato` agora usa `montarContato` da Prospecção (exportado): SICAF (e-mail e telefone mais atualizados), Receita, cadastro local e o site da empresa (WhatsApp, e-mails e Instagram publicados por ela); aproveita o contato de um lead da Prospecção com o mesmo CNPJ. Antes era só a Receita, que muitas vezes não tem nada.
 - Empresas já consultadas só pela Receita e sem contato são consultadas de novo pela verificação de hora em hora.
 - Cartão: "Buscar contato" fica até achar; sem nenhuma fonte, aparecem **Procurar no Google** e o aviso. **Digitar/Editar contato** (e-mail e WhatsApp/telefone) — `contatoManual`, PUT `/api/importacao/empresas/:cnpj/contato`; fica guardado em `contato.manual` mesmo se buscar de novo. Mostra a fonte do e-mail, site e Instagram.
+
+## radar-v57 — Importação: mensagem e estudo só com produtos que têm margem
+- `produtosComMargem(e)`: o que vai para a empresa (mensagem e PDF) só leva produtos com margem estimada ≥ 20% (`MARGEM_MIN_CLIENTE`), sem "cotar antes", do que deixa mais na mesa para o menos (até 5 na mensagem, 12 no PDF). O total "na mesa" é somado só desses.
+- Texto para a empresa sem "FOB × 2": "Trazendo da China, chega no Brasil para vocês por cerca de R$ X a unidade". No PDF: colunas Preço vendido, **Chega no Brasil por**, Margem e Diferença (sem coluna FOB China); explicação sem multiplicador. Telas internas continuam com "No Brasil (FOB × 2)".
