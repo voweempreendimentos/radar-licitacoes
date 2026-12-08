@@ -539,3 +539,6 @@ Desenvolvimento:
 
 ## v67 — Detalhes dos itens (desertos e fracassados)
 - Cada item da tabela de desertos/fracassados tem **Detalhes do item**: descrição completa, licitação, modalidade, nº do item, órgão e CNPJ, quantidade, valores estimados, situação, benefício ME/EPP, e botão para abrir a licitação completa.
+
+## v68 — Buscar fornecedores nos itens da licitação
+- Em cada item do detalhe da licitação: "Buscar fornecedores" com atalhos (Google fornecedor/atacado, Google Maps perto do órgão, Mercado Livre, Alibaba e "Quem já vendeu isso ao governo" na Análise de mercado), com termo curto tirado da descrição.

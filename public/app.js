@@ -173,6 +173,19 @@ function paginacao(total, pagina, tam, link) {
 }
 
 /* ---------- Detalhe ---------- */
+/** Termo curto para procurar fornecedor: o começo da descrição do item, sem medidas e códigos */
+const termoFornecedor = (desc) => String(desc || '').replace(/\s+/g, ' ').split(/[,;:(\-–]|\s\d/)[0].trim().split(' ').slice(0, 7).join(' ').toLowerCase();
+const buscaFornecedores = (descricao, cidade, uf) => {
+  const termo = termoFornecedor(descricao); if (!termo) return '';
+  const q = encodeURIComponent, g = (t) => `https://www.google.com/search?q=${q(t)}`;
+  const links = [
+    ['Google: fornecedor / atacado', g(`${termo} fornecedor atacado`)], ['Google Maps: perto do órgão', `https://www.google.com/maps/search/${q(`${termo} ${cidade || ''} ${uf || ''}`)}`],
+    ['Mercado Livre', `https://lista.mercadolivre.com.br/${q(termo).replace(/%20/g, '-')}`], ['Alibaba (importar)', `https://www.alibaba.com/trade/search?SearchText=${q(termo)}`],
+    ['Quem já vendeu isso ao governo', `#mercado?aba=produto&termo=${q(termo)}`]];
+  return `<details style="font-size:.78rem" class="mt-1"><summary class="text-primary" style="cursor:pointer"><i class="bi bi-shop"></i> Buscar fornecedores</summary>
+    <div class="mt-1 d-flex flex-wrap gap-1">${links.map(([t, u]) => `<a class="btn btn-sm btn-outline-secondary py-0" href="${esc(u)}" ${u.startsWith('http') ? 'target="_blank" rel="noopener"' : ''}>${t}</a>`).join('')}</div>
+    <div class="text-muted mt-1">Busca por: <b>${esc(termo)}</b></div></details>`;
+};
 async function abrirDetalhe(it, { resumo = false } = {}) {
   $('#detTitulo').textContent = `${it.titulo} — ${it.orgao}`;
   const info = [
@@ -218,7 +231,7 @@ async function abrirDetalhe(it, { resumo = false } = {}) {
     const total = itens.reduce((s, i) => s + (Number(i.valorTotal) || 0), 0);
     $('#detItens').innerHTML = `<div class="table-responsive"><table class="table table-sm align-middle small">
       <thead><tr><th>#</th><th>Descrição</th><th class="text-end">Qtd</th><th>Unid.</th><th class="text-end">Valor unit.</th><th class="text-end">Total</th><th>Benefício</th></tr></thead>
-      <tbody>${itens.map((i) => `<tr><td>${i.numeroItem}</td><td>${esc(i.descricao)}</td><td class="text-end">${fmtNum(i.quantidade)}</td>
+      <tbody>${itens.map((i) => `<tr><td>${i.numeroItem}</td><td>${esc(i.descricao)}${buscaFornecedores(i.descricao, it.municipio, it.uf)}</td><td class="text-end">${fmtNum(i.quantidade)}</td>
         <td>${esc(i.unidadeMedida)}</td><td class="text-end">${i.orcamentoSigiloso ? 'Sigiloso' : fmtMoeda(i.valorUnitarioEstimado)}</td>
         <td class="text-end">${i.orcamentoSigiloso ? 'Sigiloso' : fmtMoeda(i.valorTotal)}</td><td><small>${esc(i.tipoBeneficioNome)}</small></td></tr>`).join('')}</tbody>
       <tfoot><tr><th colspan="5" class="text-end">Total estimado</th><th class="text-end">${fmtMoeda(total)}</th><th></th></tr></tfoot>
