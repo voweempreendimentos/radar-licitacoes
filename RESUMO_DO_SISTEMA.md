@@ -560,3 +560,6 @@ Desenvolvimento:
 
 ## v74 — Mais modelos de criativo (Marketing)
 - Novos modelos em "Criar peça": **Você sabia?** (número real de licitações abertas), **Como funciona** (3 passos), **Cuidamos de tudo** (lista do serviço) e **Sem risco** (só cobramos se vencer). Cada um tem legenda pronta para o post. As campanhas automáticas continuam com os modelos de antes.
+
+## v75 — Descrição da licitação mais direta (Marketing)
+- A descrição nas peças tira as frases-padrão do edital ("O objeto da presente licitação é…", "Pessoas físicas e jurídicas para prestação de…", "Execução eventual de…", "…aos órgãos e entidades…", "conforme edital…") e fica com o que importa (ex.: "Caminhões 6x4 combinados hidrojato e alta pressão"). Corrigido também "para aquisição" que perdia a letra "A".

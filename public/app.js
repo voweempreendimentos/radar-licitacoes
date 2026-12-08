@@ -510,7 +510,7 @@ const mktValor = (v) => { const n = Number(v) || 0; if (n >= 1e9) return `R$ ${(
 const MKT_PREFIXOS = [
   /^\[[^\]]+\]\s*-\s*/, /^licita[cç][aã]o\s+\S+\s+n[ºo°.]*\s*[\d/.-]+\s*(-\s*[\w/]+\s*)?-\s*/i,
   /^despesa\s+referente\s+ao\s+pagamento\s+d[aeo]\s+/i,
-  /^(registro\s+de\s+pre[cç]os?|rp)\s*(-|:)?\s*/i, /^(visando|objetivando|para|referente)\s+(a|à|ao)?\s*/i,
+  /^(registro\s+de\s+pre[cç]os?|rp)\s*(-|:)?\s*/i, /^(visando|objetivando|para|referente)\s+((a|à|ao)\s+)?/i,
   /^(futuras?|eventua(l|is)|parcelad[ao]s?)\b\s*(,|e\b)?\s*/i,
   /^(contrata[cç][aã]o|credenciamento)(\s+semi-?\s?integrada|\s+integrada)?\s*/i,
   /^(de\s+)?(empresas?|pessoas?\s+jur[ií]dicas?|institui[cç](ão|ões|ao|oes))(\s*\(s\))?\s*/i,
@@ -520,13 +520,23 @@ const MKT_PREFIXOS = [
   /^(presta[cç][aã]o|execu[cç][aã]o|realiza[cç][aã]o|fornecimento|aquisi[cç](ã|a)o|aquisi[cç](õ|o)es|aquis\.?)\s+(de|da|do|dos|das)\s+/i,
   /^obras?\s+de\s+engenharia\s+(para|de)\s+(a\s+|o\s+)?(?=\S)/i,
   /^servi[cç]os?\s+de\s+engenharia\s+(para|na|no)\s+(a\s+|o\s+)?/i,
+  /^(o\s+)?objeto\s+(da\s+presente\s+(licita[cç][aã]o|contrata[cç][aã]o|dispensa|concorr[eê]ncia|preg[aã]o)\s+)?([eé]|consiste\s+(em|na|no)|ser[aá]|:)\s*(a\s+|o\s+|as\s+|os\s+)?/i,
+  /^(a\s+)?presente\s+(licita[cç][aã]o|contrata[cç][aã]o|dispensa|concorr[eê]ncia|preg[aã]o)\s+(tem|possui)\s+(por\s+)?objeto\s*(a\s+|o\s+|:)?\s*/i,
+  /^constitui\s+objeto\s+(da\s+presente\s+\S+\s+)?(a\s+|o\s+|:)?\s*/i,
+  /^(execu[cç][aã]o|presta[cç][aã]o)\s+(eventual|continuada|parcelada|futura)\s+(e\s+\S+\s+)?(de\s+)?/i,
+  /^(pessoas?\s+f[ií]sicas?\s+e\s+jur[ií]dicas?|pessoas?\s+f[ií]sicas?\s+ou\s+jur[ií]dicas?)\s+(para|na|no)\s+/i,
+  /^(a\s+|o\s+)?(escolha|sele[cç][aã]o)\s+(da\s+proposta\s+mais\s+vantajosa\s+)?(para\s+)?(a\s+)?/i,
 ];
+// o final do objeto costuma ser texto-padrão ("aos órgãos e entidades…", "conforme edital…"): corta para sobrar o que importa
+const MKT_CAUDAS = /\s*(,|;|\.|\s)\s*(aos?\s+[óo]rg[aã]os?\s+e\s+entidades?|para\s+atender\s+(a|às|as|o|aos)\s+(necessidades?|demandas?|exig[eê]ncias?)|conforme\s+(especifica[cç][oõ]es|edital|termo|quantidades?|descri[cç][aã]o)|de\s+acordo\s+com\s+(o|as|a)\s+(edital|termo|especifica)|nas?\s+condi[cç][oõ]es\s+(e\s+\S+\s+)?(estabelecidas|previstas|constantes)|constante[s]?\s+(d[ao]\s+)?(edital|termo|anexo)|\(?\s*(anexo|termo\s+de\s+refer[eê]ncia)\b).*$/i;
 /** Objeto sem o "Contratação de empresa especializada para…": vai direto ao que será feito/comprado */
 function mktObjeto(t) {
   const orig = String(t || '').replace(/\s+/g, ' ').trim();
   let s = orig, antes;
   do { antes = s; for (const re of MKT_PREFIXOS) s = s.replace(re, '').trim(); } while (s !== antes);
   s = s.replace(/^[,;:.\-–\s]+/, '');
+  const podado = s.replace(MKT_CAUDAS, '').trim();
+  if (podado.length >= 12) s = podado;
   return s.length >= 5 ? s : orig.replace(MKT_PREFIXOS[0], '');
 }
 const mktCurto = (t, n) => { const s = mktObjeto(t); const f = s.charAt(0).toUpperCase() + s.slice(1).toLowerCase(); return f.length > n ? `${f.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : f; };
