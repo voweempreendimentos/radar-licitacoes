@@ -2934,6 +2934,7 @@ async function pgProspeccao(params) {
         ${!c.celulares?.length && !c.fixos?.length ? '<span class="text-muted">sem telefone</span>' : ''}${c.cnpjInvalido ? '<div class="small text-danger"><i class="bi bi-exclamation-triangle"></i> O CNPJ que veio na ata tem dígito errado e não deu para achar o certo: confira o CNPJ na ata e procure a empresa pelo nome.</div>' : c.cnpjCorrigido ? `<div class="small text-muted"><i class="bi bi-check2"></i> CNPJ corrigido: a ata trazia ${esc(fmtDoc(c.cnpjCorrigido.de))} (dígito errado).</div>` : ''}${buscaContato(l, c)}
         ${c.email ? `<span><i class="bi bi-envelope"></i> ${esc(c.email)}${c.emailInvalido === c.email ? ' <span class="badge text-bg-danger">voltou</span>' : ''}${c.emailContador ? ' <span class="chip chip-amber">contabilidade</span>' : ''}</span>` : ''}
         <span class="ms-auto d-flex flex-wrap gap-2">
+          <button class="btn btn-sm btn-ghost" data-acao="analise" title="Análise em Word para encaminhar ao jurídico: dados do contrato, índice, valor, confiança, riscos, prazo e o que pedir à empresa"><i class="bi bi-file-earmark-text"></i> Análise p/ jurídico</button>
           <button class="btn btn-sm btn-ghost" data-acao="pedido" title="Requerimento em Word, memória de cálculo em Excel e roteiro de conferência"><i class="bi bi-file-earmark-zip"></i> Pedido pronto</button>
           <button class="btn btn-sm btn-warning" data-acao="oferecer" title="Tudo o que dá para oferecer a esta empresa (reajuste, prorrogação, recurso, licitações do ramo…), com a mensagem pronta"><i class="bi bi-lightbulb"></i> O que oferecer</button>
           <button class="btn btn-sm btn-ghost" data-acao="raiox" title="Contratos da empresa no PNCP (com reajuste a receber?) e licitações abertas no ramo dela, com mensagem pronta"><i class="bi bi-search"></i> Raio-X</button>
@@ -3158,6 +3159,19 @@ async function pgProspeccao(params) {
         toast(r.jaExistia ? 'Esse contrato já estava no Reequilíbrio.' : 'Contrato levado para o Reequilíbrio: lá você gera o pedido pronto e o contrato de serviço.');
         location.hash = `prospeccao?tipo=reequilibrio&lead=${r.id}`; return;
       }
+      if (b.dataset.acao === 'analise') {
+        const antes = b.innerHTML;
+        b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Analisando o contrato…';
+        try {
+          const r = await fetch(`/api/prospeccao/${id}/analise`);
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || `Erro ${r.status}`);
+          const nome = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'analise.docx';
+          const url = URL.createObjectURL(await r.blob());
+          const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+          toast('Análise baixada: é só encaminhar ao jurídico');
+        } finally { b.disabled = false; b.innerHTML = antes; }
+        return;
+      }
       if (b.dataset.acao === 'pedido') {
         const antes = b.innerHTML;
         b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo o contrato e montando o pedido…';
@@ -3167,7 +3181,7 @@ async function pgProspeccao(params) {
           const nome = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'pedido.zip';
           const url = URL.createObjectURL(await r.blob());
           const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
-          toast('Pedido pronto baixado: Word + Excel + roteiro de conferência');
+          toast('Pedido pronto baixado: análise + requerimento (Word) + memória (Excel) + roteiro');
         } finally { b.disabled = false; b.innerHTML = antes; }
         return carregar();
       }

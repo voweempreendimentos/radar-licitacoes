@@ -600,6 +600,10 @@ app.get('/api/prospeccao/:id/pedido', ...admin(async (req, res) => {
   const { buffer, nome } = await prospeccao.pacoteReequilibrio(req.params.id);
   res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${nome}"` }).send(buffer);
 }));
+app.get('/api/prospeccao/:id/analise', ...admin(async (req, res) => {
+  const { buffer, nome } = await prospeccao.analiseReequilibrio(req.params.id);
+  res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Disposition': `attachment; filename="${nome}"` }).send(buffer);
+}));
 app.get('/api/prospeccao/:id/oferecer', ...admin(async (req, res) => res.json(await prospeccao.oQueOferecer(req.params.id, { forcar: req.query.forcar === '1' }))));
 app.get('/api/prospeccao/:id/raiox', ...admin(async (req, res) => res.json(await prospeccao.raioxEmpresa(req.params.id, { forcar: req.query.forcar === '1' }))));
 app.post('/api/prospeccao/:id/raiox/reequilibrio', ...admin(async (req, res) => res.json(await prospeccao.raioxParaReequilibrio(req.params.id, req.body?.controle))));

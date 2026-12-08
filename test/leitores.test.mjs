@@ -891,3 +891,17 @@ LAYOUT REFORMAS LTDA reclassificado.`.split('\n');
   assert.equal(db.prepare("SELECT COUNT(*) n FROM leads WHERE cnpj = '13885262000122'").get().n, 1);
   db.prepare("DELETE FROM leads WHERE cnpj = '13885262000122'").run();
 });
+
+test('reequilíbrio: análise para o jurídico sai em Word e o pacote do pedido a inclui', async () => {
+  const reeq = await import('../lib/reequilibrio.js');
+  const doc = await import('../lib/reequilibrio-doc.js');
+  const d = { contrato: { numero: '50', assinatura: '2023-03-10', inicio: '2023-03-10', fimOriginal: '2026-03-10', valorInicial: 3600000, valorGlobal: 3600000, categoria: 'Obra', objeto: 'Obra de construção de escola' },
+    compra: { abertura: '2023-01-20', amparo: { nome: 'Lei 14.133' }, modalidade: 'Concorrência', numero: '3/2022' }, termos: [] };
+  const lead = { id: 1, empresa: 'EMPRESA TESTE', cnpj: '12345678000190', licitacao: { orgao: 'Município X', municipio: 'X', uf: 'SC' }, reeq: d, contato: {} };
+  const a = reeq.analisar(d, lead.licitacao, '2025-12-08');
+  const buf = await doc.analiseJuridico({ lead, a, empresa: { razao: 'EMPRESA TESTE' } });
+  assert.equal(Buffer.from(buf).subarray(0, 2).toString(), 'PK');
+  const JSZip = (await import('jszip')).default;
+  const z = await JSZip.loadAsync((await doc.pacote({ lead, a, empresa: {} })).buffer);
+  assert.ok(Object.keys(z.files).some((f) => f.startsWith('0-Analise-para-o-juridico')));
+});

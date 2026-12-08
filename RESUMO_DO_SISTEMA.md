@@ -598,3 +598,6 @@ Desenvolvimento:
 
 ## v88 — Respostas prontas na Prospecção
 - Seletor "Resposta pronta" acima do texto do WhatsApp no lead (RESPOSTAS_PRONTAS em public/app.js): Qual o procedimento? / Quanto custa? / Como calcularam? / Vou pensar. Trocam o texto do WhatsApp; não explicam o método de cálculo.
+
+## v89 — Análise para o jurídico (Reequilíbrio)
+- Novo Word "Análise para o jurídico" (reequilibrio-doc.js analiseJuridico): partes/contrato, enquadramento (lei, índice, data-base), valor por ciclo, confiança com motivos, prazo e riscos, checklist do que pedir à empresa e encaminhamento. Botão "Análise p/ jurídico" no lead (GET /api/prospeccao/:id/analise) e também como arquivo 0 do "Pedido pronto" (zip).
