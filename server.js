@@ -112,6 +112,27 @@ app.get('/api/municipios', (req, res) => {
   res.json(lic.MUNICIPIOS.filter((m) => m.uf === uf).map(({ ibge, nome }) => ({ ibge, nome })));
 });
 
+/* ---------- Link direto do pregão: a plataforma onde acontece a disputa (cache na própria licitação) ---------- */
+app.get('/api/licitacao/portal', wrap(async (req, res) => {
+  const id = String(req.query.id || '');
+  const { portalDe, buscarLink } = await import('./lib/portais.js');
+  const r = db.prepare('SELECT dados FROM licitacoes WHERE id = ?').get(id);
+  const f = !r && req.usuario && db.prepare('SELECT dados FROM favoritos WHERE usuario_id = ? AND licitacao_id = ?').get(req.usuario.id, id);
+  let d = JSON.parse((r || f)?.dados || '{}'); d.id = d.id || id;
+  let portal = portalDe(d);
+  if (!portal?.exato) {
+    try {
+      const l = await buscarLink(id);
+      if (l && (l.linkSistemaOrigem || l.plataforma)) {
+        d = { ...d, linkSistemaOrigem: l.linkSistemaOrigem || d.linkSistemaOrigem || null, plataforma: l.plataforma || d.plataforma || '' };
+        if (r) db.prepare('UPDATE licitacoes SET dados = ? WHERE id = ?').run(JSON.stringify(d), id);
+        portal = portalDe(d) || portal;
+      }
+    } catch { /* PNCP fora do ar: usa o que já sabemos */ }
+  }
+  res.json({ portal: portal || null });
+}));
+
 /* ---------- Uma licitação (base local; se saiu da base de abertas, a cópia guardada na agenda de um cliente) ---------- */
 app.get('/api/licitacao', wrap(async (req, res) => {
   const id = String(req.query.id || '');

@@ -579,3 +579,6 @@ Desenvolvimento:
 
 ## v81 — Mais produtos no catálogo da Importação
 - +30 produtos (informática, elétrica, EPI, ferramentas, saúde, cozinha, mobiliário, educação/esporte). Os sem NCM confiável ficam sem preço China automático (usar a cotação FOB).
+
+## v82 — Botão "Pregão" nos cards
+- Card de licitação (Buscar/Favoritos) ganhou o botão **Pregão**: abre a plataforma onde acontece a disputa. Com `linkSistemaOrigem` já conhecido é um link direto; senão chama `GET /api/licitacao/portal?id=` (lib/portais.js: portalDe + buscarLink no PNCP, guarda o resultado na licitação). Sem link exato abre a página inicial do portal e avisa; sem nada, orienta a usar o PNCP.

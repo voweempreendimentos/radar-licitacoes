@@ -133,6 +133,7 @@ function cardLicitacao(it, q) {
         <span class="${it.valor ? 'valor' : ''}">${fmtMoeda(it.valor)}</span>
         <div class="acoes">
           ${it.linkPncp ? `<a class="btn btn-sm btn-ghost" href="${esc(it.linkPncp)}" target="_blank" rel="noopener">PNCP <i class="bi bi-box-arrow-up-right"></i></a>` : ''}
+          ${it.linkSistemaOrigem ? `<a class="btn btn-sm btn-outline-success" href="${esc(it.linkSistemaOrigem)}" target="_blank" rel="noopener" title="Abrir a plataforma onde acontece o pregão"><i class="bi bi-lightning-charge"></i> Pregão</a>` : `<button class="btn btn-sm btn-outline-success" data-pregao="${esc(it.id)}" title="Abrir a plataforma onde acontece o pregão"><i class="bi bi-lightning-charge"></i> Pregão</button>`}
           <button class="btn btn-sm btn-ghost" data-zap="${esc(it.id)}" title="Resumo dos itens para mandar no WhatsApp"><i class="bi bi-whatsapp text-success"></i></button>
           <button class="btn btn-sm btn-outline-primary" data-det="${esc(it.id)}">Ver detalhes</button>
         </div>
@@ -155,11 +156,30 @@ function bindLista(container, items) {
       } catch (err) { toast(err.message); }
       return;
     }
+    const preg = e.target.closest('[data-pregao]');
+    if (preg) { irAoPregao(preg); return; }
     const zap = e.target.closest('[data-zap]');
     if (zap) { abrirDetalhe(byId[zap.dataset.zap], { resumo: true }); return; }
     const det = e.target.closest('[data-det]');
     if (det) abrirDetalhe(byId[det.dataset.det]);
   });
+}
+
+// abre o link direto da plataforma do pregão; sem link exato, abre a página do portal e avisa
+async function irAoPregao(btn) {
+  const aba = window.open('', '_blank'); // abre já, no clique, para o navegador não bloquear
+  const html = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Pregão';
+  try {
+    const { portal } = await api('/api/licitacao/portal?id=' + encodeURIComponent(btn.dataset.pregao));
+    if (portal?.url) {
+      if (aba) aba.location = portal.url; else window.open(portal.url, '_blank');
+      toast(portal.exato ? `Abrindo ${portal.nome}` : `Abrindo ${portal.nome} (página inicial: o PNCP não informou o link direto desta licitação — procure pelo número do edital)`);
+    } else {
+      if (aba) aba.close();
+      toast(portal?.nome ? `Plataforma: ${portal.nome}. Sem link — abra pelo PNCP.` : 'O órgão ainda não informou a plataforma no PNCP. Abra pelo botão PNCP.');
+    }
+  } catch (err) { if (aba) aba.close(); toast(err.message); }
+  btn.disabled = false; btn.innerHTML = html;
 }
 
 function paginacao(total, pagina, tam, link) {
