@@ -624,11 +624,6 @@ function mktDesenhar(cv, o, t) {
     ctx.save(); ctx.globalAlpha = p; ctx.translate(0, (1 - e) * 40); fn(e); ctx.restore();
   };
   const story = o.formato === 'story';
-  // logo da GovImport numa placa branca no canto de cima (legível em qualquer tema)
-  if (o.logo !== false && MKT_LOGO.complete && MKT_LOGO.naturalWidth) {
-    const lw = 130, lh = Math.round(lw * MKT_LOGO.naturalHeight / MKT_LOGO.naturalWidth), pad = 10, px = W - P - lw - pad * 2, py = story ? 44 : P - 20;
-    ctx.save(); ctx.fillStyle = '#fff'; mktRet(ctx, px, py, lw + pad * 2, lh + pad * 2, 22); ctx.fill(); ctx.drawImage(MKT_LOGO, px + pad, py + pad, lw, lh); ctx.restore();
-  }
   let y = story ? 200 : P + 10;
   const fonte = (peso, tam) => { ctx.font = `${peso} ${tam}px ${F}`; };
   const D0 = o.dados || {};
@@ -655,13 +650,27 @@ function mktDesenhar(cv, o, t) {
   const bloco = (t, peso, tam, cor, max, entre = 1.18) => entra(() => { fonte(peso, tam); for (const l of mktLinhas(ctx, t, LW, max)) { y += tam; texto(l, P, y, cor); y += tam * (entre - 1); } });
   // rodapé (fixo embaixo): chamada + marca
   const yb = H - (story ? 230 : P);
-  fonte(800, 44); const cta = mktLinhas(ctx, o.chamada, LW, 2);
+  // logo da GovImport embaixo, à direita, numa placa branca (legível em qualquer tema); a chamada fica mais estreita para não encostar nela
+  const comLogo = o.logo !== false && MKT_LOGO.complete && MKT_LOGO.naturalWidth;
+  const lgW = 150, lgPad = 10, lgH = comLogo ? Math.round(lgW * MKT_LOGO.naturalHeight / MKT_LOGO.naturalWidth) : 0;
+  if (comLogo) {
+    const px = W - P - lgW - lgPad * 2, py = yb - lgH - lgPad * 2 + 20;
+    ctx.save(); ctx.fillStyle = '#fff'; mktRet(ctx, px, py, lgW + lgPad * 2, lgH + lgPad * 2, 22); ctx.fill(); ctx.drawImage(MKT_LOGO, px + lgPad, py + lgPad, lgW, lgH); ctx.restore();
+  }
+  fonte(800, 44); const cta = mktLinhas(ctx, o.chamada, comLogo ? LW - lgW - lgPad * 2 - 30 : LW, 2);
   const limite = yb - 46 - 26 - cta.length * 54 - 70; // limite de altura para o conteúdo
   const rodape = () => entra(() => {
     let yy = yb - 46 - 26 - cta.length * 54;
     ctx.fillStyle = T.destaque; ctx.fillRect(P, yy - 30, 90, 8);
     fonte(800, 44); for (const l of cta) { yy += 50; texto(l, P, yy, T.texto); yy += 4; }
-    fonte(600, 30); yy += 50; texto([o.marca, o.contato].filter(Boolean).join('  ·  '), P, yy, T.suave);
+    fonte(600, 30); yy += 50;
+    let linhaMarca = [o.marca, o.contato].filter(Boolean).join('  ·  '); const maxMarca = comLogo ? LW - lgW - lgPad * 2 - 30 : LW;
+    if (ctx.measureText(linhaMarca).width > maxMarca) { // não deixa a marca encostar na logo: encurta a marca, o contato fica inteiro
+      const ct = o.contato ? `  ·  ${o.contato}` : ''; let m = String(o.marca || '');
+      while (m.length > 4 && ctx.measureText(`${m}…${ct}`).width > maxMarca) m = m.slice(0, -1);
+      linhaMarca = `${m.trim()}…${ct}`;
+    }
+    texto(linhaMarca, P, yy, T.suave);
   });
   // cartão: valor grande no topo (o que chama atenção), o que é em seguida, cidade e prazo embaixo
   // quantas licitações cabem: normal (cartões grandes), compacto (cartões menores) ou lista (uma linha por licitação)
