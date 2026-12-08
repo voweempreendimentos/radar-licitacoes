@@ -538,7 +538,7 @@ const MKT_CAUDAS = /\s*(,|;|\.|\s)\s*((sob|no|em)\s+(o\s+)?regime\s+(de\s+)?(exe
 function mktObjeto(t) {
   const orig = String(t || '').replace(/\s+/g, ' ').trim();
   let s = orig, antes;
-  do { antes = s; for (const re of MKT_PREFIXOS) s = s.replace(re, '').trim(); } while (s !== antes);
+  do { antes = s; for (const re of MKT_PREFIXOS) s = s.replace(re, '').replace(/^[,;:.\-–\s]+/, '').trim(); } while (s !== antes);
   s = s.replace(/^[,;:.\-–\s]+/, '');
   s = s.replace(/\b(,?\s*(para|visando)\s+)?(o\s+)?(sistema\s+de\s+)?registro\s+de\s+pre[cç]os?\s+(para|de|visando)\s+((a|o)\s+)?/gi, ' ').replace(/\s{2,}/g, ' ').trim();
   const podado = s.replace(MKT_CAUDAS, '').trim();
