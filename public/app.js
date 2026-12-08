@@ -2418,6 +2418,13 @@ const celularWhats = (t) => {
   if (d.length === 10 && '6789'.includes(d[2])) return `${d.slice(0, 2)}9${d.slice(2)}`;
   return null;
 };
+// respostas prontas para quando a empresa responde com uma pergunta (profissionais, sem explicar o método de cálculo)
+const RESPOSTAS_PRONTAS = [
+  { nome: 'Qual o procedimento?', texto: (emp) => `Olá${emp ? `, equipe da ${emp}` : ''}! Obrigado pelo retorno.\n\nO nosso *jurídico cuida de todo o procedimento*: analisa o contrato e os documentos publicados, apura o valor a que a empresa tem direito e elabora o pedido formal ao órgão, com a fundamentação legal necessária. Depois acompanhamos o andamento até a decisão.\n\nPara vocês é simples:\n1️⃣ Vocês nos autorizam a verificar o contrato (sem custo e sem compromisso);\n2️⃣ Nosso jurídico apura o valor e prepara o pedido completo;\n3️⃣ Vocês assinam e protocolamos junto ao órgão;\n4️⃣ Acompanhamos até a liberação.\n\nComo o prazo para esse tipo de pedido é limitado, quanto antes começarmos, menor o risco de perder o direito.\n\nPosso iniciar a verificação do contrato hoje?` },
+  { nome: 'Quanto custa / como cobram?', texto: (emp) => `Olá${emp ? `, equipe da ${emp}` : ''}!\n\nNão há custo para verificar o contrato. Se houver valor a receber e o pedido for feito, nós só recebemos *se o órgão conceder*: um percentual do valor efetivamente liberado. Se não sair, vocês não pagam nada.\n\nQualquer correção que o órgão peça no pedido, ajustamos sem custo.\n\nPosso começar a verificação?` },
+  { nome: 'Como vocês calcularam?', texto: (emp) => `Olá${emp ? `, equipe da ${emp}` : ''}!\n\nFazemos uma análise individual de cada contrato, com base no que está publicado (contrato, aditivos e índices oficiais). Se houver valor a receber, apresentamos o resultado *com a memória de cálculo completa* junto com o pedido, para vocês conferirem tudo antes de assinar.\n\nPosso iniciar a verificação do contrato?` },
+  { nome: 'Vou pensar / falar com o sócio', texto: (emp) => `Claro${emp ? `, equipe da ${emp}` : ''}, sem pressa na decisão. Só lembro que esse tipo de pedido tem prazo e, depois dele, o valor pode se perder. Se quiserem, já deixamos a verificação do contrato pronta (sem custo) para vocês avaliarem com calma. Posso adiantar isso?` },
+];
 const ABRIR_WA = { app: 'Aplicativo do computador', web: 'WhatsApp Web', celular: 'Celular / navegador' };
 const linkWhats = (numero, texto, modo) => {
   const q = `phone=55${numero}&text=${encodeURIComponent(texto)}`;
@@ -3088,6 +3095,7 @@ async function pgProspeccao(params) {
         <div class="input-group input-group-sm mb-2"><span class="input-group-text">Celular</span><input class="form-control" data-campo="telefone" value="${esc(fmtTel(m.telefone))}" placeholder="DDD + número do celular">
           <select class="form-select" style="max-width:190px" data-campo="modo" title="Onde abrir a conversa">${Object.entries(ABRIR_WA).map(([k, t]) => `<option value="${k}" ${k === modoWhats() ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         ${!m.telefone ? `<div class="alert alert-warning py-2 small">${m.fixos?.length ? `O cadastro da Receita só tem <b>telefone fixo</b>: ${m.fixos.map(fmtTel).join(' · ')}. Fixo normalmente não tem WhatsApp — ligue, ou procure o WhatsApp da empresa no Google/Instagram e digite acima.` : 'Sem celular no cadastro da Receita. Procure o WhatsApp da empresa no Google/Instagram e digite acima.'}</div>` : ''}
+        <select class="form-select form-select-sm mb-2" data-resposta title="Quando a empresa responde com uma dúvida, escolha a resposta pronta: ela troca o texto abaixo"><option value="">Resposta pronta (quando a empresa perguntar…)</option>${RESPOSTAS_PRONTAS.map((r, k) => `<option value="${k}">${esc(r.nome)}</option>`).join('')}</select>
         <textarea class="form-control form-control-sm" rows="9" data-campo="wa">${esc(m.textoWhatsApp)}</textarea>
         <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-success" data-acao="wa"><i class="bi bi-whatsapp"></i> Abrir no WhatsApp</button>
           <button class="btn btn-sm btn-ghost" data-acao="copiar" data-alvo="wa"><i class="bi bi-clipboard"></i> Copiar</button></div>
@@ -3118,6 +3126,12 @@ async function pgProspeccao(params) {
     const r = await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { status: sel.value } });
     if (r.clienteId && confirm('Ficha do cliente criada na área de Clientes. Abrir agora?')) { location.hash = `cliente?id=${r.clienteId}`; return; }
     carregar();
+  });
+  $('#listaLeads').addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-resposta]'); if (!sel || sel.value === '') return;
+    const card = sel.closest('[data-lead]'), l = dados.leads.find((x) => String(x.id) === card.dataset.lead), ta = card.querySelector('[data-campo="wa"]');
+    if (ta) ta.value = RESPOSTAS_PRONTAS[Number(sel.value)].texto(l?.contato?.fantasia || l?.empresa || '');
+    sel.value = '';
   });
   $('#listaLeads').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-acao]'); if (!b || b.tagName === 'SELECT') return;

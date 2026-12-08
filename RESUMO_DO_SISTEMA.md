@@ -595,3 +595,6 @@ Desenvolvimento:
 - public/logo-govimport.png desenhada numa placa branca no canto superior direito de todos os criativos (mktDesenhar, MKT_LOGO); caixa "logo GovImport" no formulário liga/desliga (o.logo).
 
 ## v87 — Menu: para o admin, "Clientes" sai do menu lateral (a tela Funil de vendas já tem a aba Clientes); os demais usuários continuam com Clientes.
+
+## v88 — Respostas prontas na Prospecção
+- Seletor "Resposta pronta" acima do texto do WhatsApp no lead (RESPOSTAS_PRONTAS em public/app.js): Qual o procedimento? / Quanto custa? / Como calcularam? / Vou pensar. Trocam o texto do WhatsApp; não explicam o método de cálculo.
