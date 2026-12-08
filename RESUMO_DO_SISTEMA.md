@@ -554,3 +554,6 @@ Desenvolvimento:
 
 ## v72 — Filtros da Análise de mercado com varredura do PNCP
 - Com filtros (cidade, órgão, vencedor, datas), se a base local não tiver preço, o sistema **varre o PNCP já filtrando pela cidade** (código IBGE) e aplica os demais filtros nos resultados; só avisa "não achei" se nem assim houver preço.
+
+## v73 — Marketing: "Todos os ramos" de verdade
+- Bug: ramo vazio virava o 1º ramo da lista (`Number('') = 0`), então a peça dizia "arquitetura e engenharia" mesmo com "Todos os ramos". Corrigido em `marketing.dados`.
