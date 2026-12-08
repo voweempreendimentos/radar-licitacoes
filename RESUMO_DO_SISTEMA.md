@@ -551,3 +551,6 @@ Desenvolvimento:
 
 ## v71 — Cidade selecionável na Análise de mercado
 - O filtro "Cidade" virou lista: escolha o estado e as cidades dele aparecem para selecionar.
+
+## v72 — Filtros da Análise de mercado com varredura do PNCP
+- Com filtros (cidade, órgão, vencedor, datas), se a base local não tiver preço, o sistema **varre o PNCP já filtrando pela cidade** (código IBGE) e aplica os demais filtros nos resultados; só avisa "não achei" se nem assim houver preço.
