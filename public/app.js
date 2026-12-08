@@ -4660,10 +4660,12 @@ async function impEmpresas(params) {
         <label class="small d-flex align-items-center gap-1"><input type="checkbox" name="favoritas" ${f.favoritas ? 'checked' : ''}> <i class="bi bi-star-fill text-warning"></i> Só favoritas</label>
         <label class="small d-flex align-items-center gap-1"><input type="checkbox" name="excluidas" ${f.excluidas ? 'checked' : ''}> Ver excluídas</label>
         <button class="btn btn-sm btn-ghost"><i class="bi bi-funnel"></i> Filtrar</button>
-        <button type="button" class="btn btn-sm btn-primary ms-auto" id="impProcurar"><i class="bi bi-search"></i> Buscar mais vendas no PNCP</button>
+        <button type="button" class="btn btn-sm btn-success ms-auto" id="impSeqBtn" title="Uma empresa por vez: abre o WhatsApp com a mensagem pronta e passa para a próxima"><i class="bi bi-whatsapp"></i> WhatsApp em sequência</button>
+        <button type="button" class="btn btn-sm btn-primary" id="impProcurar"><i class="bi bi-search"></i> Buscar mais vendas no PNCP</button>
       </form>
       <div class="small text-muted mt-2" id="impJob"></div>
     </div>
+    <div id="impSeqBox"></div>
     <details class="panel p-3 mb-3" id="impAuto"><summary class="fw-semibold"><i class="bi bi-envelope-paper"></i> Envio automático de e-mail <span class="badge ms-1" id="impAutoSelo"></span></summary><div class="mt-2" id="impAutoCorpo">${loading(60)}</div></details>
     <div class="small text-muted mb-2 d-flex flex-wrap align-items-center gap-2"><span class="flex-grow-1">Quem <b>provavelmente já importa</b> fica escondido: nome com import/export/trading ou atividade de importação na Receita, e as que você marcar como "já importa". <span class="badge text-bg-warning">pode importar</span> = vende quase pelo custo de importar. O sistema consulta a Receita de 15 empresas por hora sozinho. A lista oficial de importadoras por CNPJ não é mais pública, então confirme na conversa.</span>
       <button type="button" class="btn btn-sm btn-ghost" id="impVerificar"><i class="bi bi-search"></i> Verificar agora</button></div>
@@ -4676,10 +4678,73 @@ async function impEmpresas(params) {
   if (r.job?.rodando) setTimeout(acompanhar, 3000);
   $('#impProcurar').addEventListener('click', async () => { impJob(await api('/api/importacao/procurar', { method: 'POST', body: { produtos: f.produto ? [f.produto] : [], uf: f.uf } })); setTimeout(acompanhar, 2000); });
   $('#impLista').addEventListener('click', impAcoes);
+  impSequencia(r.empresas, viva);
   impAutoPainel();
   $('#impLista').addEventListener('change', async (e) => {
     const s = e.target.closest('[data-imp-status]'); if (!s) return;
     await api(`/api/importacao/empresas/${s.dataset.impStatus}`, { method: 'PUT', body: { status: s.value } }).then(() => toast('Status atualizado')).catch((x) => toast(x.message));
+  });
+}
+
+// WhatsApp em sequência (Importação): uma empresa por vez, com a mensagem pronta; marca como contatada e passa para a próxima
+function impSequencia(empresas, viva) {
+  const box = $('#impSeqBox'); if (!box) return;
+  let seq = null;
+  const cel = (e) => (e.contato?.celulares || []).map(celularWhats).find(Boolean) || '';
+  const desenhar = async () => {
+    if (!seq) { box.innerHTML = ''; return; }
+    if (seq.i >= seq.fila.length) {
+      box.innerHTML = `<div class="alert alert-success d-flex align-items-center gap-2"><i class="bi bi-check2-circle fs-5"></i><div class="flex-grow-1">Sequência terminada: <b>${seq.enviados}</b> aberta(s) e marcada(s) como contatada(s), ${seq.pulados} pulada(s).</div><button class="btn btn-sm btn-ghost" data-iseq="fechar">Fechar</button></div>`;
+      return;
+    }
+    const e = seq.fila[seq.i];
+    box.innerHTML = `<div class="panel p-3 mb-3">${loading(40)}</div>`;
+    try { seq.m = await api(`/api/importacao/empresas/${e.cnpj}/mensagem`); } catch (x) { seq.m = null; toast(x.message); seq.pulados++; seq.i++; return desenhar(); }
+    if (!seq || !viva()) return;
+    const c = e.contato || {};
+    box.innerHTML = `<div class="panel p-3 mb-3" style="border:2px solid #25d366">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="fw-semibold" style="color:var(--ink)"><i class="bi bi-whatsapp text-success"></i> Em sequência — ${seq.i + 1} de ${seq.fila.length}</span>
+        <span class="small text-muted">${seq.enviados} aberta(s) · ${seq.pulados} pulada(s)</span>
+        <button class="btn btn-sm btn-ghost ms-auto" data-iseq="parar"><i class="bi bi-x-lg"></i> Parar</button></div>
+      <div class="fw-semibold">${e.favorita ? '<i class="bi bi-star-fill text-warning"></i> ' : ''}${esc(c.fantasia || e.empresa)} <span class="small text-muted">· ${esc(e.ufs || '')} · vendeu ${fmtR(e.faturamento)} · na mesa ${fmtR(e.naMesa)}</span></div>
+      <div class="input-group input-group-sm my-2" style="max-width:460px"><span class="input-group-text">Celular</span><input class="form-control" id="iseqTel" value="${esc(fmtTel(cel(e)))}">
+        <select class="form-select" id="iseqModo" style="max-width:190px">${Object.entries(ABRIR_WA).map(([k, t]) => `<option value="${k}" ${k === modoWhats() ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <textarea class="form-control form-control-sm" rows="9" id="iseqTexto">${esc(seq.m.texto)}</textarea>
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <button class="btn btn-success" data-iseq="enviar"><i class="bi bi-whatsapp"></i> Abrir no WhatsApp e ir para a próxima</button>
+        <button class="btn btn-ghost" data-iseq="pular">Pular</button>
+        <button class="btn btn-ghost text-danger" data-iseq="descartar">Descartar empresa</button></div>
+      <div class="form-text">Quando a conversa abrir, aperte <b>Enter</b> no WhatsApp para enviar e volte para esta aba: a próxima empresa já estará aqui.</div></div>`;
+    box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  box.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-iseq]'); if (!b) return;
+    if (b.dataset.iseq === 'fechar') { seq = null; desenhar(); return; }
+    if (b.dataset.iseq === 'parar') { seq = null; desenhar(); return; }
+    if (!seq) return;
+    const e = seq.fila[seq.i];
+    if (b.dataset.iseq === 'enviar') {
+      const tel = celularWhats($('#iseqTel').value);
+      if (!tel) { alert('Esse número não é de celular. Corrija ou clique em Pular.'); return; }
+      const modo = $('#iseqModo').value;
+      try { localStorage.setItem('modoWhats2', modo); } catch { /* sem armazenamento */ }
+      abrirWhats(linkWhats(tel, $('#iseqTexto').value, modo), modo);
+      await api(`/api/importacao/empresas/${e.cnpj}`, { method: 'PUT', body: { status: 'contatado' } }).catch(() => {});
+      const card = $(`[data-imp="${e.cnpj}"]`); const sel = card && $('[data-imp-status]', card); if (sel) sel.value = 'contatado';
+      seq.enviados++;
+    } else if (b.dataset.iseq === 'descartar') {
+      await api(`/api/importacao/empresas/${e.cnpj}`, { method: 'PUT', body: { status: 'descartado' } }).catch(() => {});
+      seq.pulados++;
+    } else seq.pulados++;
+    seq.i++;
+    desenhar();
+  });
+  $('#impSeqBtn')?.addEventListener('click', () => {
+    const fila = empresas.filter((e) => e.status === 'novo' && !e.excluida && cel(e));
+    if (!fila.length) { alert('Não há empresas novas com celular nesta lista. Use "Buscar contato" nos cards ou mude os filtros.'); return; }
+    seq = { fila, i: 0, enviados: 0, pulados: 0 };
+    desenhar();
   });
 }
 
