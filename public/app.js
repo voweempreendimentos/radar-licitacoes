@@ -587,7 +587,7 @@ const mktIcone = (t) => (MKT_ICONES.find(([re]) => re.test(String(t || ''))) || 
 let MKT_FOTO = null;
 const mktCarregarFoto = (url) => new Promise((ok) => { if (!url) { MKT_FOTO = null; return ok(null); } const im = new Image(); im.onload = () => { MKT_FOTO = im; ok(im); }; im.onerror = () => { MKT_FOTO = null; ok(null); }; im.src = url; });
 const mktFotoSalva = () => { try { return localStorage.getItem('mktFoto') || ''; } catch { return ''; } };
-const mktFontes = async () => { try { await Promise.all([document.fonts.load('800 60px Inter'), document.fonts.load('600 30px Inter'), document.fonts.load('60px bootstrap-icons', '')]); } catch { /* fonte do sistema */ } if (!MKT_FOTO && mktFotoSalva()) await mktCarregarFoto(mktFotoSalva()); };
+const mktFontes = async () => { try { await MKT_LOGO.decode(); } catch { /* sem logo */ } try { await Promise.all([document.fonts.load('800 60px Inter'), document.fonts.load('600 30px Inter'), document.fonts.load('60px bootstrap-icons', '')]); } catch { /* fonte do sistema */ } if (!MKT_FOTO && mktFotoSalva()) await mktCarregarFoto(mktFotoSalva()); };
 
 function mktLinhas(ctx, texto, largura, max) {
   const palavras = String(texto || '').split(/\s+/).filter(Boolean), linhas = [];
@@ -608,6 +608,7 @@ const mktPartes = (v) => { const n = Number(v) || 0; const [d, u] = n >= 1e9 ? [
 const mktTempo = (n) => 0.4 + Math.max(0, n - 1) * 0.5 + 0.6 + 4;
 
 /** Desenha o criativo no canvas. Com `t` (segundos), desenha o quadro da animação; devolve quantos elementos entram. */
+const MKT_LOGO = new Image(); MKT_LOGO.src = 'logo-govimport.png';
 function mktDesenhar(cv, o, t) {
   const [W, H] = MKT_FORMATOS[o.formato]; if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
   const ctx = cv.getContext('2d'), T = MKT_TEMAS[o.tema], P = 84, LW = W - 2 * P, F = 'Inter, system-ui, Arial, sans-serif';
@@ -622,6 +623,11 @@ function mktDesenhar(cv, o, t) {
     ctx.save(); ctx.globalAlpha = p; ctx.translate(0, (1 - e) * 40); fn(e); ctx.restore();
   };
   const story = o.formato === 'story';
+  // logo da GovImport numa placa branca no canto de cima (legível em qualquer tema)
+  if (o.logo !== false && MKT_LOGO.complete && MKT_LOGO.naturalWidth) {
+    const lw = 130, lh = Math.round(lw * MKT_LOGO.naturalHeight / MKT_LOGO.naturalWidth), pad = 10, px = W - P - lw - pad * 2, py = story ? 44 : P - 20;
+    ctx.save(); ctx.fillStyle = '#fff'; mktRet(ctx, px, py, lw + pad * 2, lh + pad * 2, 22); ctx.fill(); ctx.drawImage(MKT_LOGO, px + pad, py + pad, lw, lh); ctx.restore();
+  }
   let y = story ? 200 : P + 10;
   const fonte = (peso, tam) => { ctx.font = `${peso} ${tam}px ${F}`; };
   const D0 = o.dados || {};
@@ -861,6 +867,7 @@ async function pgMarketing(params) {
         <div class="col-12"><label class="form-label small mb-1">Cores</label><div class="d-flex gap-2">${Object.entries(MKT_TEMAS).map(([k, t]) => `<button type="button" class="mkt-tema ${k === o.tema ? 'ativo' : ''}" data-tema="${k}" style="background:linear-gradient(135deg,${t.fundo[0]},${t.fundo[1]})" title="${k}"><span style="background:${t.destaque}"></span></button>`).join('')}</div></div>
         <div class="col-12"><label class="form-label small mb-1">Foto dos seus produtos / obras (opcional)</label>
           <div class="d-flex flex-wrap gap-2 align-items-center"><label class="btn btn-sm btn-ghost mb-0"><i class="bi bi-image"></i> Escolher foto<input type="file" accept="image/*" id="mktFotoArq" hidden></label>
+            <label class="small ms-2"><input type="checkbox" class="form-check-input me-1" id="mktUsarLogo" checked>logo GovImport</label>
             <span id="mktFotoInfo" class="small text-muted"></span></div>
           <div class="form-text">Sem foto, a peça usa uma ilustração do produto/serviço (obra, saúde, alimentação, veículos…). Use fotos suas ou com direito de uso.</div></div>
         <div class="col-12"><label class="form-label small mb-1">Etiqueta do topo (opcional)</label><input class="form-control form-control-sm" name="titulo" maxlength="34" placeholder="padrão do modelo"></div>
@@ -879,6 +886,8 @@ async function pgMarketing(params) {
       <button class="btn btn-sm btn-ghost mt-2" id="mktCopiar"><i class="bi bi-clipboard"></i> Copiar legenda</button></div>
   </div>`;
   const f = $('#fMkt'), cv = $('#cvMkt');
+  $('#mktUsarLogo').checked = o.logo !== false;
+  $('#mktUsarLogo').addEventListener('change', (e) => { o.logo = e.target.checked; desenhar(); });
   const fotoUi = () => {
     $('#mktFotoInfo').innerHTML = MKT_FOTO ? `<label class="form-check-label"><input type="checkbox" class="form-check-input me-1" id="mktUsarFoto" ${o.usarFoto !== false ? 'checked' : ''}>usar a foto</label> · <a href="#" id="mktTirarFoto">remover</a>` : '';
     $('#mktUsarFoto')?.addEventListener('change', (e) => { o.usarFoto = e.target.checked; desenhar(); });
