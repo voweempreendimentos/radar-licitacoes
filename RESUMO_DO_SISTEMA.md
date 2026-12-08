@@ -576,3 +576,6 @@ Desenvolvimento:
 
 ## v80 — Produtos sem NCM
 - Entraram seringa, agulha, maca, alicate/chaves, torneira/registro, talheres e esteira (sem NCM: sem preço China automático; use "Sua cotação FOB").
+
+## v81 — Mais produtos no catálogo da Importação
+- +30 produtos (informática, elétrica, EPI, ferramentas, saúde, cozinha, mobiliário, educação/esporte). Os sem NCM confiável ficam sem preço China automático (usar a cotação FOB).
