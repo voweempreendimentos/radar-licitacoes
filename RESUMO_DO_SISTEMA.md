@@ -545,3 +545,6 @@ Desenvolvimento:
 
 ## v69 — Abertas / Encerradas / Todas em botões
 - Em "Buscar licitações", botões **Abertas | Encerradas | Todas** acima dos filtros (mantêm os outros filtros). O menu de situação continua nos filtros.
+
+## v70 — Vencedores no detalhe da licitação
+- `/api/compra/:cnpj/:ano/:seq/resultados`: vencedor, porte e valor de cada item com resultado no PNCP. O detalhe da licitação mostra a coluna **Vencedor**, um quadro "Vencedores" (quem levou quantos itens) e, quando ainda não há resultado, explica que o órgão precisa registrá-lo no PNCP (com a situação dos itens).

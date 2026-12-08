@@ -229,13 +229,25 @@ async function abrirDetalhe(it, { resumo = false } = {}) {
     if (resumo) mostrarResumoZap(it, itens || []);
     if (!itens?.length) { $('#detItens').innerHTML = '<p class="text-muted">Nenhum item informado.</p>'; return; }
     const total = itens.reduce((s, i) => s + (Number(i.valorTotal) || 0), 0);
-    $('#detItens').innerHTML = `<div class="table-responsive"><table class="table table-sm align-middle small">
-      <thead><tr><th>#</th><th>Descrição</th><th class="text-end">Qtd</th><th>Unid.</th><th class="text-end">Valor unit.</th><th class="text-end">Total</th><th>Benefício</th></tr></thead>
+    $('#detItens').innerHTML = `<div id="detVenc" class="small mb-2"></div><div class="table-responsive"><table class="table table-sm align-middle small">
+      <thead><tr><th>#</th><th>Descrição</th><th class="text-end">Qtd</th><th>Unid.</th><th class="text-end">Valor unit.</th><th class="text-end">Total</th><th>Benefício</th><th>Vencedor</th></tr></thead>
       <tbody>${itens.map((i) => `<tr><td>${i.numeroItem}</td><td>${esc(i.descricao)}${buscaFornecedores(i.descricao, it.municipio, it.uf)}</td><td class="text-end">${fmtNum(i.quantidade)}</td>
         <td>${esc(i.unidadeMedida)}</td><td class="text-end">${i.orcamentoSigiloso ? 'Sigiloso' : fmtMoeda(i.valorUnitarioEstimado)}</td>
-        <td class="text-end">${i.orcamentoSigiloso ? 'Sigiloso' : fmtMoeda(i.valorTotal)}</td><td><small>${esc(i.tipoBeneficioNome)}</small></td></tr>`).join('')}</tbody>
-      <tfoot><tr><th colspan="5" class="text-end">Total estimado</th><th class="text-end">${fmtMoeda(total)}</th><th></th></tr></tfoot>
+        <td class="text-end">${i.orcamentoSigiloso ? 'Sigiloso' : fmtMoeda(i.valorTotal)}</td><td><small>${esc(i.tipoBeneficioNome)}</small>${i.situacaoCompraItemNome && !/em andamento/i.test(i.situacaoCompraItemNome) ? `<div class="text-muted" style="font-size:.72rem">${esc(i.situacaoCompraItemNome)}</div>` : ''}</td><td data-venc="${i.numeroItem}" style="min-width:150px"><span class="text-muted">…</span></td></tr>`).join('')}</tbody>
+      <tfoot><tr><th colspan="5" class="text-end">Total estimado</th><th class="text-end">${fmtMoeda(total)}</th><th colspan="2"></th></tr></tfoot>
     </table></div>`;
+    api(`${base}/resultados`).then((rs) => {
+      const nomes = new Map();
+      document.querySelectorAll('#detItens [data-venc]').forEach((td) => {
+        const lst = rs.porItem?.[td.dataset.venc];
+        td.innerHTML = lst?.length ? lst.map((v) => `<div><b>${esc(v.fornecedor || '')}</b>${v.porte ? ` <span class="chip">${esc(v.porte)}</span>` : ''}<div class="text-muted">${fmtMoeda(v.valorUnitario)}/un.${v.valorTotal ? ` · total ${fmtMoeda(v.valorTotal)}` : ''}</div></div>`).join('') : '<span class="text-muted">—</span>';
+        for (const v of lst || []) { const k = v.doc || v.fornecedor; const o = nomes.get(k) || { nome: v.fornecedor, itens: 0, total: 0 }; o.itens++; o.total += Number(v.valorTotal) || 0; nomes.set(k, o); }
+      });
+      const sit = [...new Set(itens.map((i) => i.situacaoCompraItemNome).filter(Boolean))].join(' · ');
+      $('#detVenc').innerHTML = nomes.size
+        ? `<div class="p-2 rounded-2" style="background:#e8f7ee"><b><i class="bi bi-trophy"></i> Vencedores (${rs.itensComResultado} de ${rs.totalItens} itens com resultado)</b><ul class="mb-0 ps-3">${[...nomes.values()].sort((a, b) => b.total - a.total).map((o) => `<li>${esc(o.nome || '')} — ${o.itens} item(ns)${o.total ? ` · ${fmtMoeda(o.total)}` : ''}</li>`).join('')}</ul></div>`
+        : `<div class="p-2 rounded-2 text-muted" style="background:var(--bg)"><i class="bi bi-hourglass-split"></i> Nenhum item com resultado publicado no PNCP ainda${sit ? ` (situação dos itens: ${esc(sit)})` : ''}. O órgão precisa registrar o resultado lá; quando isso acontecer, os vencedores aparecem aqui.</div>`;
+    }).catch(() => { $('#detVenc').innerHTML = '<span class="text-muted">Não foi possível consultar os resultados agora.</span>'; });
   }).catch((e) => { $('#detItens').innerHTML = erro(e.message); });
 }
 

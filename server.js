@@ -170,6 +170,26 @@ app.get('/api/compra/:cnpj/:ano/:seq/itens', wrap(async (req, res) => {
   if (!okId(req.params)) return res.status(400).json({ erro: 'Parâmetros inválidos' });
   res.json(await pncp.itens(req.params.cnpj, req.params.ano, req.params.seq));
 }));
+// Vencedores por item (só dos itens que já têm resultado no PNCP)
+app.get('/api/compra/:cnpj/:ano/:seq/resultados', wrap(async (req, res) => {
+  if (!okId(req.params)) return res.status(400).json({ erro: 'Parâmetros inválidos' });
+  const { cnpj, ano, seq } = req.params;
+  const lista = (await pncp.itens(cnpj, ano, seq)) || [];
+  const com = lista.filter((i) => i.temResultado || /homolog/i.test(i.situacaoCompraItemNome || '')).slice(0, 120);
+  const porItem = {};
+  let k = 0;
+  await Promise.all(Array.from({ length: 5 }, async () => {
+    while (k < com.length) {
+      const i = com[k++];
+      try {
+        const r = (await pncp.resultadosItem(cnpj, ano, seq, i.numeroItem)) || [];
+        porItem[i.numeroItem] = r.filter((x) => !x.motivoCancelamento).map((x) => ({ fornecedor: x.nomeRazaoSocialFornecedor, doc: x.niFornecedor, porte: { 1: 'ME', 2: 'EPP', 3: 'Demais' }[x.porteFornecedorId] || '',
+          valorUnitario: x.valorUnitarioHomologado, valorTotal: x.valorTotalHomologado, quantidade: x.quantidadeHomologada, data: x.dataResultado }));
+      } catch { /* item sem resultado legível */ }
+    }
+  }));
+  res.json({ itensComResultado: com.length, totalItens: lista.length, porItem });
+}));
 app.get('/api/compra/:cnpj/:ano/:seq/arquivos', wrap(async (req, res) => {
   if (!okId(req.params)) return res.status(400).json({ erro: 'Parâmetros inválidos' });
   res.json(await pncp.arquivos(req.params.cnpj, req.params.ano, req.params.seq));
