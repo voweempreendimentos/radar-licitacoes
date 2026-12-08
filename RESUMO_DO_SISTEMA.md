@@ -582,3 +582,6 @@ Desenvolvimento:
 
 ## v82 — Botão "Pregão" nos cards
 - Card de licitação (Buscar/Favoritos) ganhou o botão **Pregão**: abre a plataforma onde acontece a disputa. Com `linkSistemaOrigem` já conhecido é um link direto; senão chama `GET /api/licitacao/portal?id=` (lib/portais.js: portalDe + buscarLink no PNCP, guarda o resultado na licitação). Sem link exato abre a página inicial do portal e avisa; sem nada, orienta a usar o PNCP.
+
+## v83 — Importação: empresas favoritas
+- Botão ⭐ Favorito em cada empresa (coluna `imp_empresas.favorita`): favoritas ficam no topo, nunca somem (mesmo "já importa"/provável importadora) e há o filtro "Só favoritas". API: PUT /api/importacao/empresas/:cnpj {favorita}; GET ...?favoritas=1.

@@ -4637,8 +4637,8 @@ function impJob(j) {
 
 async function impEmpresas(params) {
   const viva = paginaViva();
-  const f = { uf: params.uf || '', produto: params.produto || '', status: params.status || '', q: params.q || '', todas: params.todas === '1', ordem: params.ordem || 'mesa', excluidas: params.excluidas === '1' };
-  let r; try { r = await api(`/api/importacao/empresas?${new URLSearchParams({ uf: f.uf, produto: f.produto, status: f.status, q: f.q, todas: f.todas ? '1' : '', ordem: f.ordem, excluidas: f.excluidas ? '1' : '' })}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+  const f = { uf: params.uf || '', produto: params.produto || '', status: params.status || '', q: params.q || '', todas: params.todas === '1', ordem: params.ordem || 'mesa', excluidas: params.excluidas === '1', favoritas: params.favoritas === '1' };
+  let r; try { r = await api(`/api/importacao/empresas?${new URLSearchParams({ uf: f.uf, produto: f.produto, status: f.status, q: f.q, todas: f.todas ? '1' : '', ordem: f.ordem, excluidas: f.excluidas ? '1' : '', favoritas: f.favoritas ? '1' : '' })}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
   if (!viva()) return;
   const opt = (o, v) => Object.entries(o).map(([k, n]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(n)}</option>`).join('');
   const ufs = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
@@ -4657,6 +4657,7 @@ async function impEmpresas(params) {
         <select class="form-select form-select-sm" style="width:auto" name="status"><option value="">Todos os status</option>${opt(IMP_STATUS, f.status)}</select>
         <select class="form-select form-select-sm" style="width:auto" name="ordem" title="Ordenar">${opt({ mesa: 'Ordenar: mais dinheiro na mesa', vendeu: 'Ordenar: quem mais vendeu', margem: 'Ordenar: maior margem', vendas: 'Ordenar: mais vendas', recente: 'Ordenar: venda mais recente' }, f.ordem)}</select>
         <label class="small d-flex align-items-center gap-1"><input type="checkbox" name="todas" ${f.todas ? 'checked' : ''}> Mostrar também quem já importa</label>
+        <label class="small d-flex align-items-center gap-1"><input type="checkbox" name="favoritas" ${f.favoritas ? 'checked' : ''}> <i class="bi bi-star-fill text-warning"></i> Só favoritas</label>
         <label class="small d-flex align-items-center gap-1"><input type="checkbox" name="excluidas" ${f.excluidas ? 'checked' : ''}> Ver excluídas</label>
         <button class="btn btn-sm btn-ghost"><i class="bi bi-funnel"></i> Filtrar</button>
         <button type="button" class="btn btn-sm btn-primary ms-auto" id="impProcurar"><i class="bi bi-search"></i> Buscar mais vendas no PNCP</button>
@@ -4669,7 +4670,7 @@ async function impEmpresas(params) {
     <div id="impLista">${r.empresas.length ? r.empresas.map(impCartao).join('') : `<div class="panel p-4 text-center text-muted">Nenhuma empresa ainda. Clique em <b>Buscar mais vendas no PNCP</b>: o sistema lê as licitações encerradas dos produtos do catálogo e encontra quem venceu.</div>`}</div>`;
   impJob(r.job);
   $('#impFiltro [name="ordem"]').addEventListener('change', () => $('#impFiltro').requestSubmit());
-  $('#impFiltro').addEventListener('submit', (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); location.hash = `importacao?${new URLSearchParams({ ...d, todas: d.todas ? '1' : '', excluidas: d.excluidas ? '1' : '' })}`; });
+  $('#impFiltro').addEventListener('submit', (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); location.hash = `importacao?${new URLSearchParams({ ...d, todas: d.todas ? '1' : '', excluidas: d.excluidas ? '1' : '', favoritas: d.favoritas ? '1' : '' })}`; });
   $('#impVerificar')?.addEventListener('click', async (e) => { e.target.disabled = true; try { await api('/api/importacao/verificar', { method: 'POST' }); toast('Consultando a Receita de até 40 empresas em segundo plano. Atualize a lista em alguns minutos.'); } catch (x) { toast(x.message); e.target.disabled = false; } });
   const acompanhar = async () => { if (!viva()) return; const j = await api('/api/importacao/job').catch(() => null); impJob(j); if (j?.rodando) setTimeout(acompanhar, 3000); else if (j?.vendas) toast(`Busca concluída: ${j.vendas} vendas novas. Atualize a lista (F5).`); };
   if (r.job?.rodando) setTimeout(acompanhar, 3000);
@@ -4759,7 +4760,7 @@ function impCartao(e) {
   return `<div class="panel p-3 mb-2" data-imp="${e.cnpj}">
     <div class="d-flex flex-wrap gap-3 align-items-start">
       <div class="flex-grow-1" style="min-width:260px">
-        <div class="fw-semibold">${esc(c.fantasia || e.empresa)} ${e.porte ? `<span class="badge text-bg-light">${esc(e.porte)}</span>` : ''} ${e.excluida ? '<span class="badge text-bg-dark">excluída</span> ' : ''}${e.jaImporta ? '<span class="badge text-bg-secondary">já importa</span> ' : ''}${impSelos(e)}</div>
+        <div class="fw-semibold">${e.favorita ? '<i class="bi bi-star-fill text-warning" title="Favorita"></i> ' : ''}${esc(c.fantasia || e.empresa)} ${e.porte ? `<span class="badge text-bg-light">${esc(e.porte)}</span>` : ''} ${e.excluida ? '<span class="badge text-bg-dark">excluída</span> ' : ''}${e.jaImporta ? '<span class="badge text-bg-secondary">já importa</span> ' : ''}${impSelos(e)}</div>
         <div class="small text-muted">CNPJ ${esc(e.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5'))} · ${esc(e.ufs)} · ${fmtNum(e.vendas)} vendas para ${fmtNum(e.orgaos)} órgão(s) · última em ${esc(String(e.ultima || '').split('-').reverse().join('/'))}</div>
         <div class="small mt-1">Vendeu <b>${fmtR(e.faturamento)}</b> ao governo nestes produtos:</div>
         <div class="d-flex flex-column gap-1 mt-1">${e.produtos.slice(0, 4).map((p) => { const cor = p.conferir || p.margemPct == null ? 'text-muted' : p.margemPct >= 30 ? 'text-success' : p.margemPct > 0 ? 'text-warning' : 'text-danger';
@@ -4786,6 +4787,7 @@ function impCartao(e) {
       ${e.funil ? `<a class="btn btn-sm btn-outline-primary" href="#funil?etapa=${['fechado', 'perdido'].includes(e.funil.etapa) ? e.funil.etapa : 'ativos'}&abrir=${e.funil.leadId}"><i class="bi bi-funnel"></i> No Funil${e.funil.etapaNome ? `: ${esc(e.funil.etapaNome)}` : ''}</a>`
         : '<button class="btn btn-sm btn-outline-primary" data-imp-acao="funil"><i class="bi bi-funnel"></i> Levar para o Funil</button>'}
       <button class="btn btn-sm btn-ghost" data-imp-acao="importa">${e.jaImporta ? '<i class="bi bi-arrow-counterclockwise"></i> Não importa' : '<i class="bi bi-airplane"></i> Já importa'}</button>
+      <button class="btn btn-sm btn-ghost" data-imp-acao="favorita" title="Marcar para acompanhar: fica no topo e nunca some da lista">${e.favorita ? '<i class="bi bi-star-fill text-warning"></i> Favorita' : '<i class="bi bi-star"></i> Favorito'}</button>
       <button class="btn btn-sm btn-ghost ${e.excluida ? '' : 'text-danger'}" data-imp-acao="excluir" title="${e.excluida ? 'Voltar para a lista' : 'Tirar da lista (dá para ver em “Ver excluídas”)'}">${e.excluida ? '<i class="bi bi-arrow-counterclockwise"></i> Restaurar' : '<i class="bi bi-trash"></i> Excluir'}</button>
       <select class="form-select form-select-sm ms-auto" style="width:auto" data-imp-status="${e.cnpj}">${Object.entries(IMP_STATUS).map(([k, n]) => `<option value="${k}" ${k === e.status ? 'selected' : ''}>${n}</option>`).join('')}</select>
     </div>
@@ -4861,6 +4863,11 @@ async function impAcoes(ev) {
       if (excluir && !confirm('Excluir esta empresa da lista? Ela não recebe e-mail automático (dá para restaurar em “Ver excluídas”).')) return;
       await api(`/api/importacao/empresas/${cnpj}`, { method: 'PUT', body: { excluida: excluir } });
       card.remove(); toast(excluir ? 'Empresa excluída da lista' : 'Empresa de volta na lista');
+    } else if (acao === 'favorita') {
+      const marcar = !b.textContent.includes('Favorita');
+      await api(`/api/importacao/empresas/${cnpj}`, { method: 'PUT', body: { favorita: marcar } });
+      const e = await api(`/api/importacao/empresas/${cnpj}`); card.outerHTML = impCartao(e);
+      toast(marcar ? 'Favorita: fica no topo da lista' : 'Tirada dos favoritos');
     } else if (acao === 'funil') {
       b.disabled = true;
       await api(`/api/importacao/empresas/${cnpj}/funil`, { method: 'POST' });
