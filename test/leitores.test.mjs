@@ -905,3 +905,16 @@ test('reequilíbrio: análise para o jurídico sai em Word e o pacote do pedido 
   const z = await JSZip.loadAsync((await doc.pacote({ lead, a, empresa: {} })).buffer);
   assert.ok(Object.keys(z.files).some((f) => f.startsWith('0-Analise-para-o-juridico')));
 });
+
+test('reequilíbrio: lê a data-base na cláusula e usa no cálculo', async () => {
+  const reeq = await import('../lib/reequilibrio.js');
+  assert.equal(reeq.detectarDataBase('DO REAJUSTE. Os preços serão reajustados após 12 meses, com data-base em 15/03/2023, pelo INCC-DI.').base, '2023-03-15');
+  assert.equal(reeq.detectarDataBase('O reajuste será anual, a partir da data do orçamento estimado, pelo IPCA.').baseTipo, 'orcamento');
+  assert.equal(reeq.detectarDataBase('Reajuste anual, data-base: maio de 2022, INPC').base, '2022-05-01');
+  assert.equal(reeq.detectarDataBase('Prazo de entrega de 30 dias'), null);
+  const d = { contrato: { numero: '1', assinatura: '2023-06-10', inicio: '2023-06-10', fimOriginal: '2026-06-10', valorInicial: 1200000, valorGlobal: 1200000, categoria: 'Obra', objeto: 'Obra' },
+    compra: { abertura: '2023-04-20', amparo: { nome: 'Lei 14.133' } }, termos: [], clausula: { indice: 'INCC-DI', fonte: 'contrato', base: '2023-03-15', v: 3 } };
+  const a = reeq.analisar(d, { uf: 'SC' }, '2025-12-08');
+  assert.equal(a.base, '2023-03-15');
+  assert.match(a.baseFonte, /lida no contrato/);
+});

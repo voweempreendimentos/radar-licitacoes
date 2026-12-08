@@ -601,3 +601,6 @@ Desenvolvimento:
 
 ## v89 — Análise para o jurídico (Reequilíbrio)
 - Novo Word "Análise para o jurídico" (reequilibrio-doc.js analiseJuridico): partes/contrato, enquadramento (lei, índice, data-base), valor por ciclo, confiança com motivos, prazo e riscos, checklist do que pedir à empresa e encaminhamento. Botão "Análise p/ jurídico" no lead (GET /api/prospeccao/:id/analise) e também como arquivo 0 do "Pedido pronto" (zip).
+
+## v90 — Data-base lida na cláusula
+- detectarDataBase (lib/reequilibrio.js): lê "data-base"/"data do orçamento" com data no contrato/edital e a usa no cálculo (baseFonte "data-base lida no contrato"); quando só diz "orçamento estimado" sem data, avisa na confiança. VERSAO_LEITURA=3: contratos já lidos são relidos aos poucos (6 por rodada). A data informada por você na tela continua mandando.
