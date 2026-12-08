@@ -573,3 +573,6 @@ Desenvolvimento:
 ## v79 — Importação: catálogo por setores
 - Catálogo de produtos passou de 26 para ~92, cada um com `setor` (Informática, Eletrodomésticos e climatização, Iluminação e elétrica, Mobiliário, Escritório e papelaria, Saúde e laboratório, Proteção (EPI) e uniformes, Ferramentas e construção, Educação/esporte/lazer, Cozinha e copa, Cama/mesa/banho, Áudio/vídeo/eletrônicos, Segurança, Veículos). Novos entram em `NOVOS` (lib/importacao.js), com NCM conferido no Comex Stat; produtos próprios ficam em "Meus produtos".
 - API devolve `setor`; o menu "Todos os produtos" usa `<optgroup>` por setor e a tela Produtos ganhou filtro de setor.
+
+## v80 — Produtos sem NCM
+- Entraram seringa, agulha, maca, alicate/chaves, torneira/registro, talheres e esteira (sem NCM: sem preço China automático; use "Sua cotação FOB").
