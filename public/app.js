@@ -4632,7 +4632,7 @@ async function impEmpresas(params) {
     <div class="panel p-3 mb-3">
       <form class="d-flex flex-wrap gap-2 align-items-center" id="impFiltro">
         <input class="form-control form-control-sm" style="max-width:220px" name="q" placeholder="Empresa ou CNPJ" value="${esc(f.q)}">
-        <select class="form-select form-select-sm" style="width:auto" name="produto"><option value="">Todos os produtos</option>${opt(Object.fromEntries(r.produtos.map((p) => [p.chave, p.nome])), f.produto)}</select>
+        <select class="form-select form-select-sm" style="width:auto" name="produto"><option value="">Todos os produtos</option>${impOpcoesPorSetor(r.produtos, f.produto)}</select>
         <select class="form-select form-select-sm" style="width:auto" name="uf"><option value="">Todas as UFs</option>${opt(Object.fromEntries(ufs.map((u) => [u, u])), f.uf)}</select>
         <select class="form-select form-select-sm" style="width:auto" name="status"><option value="">Todos os status</option>${opt(IMP_STATUS, f.status)}</select>
         <select class="form-select form-select-sm" style="width:auto" name="ordem" title="Ordenar">${opt({ mesa: 'Ordenar: mais dinheiro na mesa', vendeu: 'Ordenar: quem mais vendeu', margem: 'Ordenar: maior margem', vendas: 'Ordenar: mais vendas', recente: 'Ordenar: venda mais recente' }, f.ordem)}</select>
@@ -4936,6 +4936,12 @@ function impFormProduto(p = null) {
   });
 }
 
+// opções do menu de produtos agrupadas por setor
+function impOpcoesPorSetor(lista, atual) {
+  const g = {};
+  for (const p of lista) (g[p.setor || 'Outros'] ||= []).push(p);
+  return Object.keys(g).sort((a, b) => a.localeCompare(b)).map((st) => `<optgroup label="${esc(st)}">${g[st].sort((a, b) => a.nome.localeCompare(b.nome)).map((p) => `<option value="${esc(p.chave)}" ${p.chave === atual ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</optgroup>`).join('');
+}
 async function impProdutos() {
   const viva = paginaViva();
   let r; try { r = await api('/api/importacao/catalogo'); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
@@ -4949,7 +4955,12 @@ async function impProdutos() {
   const nExcl = r.produtos.filter((p) => p.excluido).length;
   if (verExcl && !nExcl) verExcl = false; // restaurou o último: volta ao catálogo
   r.produtos = r.produtos.filter((p) => !!p.excluido === verExcl);
+  let setorSel = ''; try { setorSel = sessionStorage.getItem('radar-imp-setor') || ''; } catch { /* sem armazenamento */ }
+  const setores = [...new Set(r.produtos.map((p) => p.setor || 'Outros'))].sort((a, b) => a.localeCompare(b));
+  if (!setores.includes(setorSel)) setorSel = '';
+  if (setorSel) r.produtos = r.produtos.filter((p) => (p.setor || 'Outros') === setorSel);
   $('#corpo').innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 mb-2"><label class="small text-muted" for="impOrdem">Ordenar por</label>
+      <select class="form-select form-select-sm" style="width:auto" id="impSetor"><option value="">Todos os setores (${setores.length})</option>${setores.map((x) => `<option ${x === setorSel ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
       <select class="form-select form-select-sm" style="width:auto" id="impOrdem">${Object.entries(ORD).map(([k, [n]]) => `<option value="${k}" ${k === ordem ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <label class="small d-flex align-items-center gap-1 ms-2"><input type="checkbox" id="impSoMargem" ${r.soMargem ? 'checked' : ''}> Só com margem positiva</label>
       <button class="btn btn-sm btn-primary ms-auto" id="impNovo"><i class="bi bi-plus-lg"></i> Adicionar produto</button>
@@ -4965,7 +4976,7 @@ async function impProdutos() {
       <thead><tr><th>Usar</th><th class="imp-fixo">Produto</th><th>NCM</th><th class="text-end">Peso típico</th><th class="text-end">FOB médio China</th><th class="text-end">No Brasil (FOB × 2)</th><th class="text-end">Preço médio vendido (licitações)</th><th class="text-end">Margem importando</th><th style="min-width:110px">Sua cotação FOB (US$/un)</th><th style="min-width:200px">Fornecedor</th><th class="text-end">Vendas ao governo (12m)</th><th></th></tr></thead>
       <tbody>${r.produtos.map((p) => `<tr data-prod="${p.chave}" data-margem="${p.margemPct ?? ''}">
         <td><input type="checkbox" data-c="ativo" ${p.ativo ? 'checked' : ''}></td>
-        <td class="fw-semibold imp-fixo">${esc(p.nome)}${p.proprio ? ' <span class="badge text-bg-info" title="Produto que você adicionou">seu</span>' : ''}</td>
+        <td class="fw-semibold imp-fixo">${esc(p.nome)}${p.proprio ? ' <span class="badge text-bg-info" title="Produto que você adicionou">seu</span>' : ''}<div class="text-muted fw-normal">${esc(p.setor || '')}</div></td>
         <td title="${esc(p.ncmDescricao)}">${p.ncm ? esc(p.ncm.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3')) : '<span class="text-muted">sem NCM</span>'}</td>
         <td class="text-end text-nowrap">${String(p.peso).replace('.', ',')} kg</td>
         <td class="text-end text-nowrap">${p.preco?.fonte === 'comex' || p.preco?.fonte === 'cotacao' ? `${impUsd(p.preco.fobUsd)}<div class="text-muted">${p.preco.fonte === 'cotacao' ? 'sua cotação' : `${impUsd(p.preco.usdKg)}/kg`}</div>` : '—'}</td>
@@ -4998,6 +5009,7 @@ async function impProdutos() {
     } catch (er) { toast(er.message); }
   };
   $('#corpo').onchange = (e) => { if (e.target.matches('[data-c="ativo"]')) e.target.closest('tr').querySelector('[data-salvar]')?.click(); };
+  $('#impSetor').addEventListener('change', (e) => { try { sessionStorage.setItem('radar-imp-setor', e.target.value); } catch { /* sem armazenamento */ } impProdutos(); });
   $('#impOrdem').addEventListener('change', (e) => { try { localStorage.setItem('radar-imp-ordem', e.target.value); } catch { /* sem armazenamento */ } impProdutos(); });
   const filtrarMargem = () => { const so = $('#impSoMargem').checked; document.querySelectorAll('[data-prod]').forEach((tr) => { tr.style.display = so && !(Number(tr.dataset.margem) > 0) ? 'none' : ''; }); try { localStorage.setItem('radar-imp-somargem', so ? '1' : ''); } catch { /* sem armazenamento */ } };
   try { $('#impSoMargem').checked = localStorage.getItem('radar-imp-somargem') === '1'; } catch { /* sem armazenamento */ }

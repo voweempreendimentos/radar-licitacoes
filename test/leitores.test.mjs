@@ -623,6 +623,11 @@ test('importação: reconhece produto pelo começo da descrição, ignora servi�
   assert.equal(imp.produtoDe('CÂMERA WEBCAM FULL HD compatível com notebook'), null); // notebook só no fim não conta
   assert.equal(imp.produtoDe('Manutenção preventiva de nobreak 3 kVA'), null);
   assert.equal(imp.produtoDe('Cartucho de toner compatível Brother TN-2370'), 'toner');
+  assert.equal(imp.produtoDe('Geladeira frost free 300 litros 110V'), 'geladeira');
+  assert.equal(imp.produtoDe('Papel sulfite A4 branco 75g, caixa com 10 resmas'), 'papel_a4');
+  assert.equal(imp.produtoDe('Pneu 295/80 R22.5 para caminhão'), 'pneu');
+  assert.equal(imp.produtoDe('Manutenção de geladeira'), null);
+  assert.ok(imp.PRODUTOS.length >= 80 && imp.PRODUTOS.filter((x) => !x.proprio).every((x) => x.setor));
   const luva = imp.PRODUTOS.find((p) => p.chave === 'luva');
   assert.equal(imp.pesoDe(luva, 'CX'), 0.45); assert.equal(imp.pesoDe(luva, 'UN'), 0.0045);
   // NCM de teste: US$ 2/kg
