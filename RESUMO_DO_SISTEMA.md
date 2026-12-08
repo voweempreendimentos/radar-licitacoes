@@ -588,3 +588,5 @@ Desenvolvimento:
 
 ## v84 — Importação: WhatsApp em sequência (semi-automático)
 - Botão "WhatsApp em sequência" na Importação: fila das empresas da lista com status "novo" e celular (favoritas primeiro); cada passo mostra celular/modo/mensagem editáveis, abre o WhatsApp (Web na mesma aba) e marca a empresa como "contatado"; pular/descartar/parar. Envio 100% automático exigiria a API oficial da Meta (modelos aprovados, número dedicado) — não implementado; usuário escolheu a fila semi-automática.
+
+## v85 — Atalho "Funil de vendas" no menu lateral (logo abaixo de Prospecção; só admin).
