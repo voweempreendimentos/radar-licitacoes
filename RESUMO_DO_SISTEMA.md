@@ -557,3 +557,6 @@ Desenvolvimento:
 
 ## v73 — Marketing: "Todos os ramos" de verdade
 - Bug: ramo vazio virava o 1º ramo da lista (`Number('') = 0`), então a peça dizia "arquitetura e engenharia" mesmo com "Todos os ramos". Corrigido em `marketing.dados`.
+
+## v74 — Mais modelos de criativo (Marketing)
+- Novos modelos em "Criar peça": **Você sabia?** (número real de licitações abertas), **Como funciona** (3 passos), **Cuidamos de tudo** (lista do serviço) e **Sem risco** (só cobramos se vencer). Cada um tem legenda pronta para o post. As campanhas automáticas continuam com os modelos de antes.

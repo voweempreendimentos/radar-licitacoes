@@ -492,7 +492,12 @@ const MKT_MODELOS = {
   fechando: ['bi-hourglass-split', 'Últimos dias', 'As que fecham nos próximos dias: "ainda dá tempo".'],
   numeros: ['bi-bar-chart', 'O governo está comprando', 'O tamanho do mercado no estado: licitações, valor e cidades.'],
   reajuste: ['bi-graph-up-arrow', 'Reajuste de contrato', 'Educativo, sem números: quem tem contrato público pode ter reajuste parado.'],
+  pergunta: ['bi-question-circle', 'Você sabia?', 'Pergunta de impacto com o número real de licitações abertas no ramo.'],
+  passos: ['bi-list-ol', 'Como funciona', 'Os 3 passos para a empresa começar a vender para o governo.'],
+  tudo: ['bi-check2-square', 'Cuidamos de tudo', 'Lista do que o serviço faz: cadastro, documentos, busca e proposta.'],
+  risco: ['bi-shield-check', 'Sem risco', 'Só cobramos se a empresa vencer; ajustes sem custo.'],
 };
+const MKT_ESTATICOS = ['reajuste', 'passos', 'tudo', 'risco'];
 const MKT_FORMATOS = { feed: [1080, 1350, 'Feed (4:5)'], quadrado: [1080, 1080, 'Quadrado'], story: [1080, 1920, 'Story / status'] };
 const MKT_TEMAS = {
   verde: { fundo: ['#0f766e', '#064e3b'], texto: '#ffffff', suave: 'rgba(255,255,255,.78)', destaque: '#fbbf24', cartao: 'rgba(255,255,255,.10)', tag: '#fbbf24', tagTexto: '#1f2937' },
@@ -500,7 +505,7 @@ const MKT_TEMAS = {
   claro: { fundo: ['#f8fafc', '#e2f3ef'], texto: '#0f172a', suave: '#475569', destaque: '#0f766e', cartao: '#ffffff', tag: '#0f766e', tagTexto: '#ffffff' },
   azul: { fundo: ['#1e3a8a', '#0f172a'], texto: '#ffffff', suave: 'rgba(255,255,255,.76)', destaque: '#facc15', cartao: 'rgba(255,255,255,.09)', tag: '#facc15', tagTexto: '#1f2937' },
 };
-const MKT_CHAMADA = { semana: 'Quer participar? Nós cuidamos da sua proposta.', destaque: 'Quer participar? Nós cuidamos da sua proposta.', fechando: 'Chame a gente e preparamos a sua proposta a tempo.', numeros: 'Quer vender para o governo? Fale com a gente.', reajuste: 'Quer saber se a sua empresa tem? Fale com a gente.' };
+const MKT_CHAMADA = { semana: 'Quer participar? Nós cuidamos da sua proposta.', destaque: 'Quer participar? Nós cuidamos da sua proposta.', fechando: 'Chame a gente e preparamos a sua proposta a tempo.', numeros: 'Quer vender para o governo? Fale com a gente.', reajuste: 'Quer saber se a sua empresa tem? Fale com a gente.', pergunta: 'Quer disputar? Nós cuidamos da sua proposta.', passos: 'Quer começar? Fale com a gente.', tudo: 'Quer vender para o governo? Fale com a gente.', risco: 'Quer começar sem risco? Fale com a gente.' };
 const mktValor = (v) => { const n = Number(v) || 0; if (n >= 1e9) return `R$ ${(n / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} bilhões`; if (n >= 1e6) return `R$ ${(n / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} milhões`; if (n >= 1e3) return `R$ ${Math.round(n / 1e3).toLocaleString('pt-BR')} mil`; return n ? `R$ ${Math.round(n)}` : ''; };
 const MKT_PREFIXOS = [
   /^\[[^\]]+\]\s*-\s*/, /^licita[cç][aã]o\s+\S+\s+n[ºo°.]*\s*[\d/.-]+\s*(-\s*[\w/]+\s*)?-\s*/i,
@@ -584,7 +589,7 @@ function mktDesenhar(cv, o, t) {
   const fonte = (peso, tam) => { ctx.font = `${peso} ${tam}px ${F}`; };
   const D0 = o.dados || {};
   const assunto = o.modelo === 'destaque' ? o.lic?.objeto : [o.q, D0.rotulo, ...(D0.exemplos || []).slice(0, 3).map((x) => x.objeto)].join(' ');
-  const foto = o.usarFoto !== false && o.modelo !== 'reajuste' ? (o.foto || MKT_FOTO) : null;
+  const foto = o.usarFoto !== false && !MKT_ESTATICOS.includes(o.modelo) ? (o.foto || MKT_FOTO) : null;
   if (foto) {
     // foto no topo (corte que preenche a faixa), com degradê para o fundo da peça
     const hb = story ? 640 : o.formato === 'quadrado' ? 300 : 380;
@@ -594,7 +599,7 @@ function mktDesenhar(cv, o, t) {
     const gf = ctx.createLinearGradient(0, hb * 0.35, 0, hb); gf.addColorStop(0, 'rgba(0,0,0,0)'); gf.addColorStop(1, T.fundo[0]);
     ctx.fillStyle = gf; ctx.fillRect(0, 0, W, hb + 1);
     y = hb - 70;
-  } else if (o.modelo !== 'reajuste') {
+  } else if (!MKT_ESTATICOS.includes(o.modelo)) {
     // sem foto: ilustração grande do assunto no canto
     const tam = story ? 420 : 330;
     ctx.save(); ctx.globalAlpha = o.tema === 'claro' ? 0.10 : 0.13; ctx.fillStyle = T.destaque; ctx.font = `${tam}px bootstrap-icons`; ctx.textBaseline = 'alphabetic';
@@ -698,6 +703,41 @@ function mktDesenhar(cv, o, t) {
     y += 40; bloco('Pode haver um reajuste parado — e esse pedido tem prazo.', 700, 46, T.destaque, 3);
     y += 30; bloco('Muita empresa nem sabe que pode pedir. Analisamos o seu contrato e, se houver direito, cuidamos do pedido junto ao órgão.', 500, 36, T.suave, 5, 1.3);
   }
+  // lista numerada em cartões (modelos de oferta)
+  const passos = (lista) => {
+    const h = story ? 150 : 128;
+    for (const [k, txt] of lista.entries()) {
+      if (y + h > limite + 40) break;
+      entra(() => {
+        ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 24); ctx.fill();
+        const r = 38, cx = P + 28 + r, cy = y + h / 2;
+        ctx.fillStyle = T.destaque; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        fonte(800, 42); ctx.textAlign = 'center'; texto(String(k + 1), cx, cy + 15, T.tagTexto); ctx.textAlign = 'left';
+        fonte(700, story ? 44 : 40); const ls = mktLinhas(ctx, txt, LW - 150 - 24, 2); let yy = cy - (ls.length - 1) * 24 + 14;
+        for (const l of ls) { texto(l, P + 28 + r * 2 + 28, yy, T.texto); yy += 50; }
+      });
+      y += h + 18;
+    }
+  };
+  if (o.modelo === 'pergunta') {
+    tag(o.titulo || 'VOCÊ SABIA?');
+    bloco(`O governo tem ${fmtNum(D.total || 0)} licitações abertas para ${D.rotulo} ${onde}.`, 800, story ? 84 : 72, T.texto, 5, 1.12);
+    if (D.valorTotal) { y += 30; bloco(`${mktValor(D.valorTotal)} em disputa.`, 800, 64, T.destaque, 2); }
+    y += 30; bloco('A sua empresa está disputando alguma?', 700, 52, T.suave, 3);
+  } else if (o.modelo === 'passos') {
+    tag(o.titulo || 'COMO FUNCIONA');
+    bloco('Vender para o governo em 3 passos', 800, story ? 78 : 66, T.texto, 3, 1.12); y += 36;
+    passos(['Cadastramos a sua empresa no SICAF e nas plataformas', 'Achamos as licitações certas para o seu ramo', 'Montamos e enviamos a proposta junto com você']);
+  } else if (o.modelo === 'tudo') {
+    tag(o.titulo || 'CUIDAMOS DE TUDO');
+    bloco('Você só se preocupa em entregar.', 800, story ? 78 : 66, T.texto, 3, 1.12); y += 36;
+    passos(['Cadastro no SICAF e nas plataformas de compras', 'Documentação de habilitação', 'Busca das licitações certas para o seu ramo', 'Proposta e disputa de cada uma']);
+  } else if (o.modelo === 'risco') {
+    tag(o.titulo || 'SEM RISCO');
+    bloco('Só cobramos se a sua empresa vencer.', 800, story ? 92 : 78, T.texto, 4, 1.12);
+    y += 36; bloco('Preparamos a sua empresa, disputamos junto e você só paga quando vencer a primeira licitação.', 500, 40, T.suave, 5, 1.3);
+    y += 30; bloco('Se o órgão pedir qualquer correção, ajustamos sem custo.', 700, 42, T.destaque, 3);
+  }
   rodape();
   return seq;
 }
@@ -741,6 +781,10 @@ function mktLegenda(o) {
     destaque: `📢 Licitação aberta${x.valor ? ` de ${mktValor(x.valor)}` : ''}: ${mktCurto(x.objeto, 200)}\n\n📍 ${mktCidade(x)}${x.valor ? `\n💰 Valor estimado: ${mktValor(x.valor)}` : ''}${x.encerramento ? `\n📅 Propostas até ${fmtData(x.encerramento)}` : ''}\n\n${o.chamada}`,
     fechando: `⏳ Ainda dá tempo! ${D.valorFechando ? `${mktValor(D.valorFechando)} em ${fmtNum(D.fechamSemana)} licitações` : 'Licitações'} de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias:\n${(D.fechando || []).slice(0, 4).map((y) => `• ${y.valor ? `💰 ${mktValor(y.valor)} — ` : ''}${mktCurto(y.objeto, 80)} (${mktCidade(y)}, até ${mktDia(y.encerramento)})`).join('\n')}\n\n${o.chamada}`,
     numeros: `🏛️ O governo está comprando: ${fmtNum(D.total)} licitações abertas ${onde} para ${D.rotulo}${D.valorTotal ? `, ${mktValor(D.valorTotal)} em disputa` : ''}${D.cidades ? `, em ${fmtNum(D.cidades)} cidades` : ''}.\n\nVender para o governo é para empresas de todos os tamanhos. ${o.chamada}`,
+    pergunta: `🏛️ Você sabia? O governo tem ${fmtNum(D.total)} licitações abertas para ${D.rotulo} ${onde}${D.valorTotal ? `, ${mktValor(D.valorTotal)} em disputa` : ''}.\n\nA sua empresa está disputando alguma?\n\nAlgumas delas:\n${ex}\n\nA gente cuida do cadastro, da documentação e da proposta.`,
+    passos: '📋 Vender para o governo em 3 passos:\n\n1️⃣ Cadastramos a sua empresa no SICAF e nas plataformas\n2️⃣ Achamos as licitações certas para o seu ramo\n3️⃣ Montamos e enviamos a proposta junto com você\n\nChame a gente e comece.',
+    tudo: '✅ Você só se preocupa em entregar. A gente cuida de:\n\n• Cadastro no SICAF e nas plataformas de compras\n• Documentação de habilitação\n• Busca das licitações certas para o seu ramo\n• Proposta e disputa de cada uma\n\nChame a gente e comece.',
+    risco: '🛡️ Só cobramos se a sua empresa vencer.\n\nPreparamos a sua empresa, disputamos junto e você só paga quando vencer a primeira licitação. Se o órgão pedir qualquer correção, ajustamos sem custo.\n\nChame a gente e comece sem risco.',
     reajuste: '📄 Sua empresa tem contrato com o governo há mais de 1 ano?\n\nPode haver um reajuste parado — e esse pedido tem prazo. Muita empresa nem sabe que pode pedir.\n\nAnalisamos o seu contrato e, se houver direito, cuidamos de todo o pedido junto ao órgão. ' + o.chamada,
   }[o.modelo];
   return `${corpo}\n\n${contato}${contato ? '\n\n' : ''}${tags}\n\nFonte: Portal Nacional de Contratações Públicas (PNCP).`;
@@ -770,9 +814,9 @@ async function pgMarketing(params) {
       <div class="small fw-semibold mb-2">Modelo</div>
       <div class="mkt-modelos mb-3">${Object.entries(MKT_MODELOS).map(([k, [i, t, d]]) => `<button type="button" class="mkt-modelo ${k === o.modelo ? 'ativo' : ''}" data-modelo="${k}"><i class="bi ${i}"></i><b>${t}</b><small>${d}</small></button>`).join('')}</div>
       <div class="row g-2">
-        <div class="col-7" data-so="semana fechando numeros destaque"><label class="form-label small mb-1">Ramo</label><select class="form-select form-select-sm" name="ramo"><option value="">Todos os ramos</option>${ramos.map((r) => `<option value="${r.id}" ${String(r.id) === String(o.ramo) ? 'selected' : ''}>${esc(r.rotulo)}</option>`).join('')}</select></div>
-        <div class="col-5" data-so="semana fechando numeros destaque"><label class="form-label small mb-1">Estado</label><select class="form-select form-select-sm" name="uf"><option value="">Brasil todo</option>${META.ufs.map((u) => `<option ${u === o.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
-        <div class="col-12" data-so="semana fechando numeros destaque"><input class="form-control form-control-sm" name="q" value="${esc(o.q)}" placeholder="…ou palavras próprias (ex.: transporte escolar). Vazio = usa o ramo"></div>
+        <div class="col-7" data-so="semana fechando numeros destaque pergunta"><label class="form-label small mb-1">Ramo</label><select class="form-select form-select-sm" name="ramo"><option value="">Todos os ramos</option>${ramos.map((r) => `<option value="${r.id}" ${String(r.id) === String(o.ramo) ? 'selected' : ''}>${esc(r.rotulo)}</option>`).join('')}</select></div>
+        <div class="col-5" data-so="semana fechando numeros destaque pergunta"><label class="form-label small mb-1">Estado</label><select class="form-select form-select-sm" name="uf"><option value="">Brasil todo</option>${META.ufs.map((u) => `<option ${u === o.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+        <div class="col-12" data-so="semana fechando numeros destaque pergunta"><input class="form-control form-control-sm" name="q" value="${esc(o.q)}" placeholder="…ou palavras próprias (ex.: transporte escolar). Vazio = usa o ramo"></div>
         <div class="col-12" data-so="destaque"><label class="form-label small mb-1">Licitação em destaque</label><select class="form-select form-select-sm" name="licId"></select></div>
         <div class="col-6" data-so="fechando semana"><label class="form-label small mb-1">"Fecham em"</label><select class="form-select form-select-sm" name="dias">${[3, 7, 15].map((d) => `<option value="${d}" ${Number(o.dias) === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></div>
         <div class="col-6" data-so="fechando semana"><label class="form-label small mb-1">Licitações na peça</label><select class="form-select form-select-sm" name="densidade">${[["normal", "Poucas, bem grandes"], ["compacto", "Mais (cartões menores)"], ["lista", "Máximo (lista)"]].map(([k, t]) => `<option value="${k}" ${k === o.densidade ? "selected" : ""}>${t}</option>`).join("")}</select></div>
