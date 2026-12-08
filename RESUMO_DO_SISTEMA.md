@@ -563,3 +563,6 @@ Desenvolvimento:
 
 ## v75 — Descrição da licitação mais direta (Marketing)
 - A descrição nas peças tira as frases-padrão do edital ("O objeto da presente licitação é…", "Pessoas físicas e jurídicas para prestação de…", "Execução eventual de…", "…aos órgãos e entidades…", "conforme edital…") e fica com o que importa (ex.: "Caminhões 6x4 combinados hidrojato e alta pressão"). Corrigido também "para aquisição" que perdia a letra "A".
+
+## v76 — Regime de execução fora da descrição
+- A descrição das peças ignora "Pelo tipo empreitada por preço unitário, de…", "sob o regime de empreitada…", "por menor preço" e "especializada em engenharia civil para execução das…"; mantém maiúsculas de siglas/nomes (CEI, PVC, São Vicente) quando o texto original não é todo em caixa alta.
