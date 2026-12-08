@@ -593,3 +593,5 @@ Desenvolvimento:
 
 ## v86 — Logo GovImport nos criativos
 - public/logo-govimport.png desenhada numa placa branca no canto superior direito de todos os criativos (mktDesenhar, MKT_LOGO); caixa "logo GovImport" no formulário liga/desliga (o.logo).
+
+## v87 — Menu: para o admin, "Clientes" sai do menu lateral (a tela Funil de vendas já tem a aba Clientes); os demais usuários continuam com Clientes.
