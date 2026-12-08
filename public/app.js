@@ -2060,7 +2060,7 @@ async function pgMercado(params) {
       </div>
       <details class="mt-2" ${params.municipio || params.orgao || params.vencedor || params.de || params.ate ? 'open' : ''}><summary class="small text-muted" style="cursor:pointer"><i class="bi bi-funnel"></i> Mais filtros (cidade, órgão, vencedor, datas)</summary>
         <div class="row g-2 mt-1">
-          <div class="col-6 col-lg-3"><input class="form-control form-control-sm" name="municipio" placeholder="Cidade" value="${esc(params.municipio || '')}"></div>
+          <div class="col-6 col-lg-3"><select class="form-select form-select-sm" name="municipio" ${params.uf ? '' : 'disabled'}><option value="">${params.uf ? 'Todas as cidades' : 'Cidade (escolha o estado)'}</option>${params.municipio ? `<option value="${esc(params.municipio)}" selected>${esc(params.municipio)}</option>` : ''}</select></div>
           <div class="col-6 col-lg-3"><input class="form-control form-control-sm" name="orgao" placeholder="Órgão (ex.: prefeitura, hospital)" value="${esc(params.orgao || '')}"></div>
           <div class="col-12 col-lg-3"><input class="form-control form-control-sm" name="vencedor" placeholder="Quem venceu (fornecedor)" value="${esc(params.vencedor || '')}"></div>
           <div class="col-6 col-lg-3"><div class="input-group input-group-sm"><span class="input-group-text">De</span><input type="date" class="form-control" name="de" value="${esc(params.de || '')}"></div></div>
@@ -2070,6 +2070,15 @@ async function pgMercado(params) {
       <div class="small text-muted mt-2">Mostra preço pago, quem compra, quem vence, nível de concorrência e itens desertos. Para tirar produtos parecidos, use o sinal de menos: <code>papel A4 -verge -fotográfico</code>.</div>
     </form>
     <div id="resMerc">${params.termo ? '' : vazio('bi-graph-up', 'Digite um produto e clique em Analisar. Leva de 20 segundos a 2 minutos. Sem ideia do que vender? Veja a aba <a href="#mercado?aba=comprados">Mais comprados agora</a>.')}</div>`;
+  const selCidade = $('#fMerc select[name="municipio"]'), selUf = $('#fMerc select[name="uf"]');
+  const carregarCidades = async (uf, atual) => {
+    if (!uf) { selCidade.innerHTML = '<option value="">Cidade (escolha o estado)</option>'; selCidade.disabled = true; return; }
+    const lista = await api('/api/municipios?uf=' + uf).catch(() => []);
+    selCidade.innerHTML = '<option value="">Todas as cidades</option>' + lista.map((m) => `<option value="${esc(m.nome)}" ${m.nome === atual ? 'selected' : ''}>${esc(m.nome)}</option>`).join('');
+    selCidade.disabled = false;
+  };
+  selUf.addEventListener('change', () => carregarCidades(selUf.value, ''));
+  if (params.uf) carregarCidades(params.uf, params.municipio || '');
   $('#fMerc').addEventListener('submit', (e) => {
     e.preventDefault();
     location.hash = 'mercado?' + new URLSearchParams({ aba: 'produto', ...Object.fromEntries(new FormData(e.target)) });

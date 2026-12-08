@@ -548,3 +548,6 @@ Desenvolvimento:
 
 ## v70 — Vencedores no detalhe da licitação
 - `/api/compra/:cnpj/:ano/:seq/resultados`: vencedor, porte e valor de cada item com resultado no PNCP. O detalhe da licitação mostra a coluna **Vencedor**, um quadro "Vencedores" (quem levou quantos itens) e, quando ainda não há resultado, explica que o órgão precisa registrá-lo no PNCP (com a situação dos itens).
+
+## v71 — Cidade selecionável na Análise de mercado
+- O filtro "Cidade" virou lista: escolha o estado e as cidades dele aparecem para selecionar.
