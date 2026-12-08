@@ -918,3 +918,14 @@ test('reequilíbrio: lê a data-base na cláusula e usa no cálculo', async () =
   assert.equal(a.base, '2023-03-15');
   assert.match(a.baseFonte, /lida no contrato/);
 });
+
+test('reequilíbrio: data-base em cláusulas reais de contratos do PNCP', async () => {
+  const { detectarDataBase } = await import('../lib/reequilibrio.js');
+  const b = (t) => detectarDataBase(t)?.base;
+  assert.equal(b('fixos e irreajustáveis no prazo de um ano contado da data do orçamento estimado, datado em 04/04/2025. 8.1.1.'), '2025-04-04');
+  assert.equal(b('IPCA observado o interregno mínimo de 12 meses, contados do orçamento estimado, em 14/03/2025, conforme disposto nos arts.'), '2025-03-14');
+  assert.equal(b('contado da data do orçamento estimado, em 0 2 /2025 . 7.2. Após o interregno de um ano'), '2025-02-01'); // PDF com dígitos separados
+  assert.equal(b('contado da data do orçamento estimado, em fevereiro/2025 7.2. Após o interregno'), '2025-02-01');
+  assert.equal(detectarDataBase('reajustado a partir da apresentação da proposta no procedimento de contratação').baseTipo, 'proposta');
+  assert.equal(detectarDataBase('contado da data do orçamento estimado, ou seja, a data da pesquisa constante no Mapa Comparativo de Preços').base, null);
+});
