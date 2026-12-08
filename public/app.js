@@ -1159,7 +1159,10 @@ async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine fi
   if (p.emItens) p.status = 'recebendo_proposta';
   const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
   const abertas = p.status === 'recebendo_proposta';
+  const chipStatus = (st, nome, ic) => { const q = new URLSearchParams(Object.fromEntries(Object.entries({ ...p, status: st, emItens: st === 'recebendo_proposta' ? p.emItens : '', pagina: '1' }).filter(([, v]) => v))); const ativo = p.status === st;
+    return `<a class="btn btn-sm ${ativo ? 'btn-primary' : 'btn-outline-secondary'}" href="#${esc(atalho)}?${q}"><i class="bi ${ic}"></i> ${nome}</a>`; };
   view.innerHTML = `${cabecalho(titulo, sub)}${atalhosBusca(atalho)}
+    <div class="d-flex flex-wrap gap-2 mb-2">${chipStatus('recebendo_proposta', 'Abertas', 'bi-unlock')}${chipStatus('encerradas', 'Encerradas', 'bi-lock')}${chipStatus('todos', 'Todas', 'bi-collection')}</div>
     <form class="filters" id="fBusca">
       <div class="row g-2">
         <div class="col-lg-4"><div class="input-group"><input class="form-control" name="q" value="${esc(p.q)}" placeholder="${p.emItens ? 'Item (ex.: cartucho HP 664, papel A4)' : 'Palavra-chave (ex.: merenda, computador, obra)'}">

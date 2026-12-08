@@ -542,3 +542,6 @@ Desenvolvimento:
 
 ## v68 — Buscar fornecedores nos itens da licitação
 - Em cada item do detalhe da licitação: "Buscar fornecedores" com atalhos (Google fornecedor/atacado, Google Maps perto do órgão, Mercado Livre, Alibaba e "Quem já vendeu isso ao governo" na Análise de mercado), com termo curto tirado da descrição.
+
+## v69 — Abertas / Encerradas / Todas em botões
+- Em "Buscar licitações", botões **Abertas | Encerradas | Todas** acima dos filtros (mantêm os outros filtros). O menu de situação continua nos filtros.
