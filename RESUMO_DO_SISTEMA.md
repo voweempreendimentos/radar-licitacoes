@@ -606,3 +606,6 @@ Desenvolvimento:
 - detectarDataBase (lib/reequilibrio.js): lê "data-base"/"data do orçamento" com data no contrato/edital e a usa no cálculo (baseFonte "data-base lida no contrato"); quando só diz "orçamento estimado" sem data, avisa na confiança. VERSAO_LEITURA=3: contratos já lidos são relidos aos poucos (6 por rodada). A data informada por você na tela continua mandando.
 
 ## v91 — Logo GovImport embaixo (canto inferior direito) em vez de em cima; a chamada e a linha da marca encurtam para não encostar nela.
+
+## v92 — Prospecção: botão "Abrir no Gmail"
+- No painel Mensagem do lead, ao lado de Enviar e-mail: abre o Gmail com para/assunto/texto prontos e marca a empresa como Contatado. Serve quando o envio automático (Brevo/SMTP) não está funcionando.

@@ -3115,6 +3115,7 @@ async function pgProspeccao(params) {
         <input class="form-control form-control-sm mb-2" data-campo="assunto" value="${esc(m.assunto)}">
         <textarea class="form-control form-control-sm" rows="7" data-campo="texto">${esc(m.texto.split('\n\n—\n')[0])}</textarea>
         <div class="d-flex gap-2 mt-2"><button class="btn btn-sm btn-primary" data-acao="email" ${dados.emailConfigurado ? '' : 'disabled title="Configure o envio de e-mail no Railway"'}><i class="bi bi-send"></i> Enviar e-mail</button>
+          <button class="btn btn-sm ${dados.emailConfigurado ? 'btn-ghost' : 'btn-outline-primary'}" data-acao="gmail" title="Abre o Gmail com o destinatário, o assunto e o texto prontos: é só apertar Enviar (funciona mesmo sem o envio automático do sistema)"><i class="bi bi-envelope-at"></i> Abrir no Gmail</button>
           <button class="btn btn-sm btn-ghost" data-acao="copiar" data-alvo="texto"><i class="bi bi-clipboard"></i> Copiar</button>
           <span class="small text-muted align-self-center">${dados.enviadosHoje}/${dados.limiteDia} hoje</span></div></div>
       <div class="col-12" data-msg></div></div>`;
@@ -3246,6 +3247,16 @@ async function pgProspeccao(params) {
         abrirWhats(url, modo);
         await api(`/api/prospeccao/${id}/whatsapp`, { method: 'POST', body: {} });
         return msg('<div class="alert alert-success py-2 small mb-0">Marcado como contatado. Quando a empresa responder, mude o status para "Respondeu".</div>');
+      }
+      if (b.dataset.acao === 'gmail') {
+        const para = val('email').trim();
+        if (!para) return msg(erro('Esta empresa não tem e-mail no cadastro: procure no site e digite no campo "Para".'));
+        const q = new URLSearchParams({ view: 'cm', fs: '1', to: para, su: val('assunto'), body: val('texto') });
+        const j = window.open(`https://mail.google.com/mail/?${q}`, '_blank');
+        if (!j) { alert('O navegador bloqueou a nova aba. Permita pop-ups para este site e clique de novo.'); return; }
+        if (para !== (l.contato?.email || '')) api(`/api/prospeccao/${id}`, { method: 'PUT', body: { email: para } }).catch(() => {});
+        await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { status: 'contatado' } }).catch(() => {});
+        return msg('<div class="alert alert-success py-2 small mb-0">Gmail aberto com a mensagem pronta: aperte <b>Enviar</b> lá. A empresa já ficou como "Contatado".</div>');
       }
       if (b.dataset.acao === 'email') {
         const para = val('email').trim();
