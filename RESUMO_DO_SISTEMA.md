@@ -566,3 +566,6 @@ Desenvolvimento:
 
 ## v76 — Regime de execução fora da descrição
 - A descrição das peças ignora "Pelo tipo empreitada por preço unitário, de…", "sob o regime de empreitada…", "por menor preço" e "especializada em engenharia civil para execução das…"; mantém maiúsculas de siglas/nomes (CEI, PVC, São Vicente) quando o texto original não é todo em caixa alta.
+
+## v77 — "Registro de preços" fora da descrição
+- A descrição das peças ignora "Sistema de Registro de Preços – SRP para…", "Ata de registro de preços de…", "SRP –" e "mediante registro de preços para…" (no começo ou no meio do texto).

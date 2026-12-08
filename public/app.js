@@ -526,6 +526,8 @@ const MKT_PREFIXOS = [
   /^(execu[cç][aã]o|presta[cç][aã]o)\s+(eventual|continuada|parcelada|futura)\s+(e\s+\S+\s+)?(de\s+)?/i,
   /^(pessoas?\s+f[ií]sicas?\s+e\s+jur[ií]dicas?|pessoas?\s+f[ií]sicas?\s+ou\s+jur[ií]dicas?)\s+(para|na|no)\s+/i,
   /^((em|na\s+[aá]rea\s+de)\s+)?engenharia(\s+civil)?(\s+e\/ou\s+constru[cç][aã]o\s+civil)?\s+(para|visando)\s+(a\s+|o\s+)?(execu[cç][aã]o|realiza[cç][aã]o)\s+(d[aeo]s?\s+)?/i,
+  /^(sistema\s+de\s+registro\s+de\s+pre[cç]os?|ata\s+de\s+registro\s+de\s+pre[cç]os?|srp)\s*(\(\s*srp\s*\))?\s*[-–:,]?\s*(srp\s*)?((para|de|visando)\s+((a|o|à|ao)\s+)?)?/i,
+  /^(mediante|por\s+meio\s+d[eo])\s+/i,
   /^pelo\s+(tipo|regime|crit[eé]rio)\s+(de\s+)?(empreitada|menor|maior|execu[cç][aã]o)[^,;]*[,;]\s*(de\s+|para\s+)?/i,
   /^(sob|no|em)\s+(o\s+)?regime\s+(de\s+)?(execu[cç][aã]o\s+(de\s+)?)?(empreitada|menor|maior)[^,;]*[,;]\s*(de\s+|para\s+)?/i,
   /^(a\s+|o\s+)?(escolha|sele[cç][aã]o)\s+(da\s+proposta\s+mais\s+vantajosa\s+)?(para\s+)?(a\s+)?/i,
@@ -538,6 +540,7 @@ function mktObjeto(t) {
   let s = orig, antes;
   do { antes = s; for (const re of MKT_PREFIXOS) s = s.replace(re, '').trim(); } while (s !== antes);
   s = s.replace(/^[,;:.\-–\s]+/, '');
+  s = s.replace(/\b(,?\s*(para|visando)\s+)?(o\s+)?(sistema\s+de\s+)?registro\s+de\s+pre[cç]os?\s+(para|de|visando)\s+((a|o)\s+)?/gi, ' ').replace(/\s{2,}/g, ' ').trim();
   const podado = s.replace(MKT_CAUDAS, '').trim();
   if (podado.length >= 12) s = podado;
   return s.length >= 5 ? s : orig.replace(MKT_PREFIXOS[0], '');
