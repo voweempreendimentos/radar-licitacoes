@@ -617,3 +617,5 @@ Desenvolvimento:
 
 ## v96 — Alerta de cliente
 - Em Alertas, campo "Cliente": as licitações do alerta (as abertas agora, até 200, e as novas a cada sincronização) entram sozinhas na lista de licitações do cliente (agenda, aba Licitações da ficha). Coluna alertas.cliente_id; com cliente o aviso por e-mail/WhatsApp passa a ser opcional (alerta "só alimenta o cliente").
+
+## v97 — Roteiro do pedido: o item da data-base muda de texto quando ela foi lida na cláusula (pede para confirmar, em vez de sugerir usar o orçamento estimado, que já era a regra).
