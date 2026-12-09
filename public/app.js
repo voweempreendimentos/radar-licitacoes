@@ -3129,7 +3129,9 @@ async function pgProspeccao(params) {
           <div class="small text-muted mt-1">${esc(x.porque)}</div>
           ${(x.contratos || []).map(contrato).join('')}
           ${(x.exemplos || []).map((e) => `<div class="small border-top pt-1 mt-1"><a href="#licitacao?id=${encodeURIComponent(e.id)}">${esc(String(e.objeto).slice(0, 110))}</a> · ${esc(e.municipio)}/${esc(e.uf)} · <b>${fmtR(e.valor)}</b>${e.encerramento ? ` · até ${fmtDia(e.encerramento)}` : ''}</div>`).join('')}
-          <div class="mt-2"><button class="btn btn-sm btn-ghost" data-acao="of-serv" data-servico="${esc(x.servico)}"><i class="bi bi-chat-text"></i> Mensagem só deste serviço</button></div></div>`).join('')
+          <div class="mt-2"><button class="btn btn-sm btn-ghost" data-acao="of-serv" data-servico="${esc(x.servico)}"><i class="bi bi-chat-text"></i> Mensagem só deste serviço</button></div>
+          ${x.servico === 'radar' ? `<div class="mt-2 small fw-semibold">Testar o radar</div><div class="small text-muted">Monta o aviso que a empresa receberia (licitações abertas do ramo e estado dela) e abre o WhatsApp no número que você colocar — pode ser o seu, para ver como fica.</div>
+            <div class="input-group input-group-sm mt-1" style="max-width:440px"><span class="input-group-text"><i class="bi bi-whatsapp"></i></span><input class="form-control" inputmode="tel" data-campo="radartel" placeholder="WhatsApp que recebe o teste (DDD + número)" value="${esc((() => { try { return localStorage.getItem('radarTesteTel') || ''; } catch { return ''; } })())}"><button class="btn btn-success" data-acao="radar-teste"><i class="bi bi-send"></i> Testar radar</button></div>` : ''}</div>`).join('')
         : '<div class="small text-muted">Não apareceu nenhuma oportunidade clara nos dados públicos desta empresa. Use a mensagem padrão do serviço.</div>'}
       ${r.mensagem ? `<div class="small fw-semibold mt-3 mb-1"><i class="bi bi-chat-text"></i> Mensagem com as principais oportunidades</div>
         <textarea class="form-control form-control-sm" rows="11" data-campo="ofmsg">${esc(r.mensagem)}</textarea>
@@ -3254,6 +3256,14 @@ async function pgProspeccao(params) {
       if (b.dataset.acao === 'raiox') return abrirRaiox(card, id);
       if (b.dataset.acao === 'oferecer') return abrirOferecer(card, id);
       if (b.dataset.acao === 'of-atualizar') return abrirOferecer(card, id, true);
+      if (b.dataset.acao === 'radar-teste') {
+        let tel = String(val('radartel')).replace(/\D/g, ''); if (tel.length >= 12 && tel.startsWith('55')) tel = tel.slice(2);
+        if (tel.length < 10 || tel.length > 11) { toast('Digite o WhatsApp com DDD (10 ou 11 números)'); return; }
+        try { localStorage.setItem('radarTesteTel', tel); } catch { /* sem armazenamento */ }
+        b.disabled = true; const r = await api(`/api/prospeccao/${id}/radar-teste`).finally(() => { b.disabled = false; });
+        if (!r.ok) { toast(r.motivo || 'Não deu para montar o teste'); return; }
+        abrirWhats(linkWhats(tel, r.texto, modoWhats()), modoWhats()); toast(`Teste do radar pronto: ${r.total} licitações em ${r.ramo}${r.uf ? `/${r.uf}` : ''}. Toque em enviar no WhatsApp.`); return;
+      }
       if (b.dataset.acao === 'of-wa') { e.preventDefault(); abrirWhats(linkWhats(b.dataset.cel, val('ofmsg'), modoWhats()), modoWhats()); return; }
       if (b.dataset.acao === 'of-serv') {
         await api(`/api/prospeccao/${id}`, { method: 'PUT', body: { servico: b.dataset.servico } });
