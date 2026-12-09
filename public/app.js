@@ -589,6 +589,15 @@ const mktIcone = (t) => (MKT_ICONES.find(([re]) => re.test(String(t || ''))) || 
 // foto própria (dos seus produtos/obras), guardada só neste navegador
 let MKT_FOTO = null;
 const mktCarregarFoto = (url) => new Promise((ok) => { if (!url) { MKT_FOTO = null; return ok(null); } const im = new Image(); im.onload = () => { MKT_FOTO = im; ok(im); }; im.onerror = () => { MKT_FOTO = null; ok(null); }; im.src = url; });
+// biblioteca de fotos por setor (guardada neste navegador): a peça usa a foto do setor que está na busca
+const mktFotosLer = () => { try { return JSON.parse(localStorage.getItem('mktFotos') || '[]'); } catch { return []; } };
+const mktFotosGravar = (l) => { try { localStorage.setItem('mktFotos', JSON.stringify(l)); return true; } catch { return false; } };
+const mktSemAc = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const mktFotoDoSetor = (o) => {
+  const l = mktFotosLer(); if (o.fotoSetor === '__nenhuma') return null; if (o.fotoSetor) return l.find((x) => x.nome === o.fotoSetor) || null;
+  const txt = mktSemAc(`${o.dados?.rotulo || ''} ${o.q || ''}`);
+  return l.find((x) => mktSemAc(x.nome).split(/[\s,\/-]+/).filter((w) => w.length >= 4).some((w) => txt.includes(w.slice(0, 6)))) || null;
+};
 const mktFotoSalva = () => { try { return localStorage.getItem('mktFoto') || ''; } catch { return ''; } };
 const mktFontes = async () => { try { await MKT_LOGO.decode(); } catch { /* sem logo */ } try { await Promise.all([document.fonts.load('800 60px Inter'), document.fonts.load('600 30px Inter'), document.fonts.load('60px bootstrap-icons', '')]); } catch { /* fonte do sistema */ } if (!MKT_FOTO && mktFotoSalva()) await mktCarregarFoto(mktFotoSalva()); };
 
@@ -808,7 +817,7 @@ function mktPainel(cv, o, t) {
   // fundo azul-marinho com brilhos dourados
   const g = ctx.createLinearGradient(0, 0, W * 0.6, H); g.addColorStop(0, '#0a2352'); g.addColorStop(0.5, '#071a3e'); g.addColorStop(1, '#030b1f'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   for (const [cx, cy, r, a] of [[W * 0.95, H * 0.2 + Math.sin(mov) * 10, 420, 0.16], [W * 0.02, H * 0.78, 360, 0.12]]) { const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, r); rg.addColorStop(0, `rgba(245,184,28,${a})`); rg.addColorStop(1, 'rgba(245,184,28,0)'); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H); }
-  ctx.save(); ctx.strokeStyle = dourado(0, 0, W, H); ctx.lineWidth = 6; mktRet(ctx, 14, 14, W - 28, H - 28, 34); ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.shadowColor = 'rgba(245,184,28,.7)'; ctx.shadowBlur = 26; ctx.strokeStyle = dourado(0, 0, W, H); ctx.lineWidth = 6; mktRet(ctx, 14, 14, W - 28, H - 28, 34); ctx.stroke(); ctx.restore();
   let seq = 0;
   const entra = (fn) => { const ini = 0.3 + seq++ * 0.45, p = t == null ? 1 : Math.min(1, Math.max(0, (t - ini) / 0.55)), e = 1 - (1 - p) ** 3; ctx.save(); ctx.globalAlpha = p; ctx.translate(0, (1 - e) * 36); fn(e); ctx.restore(); };
   const txt = (s, x, y, cor, al = 'left') => { ctx.fillStyle = cor; ctx.textAlign = al; ctx.fillText(s, x, y); ctx.textAlign = 'left'; };
@@ -841,7 +850,8 @@ function mktPainel(cv, o, t) {
     const foto = o.usarFoto !== false ? (o.foto || MKT_FOTO) : null;
     if (foto) { const k = Math.max(wHero / foto.width, (alturaHero - 20) / foto.height), fw = foto.width * k, fh = foto.height * k; ctx.drawImage(foto, xHero + (wHero - fw) / 2, y + (alturaHero - 20 - fh) / 2, fw, fh); }
     else { const gg = ctx.createLinearGradient(xHero, y, xHero + wHero, y + alturaHero); gg.addColorStop(0, '#12326d'); gg.addColorStop(1, '#0a1d44'); ctx.fillStyle = gg; ctx.fillRect(xHero, y, wHero, alturaHero); ctx.fillStyle = dourado(xHero, y, xHero + wHero, y + alturaHero); ctx.globalAlpha = 0.9; ctx.font = `${Math.round(wHero * 0.7)}px bootstrap-icons`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(mktIcone([D.rotulo, o.q, ...(D.exemplos || []).slice(0, 3).map((x) => x.objeto)].join(' ')), xHero + wHero / 2, y + (alturaHero - 20) / 2); }
-    ctx.restore(); ctx.save(); ctx.strokeStyle = dourado(xHero, y, xHero + wHero, y + alturaHero); ctx.lineWidth = 4; mktRet(ctx, xHero, y, wHero, alturaHero - 20, 30); ctx.stroke(); ctx.restore();
+    const fd = ctx.createLinearGradient(xHero, 0, xHero + wHero * 0.35, 0); fd.addColorStop(0, 'rgba(7,26,62,.95)'); fd.addColorStop(1, 'rgba(7,26,62,0)'); ctx.fillStyle = fd; ctx.fillRect(xHero, y, wHero * 0.35, alturaHero);
+    ctx.restore(); ctx.save(); ctx.shadowColor = 'rgba(245,184,28,.6)'; ctx.shadowBlur = 22; ctx.strokeStyle = dourado(xHero, y, xHero + wHero, y + alturaHero); ctx.lineWidth = 4; mktRet(ctx, xHero, y, wHero, alturaHero - 20, 30); ctx.stroke(); ctx.restore();
   });
   y += alturaHero + 14;
   // 3) licitações (as maiores com valor), que cabem no espaço
@@ -851,7 +861,7 @@ function mktPainel(cv, o, t) {
   const lista = (D.exemplos || []).filter((x) => x.valor > 0).slice(0, n);
   const soma = lista.reduce((a, x) => a + (Number(x.valor) || 0), 0), reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   entra((e) => {
-    ctx.fillStyle = dourado(P, y, W - P, y + hBanda); mktRet(ctx, P, y, LW, hBanda, 36); ctx.fill();
+    ctx.save(); ctx.shadowColor = 'rgba(245,184,28,.55)'; ctx.shadowBlur = 30; ctx.fillStyle = dourado(P, y, W - P, y + hBanda); mktRet(ctx, P, y, LW, hBanda, 36); ctx.fill(); ctx.restore();
     const uf = D.uf, nome = uf ? `${MKT_UFS[uf] || uf} (${uf})` : 'BRASIL';
     pino(P + 52, y + hBanda / 2, 30, '#0b1b3a');
     ctx.save(); ctx.fillStyle = '#0b1b3a'; const wEsq = LW * 0.40; const zn = cabe(nome.toUpperCase(), 800, 46, wEsq - 100, 24, true); txt(nome.toUpperCase(), P + 100, y + hBanda / 2 + zn * 0.34, '#0b1b3a'); ctx.restore();
@@ -862,19 +872,21 @@ function mktPainel(cv, o, t) {
   y += hBanda + 18;
   for (const x of lista) {
     entra(() => {
-      ctx.save(); ctx.fillStyle = 'rgba(8,27,66,.88)'; mktRet(ctx, P, y, LW, rowH, 30); ctx.fill(); ctx.strokeStyle = dourado(P, y, W - P, y + rowH); ctx.lineWidth = 3.5; ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.fillStyle = 'rgba(8,27,66,.88)'; mktRet(ctx, P, y, LW, rowH, 30); ctx.fill(); ctx.shadowColor = 'rgba(245,184,28,.6)'; ctx.shadowBlur = 20; ctx.strokeStyle = dourado(P, y, W - P, y + rowH); ctx.lineWidth = 3.5; ctx.stroke(); ctx.restore();
       pino(P + 48, y + rowH / 2 - 4, 26, '#f5b81c');
       const v = reais(x.valor), wv = Math.min(LW * 0.4, 330); fonte(800, 34); const zv = cabe(v, 800, 34, wv - 36, 18);
       const wPill = Math.min(wv, ctx.measureText(v).width + 44); ctx.fillStyle = dourado(W - P - wPill - 20, y, W - P - 20, y + rowH); mktRet(ctx, W - P - wPill - 20, y + rowH / 2 - 30, wPill, 60, 30); ctx.fill(); txt(v, W - P - 20 - wPill / 2, y + rowH / 2 + zv * 0.35, '#0b1b3a', 'center');
       const xt = P + 94, lt = W - P - wPill - 20 - 24 - xt; const cid = `${mktCidade(x).replace('/', ' – ')}`; const zc = cabe(cid, 800, story ? 40 : 36, lt, 22); txt(cid, xt, y + rowH / 2 - 6, '#ffffff');
-      fonte(500, story ? 26 : 23); txt(mktLinhas(ctx, mktCurto(x.objeto, 80), lt, 1)[0] || '', xt, y + rowH / 2 + 26 + (zc > 36 ? 2 : 0), 'rgba(255,255,255,.78)');
+      fonte(500, story ? 26 : 23); const ic = mktIcone(x.objeto), dx = ic ? 40 : 0;
+      if (ic) { ctx.save(); ctx.fillStyle = '#f5b81c'; ctx.font = `${story ? 30 : 27}px bootstrap-icons`; ctx.textBaseline = 'middle'; ctx.fillText(ic, xt, y + rowH / 2 + 19); ctx.restore(); }
+      txt(mktLinhas(ctx, mktCurto(x.objeto, 80), lt - dx, 1)[0] || '', xt + dx, y + rowH / 2 + 26 + (zc > 36 ? 2 : 0), 'rgba(255,255,255,.78)');
     });
     y += rowH + gap;
   }
   if (!lista.length) entra(() => { fonte(700, 34); txt('Nenhuma licitação com valor estimado nesta busca.', P, y + 60, 'rgba(255,255,255,.75)'); });
   // 4) chamada para ação
   entra(() => {
-    ctx.save(); ctx.fillStyle = 'rgba(8,27,66,.9)'; mktRet(ctx, P, yCta, LW, hCta, 36); ctx.fill(); ctx.strokeStyle = dourado(P, yCta, W - P, yCta + hCta); ctx.lineWidth = 4; ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.fillStyle = 'rgba(8,27,66,.9)'; mktRet(ctx, P, yCta, LW, hCta, 36); ctx.fill(); ctx.shadowColor = 'rgba(245,184,28,.6)'; ctx.shadowBlur = 24; ctx.strokeStyle = dourado(P, yCta, W - P, yCta + hCta); ctx.lineWidth = 4; ctx.stroke(); ctx.restore();
     // balão de conversa
     ctx.save(); ctx.strokeStyle = '#f5b81c'; ctx.lineWidth = 7; mktRet(ctx, P + 34, yCta + 52, 100, 78, 26); ctx.stroke(); ctx.beginPath(); ctx.moveTo(P + 60, yCta + 130); ctx.lineTo(P + 52, yCta + 156); ctx.lineTo(P + 88, yCta + 132); ctx.stroke(); ctx.fillStyle = '#f5b81c'; for (const dx of [58, 84, 110]) { ctx.beginPath(); ctx.arc(P + 34 + dx - 8, yCta + 91, 6.5, 0, Math.PI * 2); ctx.fill(); } ctx.restore();
     const xc = P + 170, lc = LW - 170 - 30; const cham = o.chamada || MKT_CHAMADA.painel; cabe(cham, 800, 40, lc, 26); const l1 = mktLinhas(ctx, cham, lc, 1)[0]; let yy = yCta + 66; txt(l1, xc, yy, '#ffffff');
@@ -971,10 +983,10 @@ async function pgMarketing(params) {
         <div class="col-6"><label class="form-label small mb-1">Formato</label><select class="form-select form-select-sm" name="formato">${Object.entries(MKT_FORMATOS).map(([k, f]) => `<option value="${k}" ${k === o.formato ? 'selected' : ''}>${f[2]}</option>`).join('')}</select></div>
         <div class="col-12"><label class="form-label small mb-1">Cores</label><div class="d-flex gap-2">${Object.entries(MKT_TEMAS).map(([k, t]) => `<button type="button" class="mkt-tema ${k === o.tema ? 'ativo' : ''}" data-tema="${k}" style="background:linear-gradient(135deg,${t.fundo[0]},${t.fundo[1]})" title="${k}"><span style="background:${t.destaque}"></span></button>`).join('')}</div></div>
         <div class="col-12"><label class="form-label small mb-1">Foto dos seus produtos / obras (opcional)</label>
-          <div class="d-flex flex-wrap gap-2 align-items-center"><label class="btn btn-sm btn-ghost mb-0"><i class="bi bi-image"></i> Escolher foto<input type="file" accept="image/*" id="mktFotoArq" hidden></label>
+          <div class="d-flex flex-wrap gap-2 align-items-center"><select class="form-select form-select-sm" id="mktFotoSetor" style="max-width:220px" title="Foto do setor"></select><label class="btn btn-sm btn-ghost mb-0"><i class="bi bi-image"></i> Adicionar foto de um setor<input type="file" accept="image/*" id="mktFotoArq" hidden></label>
             <label class="small ms-2"><input type="checkbox" class="form-check-input me-1" id="mktUsarLogo" checked>logo GovImport</label>
             <span id="mktFotoInfo" class="small text-muted"></span></div>
-          <div class="form-text">Sem foto, a peça usa uma ilustração do produto/serviço (obra, saúde, alimentação, veículos…). Use fotos suas ou com direito de uso.</div></div>
+          <div class="form-text">Guarde uma foto para cada setor (obras, saúde, alimentação…): ao trocar a busca, a peça já usa a foto certa. Sem foto, a peça usa uma ilustração do produto/serviço (obra, saúde, alimentação, veículos…). Use fotos suas ou com direito de uso.</div></div>
         <div class="col-12"><label class="form-label small mb-1">Etiqueta do topo (opcional)</label><input class="form-control form-control-sm" name="titulo" maxlength="34" placeholder="padrão do modelo"></div>
         <div class="col-12"><label class="form-label small mb-1">Chamada</label><input class="form-control form-control-sm" name="chamada" maxlength="90" value=""></div>
         <div class="col-7"><label class="form-label small mb-1">Sua marca</label><input class="form-control form-control-sm" name="marca" maxlength="40" value="${esc(o.marca)}" placeholder="Nome da empresa"></div>
@@ -994,20 +1006,33 @@ async function pgMarketing(params) {
   $('#mktUsarLogo').checked = o.logo !== false;
   $('#mktUsarLogo').addEventListener('change', (e) => { o.logo = e.target.checked; desenhar(); });
   const fotoUi = () => {
-    $('#mktFotoInfo').innerHTML = MKT_FOTO ? `<label class="form-check-label"><input type="checkbox" class="form-check-input me-1" id="mktUsarFoto" ${o.usarFoto !== false ? 'checked' : ''}>usar a foto</label> · <a href="#" id="mktTirarFoto">remover</a>` : '';
-    $('#mktUsarFoto')?.addEventListener('change', (e) => { o.usarFoto = e.target.checked; desenhar(); });
-    $('#mktTirarFoto')?.addEventListener('click', (e) => { e.preventDefault(); try { localStorage.removeItem('mktFoto'); } catch { /* */ } MKT_FOTO = null; fotoUi(); desenhar(); });
+    const l = mktFotosLer(), auto = mktFotoDoSetor({ ...o, fotoSetor: '' });
+    $('#mktFotoSetor').innerHTML = `<option value="">Automática${auto ? ` (${esc(auto.nome)})` : ''}</option>${l.map((x) => `<option value="${esc(x.nome)}" ${o.fotoSetor === x.nome ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}<option value="__nenhuma" ${o.fotoSetor === '__nenhuma' ? 'selected' : ''}>Sem foto (ilustração)</option>`;
+    const atual = mktFotoDoSetor(o);
+    $('#mktFotoInfo').innerHTML = atual ? `<a href="#" id="mktTirarFoto">apagar "${esc(atual.nome)}"</a>` : '';
+    $('#mktTirarFoto')?.addEventListener('click', async (e) => { e.preventDefault(); mktFotosGravar(mktFotosLer().filter((x) => x.nome !== atual.nome)); if (o.fotoSetor === atual.nome) o.fotoSetor = ''; await aplicarFoto(); fotoUi(); desenhar(); });
   };
+  // carrega no desenho a foto do setor escolhida (ou a única foto antiga, se não houver biblioteca)
+  const aplicarFoto = async () => {
+    const f1 = mktFotoDoSetor(o);
+    if (f1) await mktCarregarFoto(f1.dado); else if (o.fotoSetor === '__nenhuma') await mktCarregarFoto(null); else await mktCarregarFoto(mktFosAntiga());
+    o.usarFoto = o.fotoSetor !== '__nenhuma';
+  };
+  const mktFosAntiga = () => (mktFotosLer().length ? '' : mktFotoSalva());
+  $('#mktFotoSetor').addEventListener('change', async (e) => { o.fotoSetor = e.target.value; await aplicarFoto(); fotoUi(); desenhar(); });
   $('#mktFotoArq').addEventListener('change', async (e) => {
     const arq = e.target.files?.[0]; if (!arq) return;
+    const nome = (prompt('Para qual setor é esta foto? (ex.: Pavimentação asfáltica, Material hospitalar)', o.dados?.rotulo || o.q || '') || '').trim().slice(0, 60);
+    if (!nome) { e.target.value = ''; return; }
     // reduz para 1080 px de largura (JPEG) antes de guardar
     const url = URL.createObjectURL(arq); const im = await mktCarregarFoto(url); URL.revokeObjectURL(url);
     if (!im) { toast('Não consegui abrir essa imagem.'); return; }
     const c2 = document.createElement('canvas'), k = Math.min(1, 1080 / im.width); c2.width = Math.round(im.width * k); c2.height = Math.round(im.height * k);
     c2.getContext('2d').drawImage(im, 0, 0, c2.width, c2.height);
-    const dado = c2.toDataURL('image/jpeg', 0.82); await mktCarregarFoto(dado);
-    try { localStorage.setItem('mktFoto', dado); } catch { toast('Foto usada agora, mas não coube para guardar neste navegador.'); }
-    o.usarFoto = true; fotoUi(); desenhar(); e.target.value = '';
+    const dado = c2.toDataURL('image/jpeg', 0.8);
+    const l = mktFotosLer().filter((x) => mktSemAc(x.nome) !== mktSemAc(nome)); l.push({ nome, dado });
+    if (!mktFotosGravar(l) && !(l.length > 1 && mktFotosGravar(l.slice(1)))) toast('Foto usada agora, mas não coube para guardar neste navegador: apague alguma foto antiga.');
+    o.fotoSetor = nome; await aplicarFoto(); fotoUi(); desenhar(); e.target.value = '';
   });
   // cada modelo tem a sua chamada padrão; o que o usuário escrever fica guardado só para aquele modelo
   const acertarChamada = () => { o.chamada = o.chamadas[o.modelo] || MKT_CHAMADA[o.modelo]; f.chamada.value = o.chamada; f.chamada.placeholder = MKT_CHAMADA[o.modelo]; };
@@ -1027,7 +1052,7 @@ async function pgMarketing(params) {
       o.lic = lista.find((x) => x.id === (o.licId || sel.value)) || lista[0] || null;
       $('#mktInfo').textContent = `${fmtNum(o.dados.total)} licitações abertas encontradas`;
     } catch (e) { $('#mktInfo').textContent = e.message; }
-    desenhar();
+    await aplicarFoto(); fotoUi(); desenhar();
   };
   f.addEventListener('click', (e) => {
     const m = e.target.closest('[data-modelo]'), t = e.target.closest('[data-tema]');
