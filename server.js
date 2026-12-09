@@ -64,7 +64,7 @@ app.use(auth.carregarUsuario);
 // O administrador liga/desliga em Administração. CADASTRO_ABERTO=1 força o modo aberto (testes locais).
 const modoPrivado = () => process.env.CADASTRO_ABERTO !== '1' && getConfig('modo_privado') !== '0'
   && !!db.prepare('SELECT 1 FROM usuarios LIMIT 1').get(); // sem nenhum usuário, o primeiro cadastro (administrador) é permitido
-const LIVRES_SEM_LOGIN = new Set(['/api/meta', '/api/health', '/api/login', '/api/logout', '/api/me', '/api/cadastro',
+const LIVRES_SEM_LOGIN = new Set(['/api/govimport/mercado', '/api/meta', '/api/health', '/api/login', '/api/logout', '/api/me', '/api/cadastro',
   '/api/senha/esqueci', '/api/senha/redefinir', '/api/descadastrar']);
 app.use((req, res, next) => {
   if (req.usuario || !req.path.startsWith('/api/') || LIVRES_SEM_LOGIN.has(req.path) || !modoPrivado()) return next();
@@ -544,6 +544,8 @@ app.delete('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marke
 /* ---------- Importação: empresas que vendem ao governo produtos importáveis ---------- */
 app.get('/api/importacao/empresas', ...admin(async (req, res) => res.json(await importacao.empresas({ uf: String(req.query.uf || ''), produto: String(req.query.produto || ''), status: String(req.query.status || ''),
   q: String(req.query.q || '').slice(0, 80), ocultarImportadoras: req.query.todas !== '1', meses: Number(req.query.meses) || 12, ordem: String(req.query.ordem || 'mesa'), excluidas: req.query.excluidas === '1', favoritas: req.query.favoritas === '1' }))));
+// números do mercado para o site público da GovImport (sem login; só totais)
+app.get('/api/govimport/mercado', wrap(async (req, res) => res.json(await importacao.mercadoPublico())));
 app.get('/api/importacao/catalogo', ...admin(async (req, res) => res.json(await importacao.catalogo())));
 app.get('/api/importacao/sugestoes', ...admin((req, res) => res.json(importacao.sugestoes({ forcar: req.query.forcar === '1' }))));
 app.post('/api/importacao/sugestoes/ignorar', ...admin((req, res) => res.json(importacao.ignorarSugestao(String(req.body?.chave || ''), req.body?.ignorar !== false))));
