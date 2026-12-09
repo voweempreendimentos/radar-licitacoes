@@ -470,6 +470,8 @@ app.get('/api/clientes', ...meu((req, res) => res.json(clientes.listar(req.usuar
 app.post('/api/clientes', ...meu((req, res) => res.status(201).json(clientes.criar(req.usuario.id, req.body || {}))));
 app.put('/api/clientes/:id/radar-auto', ...meu((req, res) => res.json(radarAuto.configurar(req.usuario.id, req.params.id, req.body || {}))));
 app.get('/api/clientes/:id/radar-auto', ...meu((req, res) => res.json(radarAuto.estadoCliente(req.usuario.id, req.params.id))));
+// Radar por CNPJ: lê a empresa na Receita e monta o radar do ramo dela (mensagem pronta para o WhatsApp)
+app.get('/api/radar/cnpj', auth.exigirLogin, wrap(async (req, res) => { const { radarPorCnpj } = await import('./lib/radar-cnpj.js'); res.json(await radarPorCnpj(req.query.cnpj, { uf: String(req.query.uf || '').toUpperCase().slice(0, 2) })); }));
 app.get('/api/radar/fila', ...meu((req, res) => res.json(radarAuto.fila(req.usuario.id))));
 app.post('/api/radar/fila/:id/feito', ...meu((req, res) => res.json(radarAuto.feito(req.usuario.id, req.params.id, req.body?.descartar === true))));
 app.post('/api/clientes/:id/radar/email', auth.exigirLogin, async (req, res) => { try {

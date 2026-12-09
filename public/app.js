@@ -1503,6 +1503,16 @@ async function pgAlertas(params) {
   const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
   const podeWpp = USUARIO.planoInfo.whatsapp;
   $('#corpo').innerHTML = `
+    <div class="filters mb-3" id="radarCnpj">
+      <div class="fw-semibold mb-1" style="color:var(--ink)"><i class="bi bi-whatsapp text-success"></i> Radar por CNPJ</div>
+      <div class="small text-muted mb-2">Digite o CNPJ da empresa: o sistema descobre o ramo dela e acha as licitações abertas. Você confere e manda pelo WhatsApp.</div>
+      <div class="row g-2">
+        <div class="col-lg-4"><input class="form-control" id="rcCnpj" inputmode="numeric" placeholder="CNPJ (ex.: 00.000.000/0001-00)"></div>
+        <div class="col-6 col-lg-3"><select class="form-select" id="rcUf"><option value="">Estado da empresa</option><option value="BR">Brasil todo</option>${META.ufs.map((u) => `<option value="${u}">${u}</option>`).join('')}</select></div>
+        <div class="col-6 col-lg-2"><button class="btn btn-primary w-100" id="rcBuscar" type="button"><i class="bi bi-search"></i> Buscar</button></div>
+      </div>
+      <div id="rcRes" class="mt-3"></div>
+    </div>
     <form class="filters" id="fAlerta">
       <div class="fw-semibold mb-2" style="color:var(--ink)">Novo alerta</div>
       <div class="row g-2">
@@ -1532,6 +1542,36 @@ async function pgAlertas(params) {
     <h2 class="section-title">Meus alertas <span class="small text-muted fw-normal" id="qtdAlertas"></span></h2><div id="listaAlertas">${loading(80)}</div>`;
   const filaRadar = async () => { const l = await api('/api/radar/fila').catch(() => []), el = $('#radarFilaGeral'); if (!el) return; el.innerHTML = l.length ? `<div class="panel p-3 mb-3"><div class="fw-semibold mb-2"><i class="bi bi-broadcast"></i> Radares da semana prontos para enviar (${l.length})</div>${radarFilaHtml(l)}</div>` : ''; if (l.length) radarFilaLigar(el, l, filaRadar); };
   filaRadar();
+  // Radar por CNPJ: busca a empresa e as licitações do ramo; mostra a mensagem para conferir e abre o WhatsApp
+  (() => {
+    const cnpj = $('#rcCnpj'), res = $('#rcRes');
+    cnpj.addEventListener('input', () => { const d = cnpj.value.replace(/\D/g, '').slice(0, 14); cnpj.value = d.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2'); });
+    const buscar = async () => {
+      const bt = $('#rcBuscar'), html = bt.innerHTML; bt.disabled = true; bt.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Buscando…'; res.innerHTML = '';
+      try {
+        const r = await api('/api/radar/cnpj?' + new URLSearchParams({ cnpj: cnpj.value, uf: $('#rcUf').value }));
+        const e = r.empresa;
+        const quem = e ? `<div class="mb-2"><b>${esc(e.fantasia || e.razao)}</b> <span class="text-muted small">${esc(e.razao && e.fantasia ? e.razao + ' · ' : '')}${esc(e.cidade)}/${esc(e.uf)} · ${esc(e.atividade)}${e.situacao && !/ativa/i.test(e.situacao) ? ` · <span class="text-danger">${esc(e.situacao)}</span>` : ''}</span></div>` : '';
+        if (!r.ok) { res.innerHTML = `${quem}<div class="alert alert-warning mb-0">${esc(r.motivo)}</div>`; return; }
+        res.innerHTML = `${quem}<div class="small mb-2">Ramo: <b>${esc(r.ramos.join(' / '))}</b> · ${fmtNum(r.total)} licitações abertas${r.uf === 'BR' ? ' no Brasil' : ` em ${esc(r.uf)}`}</div>
+          <ul class="small ps-3 mb-2">${r.itens.slice(0, 5).map((x) => `<li>${esc(String(x.objeto || '').slice(0, 110))} — ${esc(x.municipio)}/${esc(x.uf)}${x.valor ? ` · ${esc(fmtMoeda(x.valor))}` : ''}</li>`).join('')}</ul>
+          <label class="form-label small mb-1">Mensagem (pode editar antes de enviar)</label>
+          <textarea class="form-control form-control-sm mb-2" rows="9" id="rcTexto">${esc(r.texto)}</textarea>
+          <div class="row g-2 align-items-center"><div class="col-sm-5"><input class="form-control" id="rcTel" inputmode="tel" placeholder="WhatsApp com DDD" value="${esc(r.telefone || radarTelSalvo())}"></div>
+            <div class="col-auto"><button class="btn btn-success" id="rcWpp" type="button"><i class="bi bi-whatsapp"></i> Enviar pelo WhatsApp</button></div>
+            <div class="col-auto"><button class="btn btn-ghost" id="rcCopiar" type="button"><i class="bi bi-clipboard"></i> Copiar</button></div></div>
+          <div class="form-text">${r.telefone ? 'Telefone tirado da Receita: confira se é o WhatsApp certo.' : 'A Receita não tem celular desta empresa: digite o WhatsApp.'}</div>`;
+        $('#rcWpp').addEventListener('click', () => {
+          const num = radarNumero($('#rcTel').value); if (!num) { toast('Digite o WhatsApp com DDD (10 ou 11 números)'); return; }
+          try { localStorage.setItem('radarTesteTel', num); } catch { /* sem armazenamento */ }
+          abrirWhats(linkWhats(num, $('#rcTexto').value, modoWhats()), modoWhats());
+        });
+        $('#rcCopiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#rcTexto').value); toast('Mensagem copiada'); } catch { $('#rcTexto').select(); document.execCommand('copy'); } });
+      } catch (err) { res.innerHTML = `<div class="alert alert-danger mb-0">${esc(err.message)}</div>`; } finally { bt.disabled = false; bt.innerHTML = html; }
+    };
+    $('#rcBuscar').addEventListener('click', buscar);
+    cnpj.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); buscar(); } });
+  })();
 
   const viva = paginaViva();
   api('/api/clientes').then((cs) => { const sel = $('#cCliente'); if (sel) sel.insertAdjacentHTML('beforeend', (cs.clientes || cs || []).filter((c) => c.status !== 'encerrado').map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')); }).catch(() => {});
