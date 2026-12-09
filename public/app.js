@@ -47,7 +47,6 @@ function renderUserArea() {
   $('#menuAdmin').classList.toggle('d-none', !USUARIO?.admin);
   $('#menuProsp')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#menuFunil')?.classList.toggle('d-none', !USUARIO?.admin);
-  $('#menuClientes')?.classList.toggle('d-none', !!USUARIO?.admin); // no admin, "Funil de vendas" já tem a aba Clientes dentro
   $('#menuMkt')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#menuImp')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#userArea').innerHTML = USUARIO
@@ -5183,7 +5182,7 @@ function router() {
     rota = 'entrar';
   }
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
-  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: USUARIO?.admin ? 'funil' : 'clientes', clientes: USUARIO?.admin ? 'funil' : 'clientes', agenda: 'agenda', produtos: 'orcamentos', planos: 'conta', vencendo: 'busca', perto: 'busca', estados: 'busca', modalidades: 'busca', preco: 'busca' }[rota] || rota)));
+  document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: 'clientes', agenda: 'agenda', produtos: 'orcamentos', planos: 'conta', vencendo: 'busca', perto: 'busca', estados: 'busca', modalidades: 'busca', preco: 'busca' }[rota] || rota)));
   bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
   bootstrap.Modal.getInstance('#detalheModal')?.hide();
   window.scrollTo(0, 0);

@@ -612,3 +612,5 @@ Desenvolvimento:
 
 ## v93 — Validação com contratos reais do PNCP (12 contratos, jun/2025)
 - Resultado: PDF do contrato lido em 11/12 (1 sem arquivo publicado); índice na cláusula em 7/12; data-base explícita ("orçamento estimado, em dd/mm/aaaa") em 5/12 e corrigidas 2 falhas (dígitos separados pelo PDF "0 2 /2025"; data depois de "orçamento estimado, em"). Os 3 de cláusula só com critério ("proposta" / "data da pesquisa de preços") continuam usando a abertura/publicação e avisam. VERSAO_LEITURA=4 (relê aos poucos).
+
+## v95 — Menu: "Clientes" voltou ao menu lateral, logo abaixo de "Funil de vendas" (os dois aparecem para o admin; a v87 tinha escondido Clientes).
