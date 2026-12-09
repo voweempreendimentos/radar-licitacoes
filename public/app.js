@@ -1401,11 +1401,16 @@ async function pgAlertas(params) {
       <div class="form-check mt-2"><input class="form-check-input" type="checkbox" name="desertas" id="cDesertas" ${params.desertas ? 'checked' : ''}>
         <label class="form-check-label" for="cDesertas">Avisar também <b>itens desertos ou fracassados</b> com essa palavra-chave
         <span class="text-muted small">— licitações que ficaram sem vencedor; o órgão costuma repetir e a concorrência é pequena</span></label></div>
+      <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+        <label class="small fw-semibold" for="cCliente"><i class="bi bi-people"></i> Cliente</label>
+        <select class="form-select form-select-sm" style="width:auto;max-width:280px" name="clienteId" id="cCliente"><option value="">Nenhum (só avisar para mim)</option></select>
+        <span class="text-muted small">— as licitações desse alerta entram sozinhas na lista de licitações do cliente (as que já estão abertas e as novas).</span></div>
       <div id="msgAlerta" class="mt-2"></div>
     </form>
     <h2 class="section-title">Meus alertas <span class="small text-muted fw-normal" id="qtdAlertas"></span></h2><div id="listaAlertas">${loading(80)}</div>`;
 
   const viva = paginaViva();
+  api('/api/clientes').then((cs) => { const sel = $('#cCliente'); if (sel) sel.insertAdjacentHTML('beforeend', (cs.clientes || cs || []).filter((c) => c.status !== 'encerrado').map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')); }).catch(() => {});
   const carregar = async () => {
     const list = await api('/api/alertas');
     if (!viva()) return;
@@ -1414,7 +1419,7 @@ async function pgAlertas(params) {
       <div class="d-flex align-items-center gap-3 p-3 ${i ? 'border-top' : ''}">
         <span class="ico tone-brand rounded-3 d-grid" style="width:38px;height:38px;place-items:center"><i class="bi bi-bell"></i></span>
         <div class="flex-grow-1"><div class="fw-semibold" style="color:var(--ink)">${esc(a.descricao)}</div>
-          <small class="text-muted">${a.desertas ? '<span class="chip chip-amber">+ desertas</span> ' : ''}${[a.por_email && 'E-mail', a.por_whatsapp && 'WhatsApp'].filter(Boolean).join(' e ')} · verificado ${fmtData(a.ultima_verificacao && a.ultima_verificacao + 'Z')}</small></div>
+          <small class="text-muted">${a.cliente_nome ? `<span class="chip chip-green"><i class="bi bi-people"></i> para o cliente ${esc(a.cliente_nome)}</span> ` : ''}${a.desertas ? '<span class="chip chip-amber">+ desertas</span> ' : ''}${[a.por_email && 'E-mail', a.por_whatsapp && 'WhatsApp'].filter(Boolean).join(' e ') || (a.cliente_nome ? 'sem aviso (só alimenta o cliente)' : '')} · verificado ${fmtData(a.ultima_verificacao && a.ultima_verificacao + 'Z')}</small></div>
         <a class="btn btn-sm btn-ghost" href="#busca?${new URLSearchParams({ q: a.q, uf: a.uf, modalidade: a.modalidade, valorMin: a.valor_min || '', valorMax: a.valor_max || '' })}">Ver</a>
         <button class="btn btn-sm btn-ghost text-danger" data-del="${a.id}" aria-label="Excluir"><i class="bi bi-trash"></i></button>
       </div>`).join('')}</div>` : vazio('bi-bell', 'Nenhum alerta ainda. Crie o primeiro acima.');
@@ -1427,9 +1432,9 @@ async function pgAlertas(params) {
     e.preventDefault();
     const f = e.target, btn = e.submitter; btn.disabled = true;
     try {
-      const body = { q: f.q.value, uf: f.uf.value, modalidade: f.modalidade.value, valorMin: f.valorMin.value, valorMax: f.valorMax.value, porEmail: f.porEmail.checked, porWhatsapp: f.porWhatsapp.checked, desertas: f.desertas.checked };
+      const body = { q: f.q.value, uf: f.uf.value, modalidade: f.modalidade.value, valorMin: f.valorMin.value, valorMax: f.valorMax.value, porEmail: f.porEmail.checked, porWhatsapp: f.porWhatsapp.checked, desertas: f.desertas.checked, clienteId: f.clienteId.value };
       const a = await api('/api/alertas', { method: 'POST', body });
-      $('#msgAlerta').innerHTML = `<div class="alert alert-success mb-0">Alerta criado. Hoje há ${fmtNum(a.abertasAgora)} licitações abertas com esses filtros; você receberá as <b>novas</b>${body.desertas ? ' e os itens que ficarem desertos ou fracassados' : ''}.</div>`;
+      $('#msgAlerta').innerHTML = `<div class="alert alert-success mb-0">Alerta criado. Hoje há ${fmtNum(a.abertasAgora)} licitações abertas com esses filtros${a.nocliente ? `; <b>${fmtNum(a.nocliente)}</b> já entraram na lista do cliente${a.abertasAgora > a.nocliente ? ' (limite de 200 de uma vez: use filtros mais específicos para listas menores)' : ''}` : ''}; você receberá as <b>novas</b>${body.desertas ? ' e os itens que ficarem desertos ou fracassados' : ''}.</div>`;
       carregar();
     } catch (err) { $('#msgAlerta').innerHTML = erro(err.message); } finally { btn.disabled = false; }
   });

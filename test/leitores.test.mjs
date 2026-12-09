@@ -929,3 +929,23 @@ test('reequilíbrio: data-base em cláusulas reais de contratos do PNCP', async 
   assert.equal(detectarDataBase('reajustado a partir da apresentação da proposta no procedimento de contratação').baseTipo, 'proposta');
   assert.equal(detectarDataBase('contado da data do orçamento estimado, ou seja, a data da pesquisa constante no Mapa Comparativo de Preços').base, null);
 });
+
+test('alerta de cliente: as licitações que batem entram na lista do cliente, sem exigir e-mail', async () => {
+  const { db } = await import('../lib/db.js');
+  const al = await import('../lib/alertas.js');
+  const ag = await import('../lib/agenda.js');
+  const u = db.prepare("INSERT INTO usuarios (email, nome, senha_hash, plano) VALUES ('alerta-cliente@teste.local', 'T', 'x', 'pro')").run();
+  const uid = Number(u.lastInsertRowid);
+  const c = Number(db.prepare("INSERT INTO clientes (usuario_id, nome, status) VALUES (?, 'CLIENTE X', 'ativo')").run(uid).lastInsertRowid);
+  const dados = { id: 'T-1', objeto: 'Aquisição de widget exclusivo para teste', orgao: 'Órgão', municipio: 'Cidade', uf: 'SC', modalidade: 'Pregão', valor: 1000 };
+  db.prepare('INSERT INTO licitacoes (id, uf, ibge, municipio, modalidade_id, objeto, orgao, publicacao, encerramento, valor, dados, sync_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run('T-1', 'SC', '1', 'Cidade', '8', dados.objeto, 'Órgão', '2026-12-01', '2027-12-01', 1000, JSON.stringify(dados), 'x');
+  try {
+    const r = al.criar({ id: uid, plano: 'pro' }, { uf: 'SC', modalidade: '8', valorMin: 999, valorMax: 1001, porEmail: false, clienteId: c });
+    assert.equal(r.nocliente, 1);
+    assert.equal(ag.doCliente(uid, c).length, 1);
+    assert.throws(() => al.criar({ id: uid, plano: 'pro' }, { uf: 'SC', valorMin: 999, valorMax: 1001, porEmail: false }), /Escolha/);
+  } finally {
+    db.prepare('DELETE FROM licitacoes WHERE id = ?').run('T-1'); db.prepare('DELETE FROM usuarios WHERE id = ?').run(uid);
+  }
+});
