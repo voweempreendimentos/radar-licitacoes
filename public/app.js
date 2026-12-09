@@ -49,6 +49,7 @@ function renderUserArea() {
   $('#menuFunil')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#menuMkt')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#menuImp')?.classList.toggle('d-none', !USUARIO?.admin);
+  $('#menuCaronas')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#userArea').innerHTML = USUARIO
     ? `<div class="dropdown">
         <button class="user-btn" data-bs-toggle="dropdown" aria-label="Menu da conta"><span class="avatar">${esc(USUARIO.nome.trim()[0]?.toUpperCase() || '?')}</span>
@@ -4780,6 +4781,61 @@ const IMP_STATUS = { novo: 'Novo', contatado: 'Contatado', respondeu: 'Respondeu
 const impAbas = (ativa) => `<ul class="nav nav-pills mb-3 gap-1"><li class="nav-item"><a class="nav-link ${ativa === 'empresas' ? 'active' : ''}" href="#importacao"><i class="bi bi-building"></i> Empresas</a></li><li class="nav-item"><a class="nav-link ${ativa === 'produtos' ? 'active' : ''}" href="#importacao?aba=produtos"><i class="bi bi-box-seam"></i> Produtos e fornecedores</a></li></ul>`;
 const impUsd = (v) => (v == null ? '—' : `US$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 
+/* ---------- Caronas: atas de registro de preços que aceitam adesão ---------- */
+async function pgCaronas(params) {
+  const viva = paginaViva();
+  view.innerHTML = `${cabecalho('Caronas (adesão a ata)', 'Atas de registro de preços do PNCP em que o órgão gerenciador <b>aceita adesão</b> de outros órgãos (art. 86 da Lei 14.133/2021). Abra uma ata para ver o que a lei exige, as quantidades máximas por órgão e o modelo de pedido.')}<div id="corpo"></div>`;
+  if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Área restrita ao administrador.'); return; }
+  const f = { q: params.q || '', uf: params.uf || '', esfera: params.esfera || '', minDias: params.minDias ?? '30', ordem: params.ordem || 'novas', pagina: Number(params.pagina) || 1 };
+  $('#corpo').innerHTML = `
+    <form class="row g-2 mb-2" id="carForm">
+      <div class="col-12 col-md-4"><input class="form-control form-control-sm" name="q" value="${esc(f.q)}" placeholder="Produto ou serviço (ex.: pneu, medicamento, asfalto)"></div>
+      <div class="col-4 col-md-2"><select class="form-select form-select-sm" name="uf"><option value="">Brasil</option>${META.ufs.map((u) => `<option ${u === f.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+      <div class="col-4 col-md-2"><select class="form-select form-select-sm" name="esfera">${[['', 'Todas as esferas'], ['F', 'Federal'], ['E', 'Estadual'], ['M', 'Municipal']].map(([k, t]) => `<option value="${k}" ${k === f.esfera ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="col-4 col-md-2"><select class="form-select form-select-sm" name="minDias">${[['0', 'Qualquer vigência'], ['30', 'Vence em 30+ dias'], ['60', 'Vence em 60+ dias'], ['180', 'Vence em 180+ dias']].map(([k, t]) => `<option value="${k}" ${k === String(f.minDias) ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="col-6 col-md-1"><select class="form-select form-select-sm" name="ordem">${[['novas', 'Mais novas'], ['vence', 'Vencem antes'], ['valor', 'Maior valor']].map(([k, t]) => `<option value="${k}" ${k === f.ordem ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="col-6 col-md-1 d-grid"><button class="btn btn-primary btn-sm"><i class="bi bi-search"></i></button></div>
+    </form>
+    <div class="small text-muted mb-3" id="carBase"></div><div id="carLista"><div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm"></span> Procurando…</div></div>`;
+  $('#carForm').addEventListener('submit', (e) => { e.preventDefault(); const d = new FormData(e.target); location.hash = `#caronas?${new URLSearchParams({ q: d.get('q'), uf: d.get('uf'), esfera: d.get('esfera'), minDias: d.get('minDias'), ordem: d.get('ordem') })}`; });
+  let r; try { r = await api(`/api/caronas?${new URLSearchParams({ q: f.q, uf: f.uf, esfera: f.esfera, minDias: f.minDias, ordem: f.ordem, pagina: f.pagina })}`); } catch (e) { if (viva()) $('#carLista').innerHTML = erro(e.message); return; }
+  if (!viva()) return;
+  const b = r.base, pct = b.totalPaginas && b.rodando ? ` · lendo o PNCP (página ${fmtNum(b.paginaAtual)} de ${fmtNum(b.totalPaginas)})` : '';
+  $('#carBase').innerHTML = `${fmtNum(b.atas)} atas com adesão liberada já lidas${b.completa ? ` · base completa em ${new Date(b.completa).toLocaleDateString('pt-BR')}` : ' · a leitura do PNCP é gradual (começa pelas mais novas): volte mais tarde para ver mais'}${pct}${f.uf ? ` · estado só aparece nas ${fmtNum(b.classificadas)} já classificadas` : ''} <button class="btn btn-link btn-sm p-0 ms-2" id="carVarrer">ler o PNCP agora</button>`;
+  $('#carVarrer').onclick = async () => { await api('/api/caronas/varrer', { method: 'POST', body: {} }).catch(() => {}); toast('Leitura iniciada em segundo plano'); };
+  const cor = { verde: 'success', amarelo: 'warning', vermelho: 'danger' };
+  $('#carLista').innerHTML = r.atas.length ? `<div class="small text-muted mb-2">${fmtNum(r.total)} atas</div>${r.atas.map((a) => `
+    <div class="card mb-2 car-ata" data-id="${esc(a.id)}"><div class="card-body py-2">
+      <div class="d-flex flex-wrap justify-content-between gap-2">
+        <div><b>${esc(a.orgao)}</b> <span class="text-muted small">${esc([a.municipio, a.uf].filter(Boolean).join('/'))} ${a.esferaNome ? `· ${esc(a.esferaNome)}` : ''}</span></div>
+        <div><span class="badge text-bg-${a.restam <= 15 ? 'danger' : a.restam <= 60 ? 'warning' : 'success'}">vigente por ${fmtNum(a.restam)} dias</span> <span class="small text-muted">ata ${esc(a.numero)}/${a.ano}</span></div>
+      </div>
+      <div class="small mt-1">${esc(a.objeto.slice(0, 260))}${a.objeto.length > 260 ? '…' : ''}</div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center mt-1"><span class="small text-muted">${a.valor ? `Compra de ${fmtMoeda(a.valor)} · ` : ''}vigência até ${a.vigFim.split('-').reverse().join('/')}</span><button class="btn btn-sm btn-primary" data-abrir="${esc(a.id)}"><i class="bi bi-list-check"></i> Conferir a lei</button></div>
+      <div class="car-det mt-2 d-none"></div>
+    </div></div>`).join('')}
+    <div class="d-flex justify-content-between mt-3"><a class="btn btn-ghost btn-sm ${f.pagina <= 1 ? 'disabled' : ''}" href="#caronas?${new URLSearchParams({ ...f, pagina: f.pagina - 1 })}">‹ Anterior</a><span class="small text-muted">Página ${r.pagina} de ${r.paginas}</span><a class="btn btn-ghost btn-sm ${f.pagina >= r.paginas ? 'disabled' : ''}" href="#caronas?${new URLSearchParams({ ...f, pagina: f.pagina + 1 })}">Próxima ›</a></div>` : '<div class="alert alert-info">Nenhuma ata encontrada com esses filtros. A leitura do PNCP é gradual — tente "Qualquer vigência", tire o estado ou volte mais tarde.</div>';
+  $('#carLista').addEventListener('click', async (e) => {
+    const bt = e.target.closest('[data-abrir]'); if (!bt) return;
+    const card = bt.closest('.car-ata'), det = card.querySelector('.car-det');
+    if (!det.classList.contains('d-none')) { det.classList.add('d-none'); return; }
+    det.classList.remove('d-none'); det.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo a ata e os itens no PNCP…';
+    try {
+      const d = await api(`/api/caronas/detalhe?id=${encodeURIComponent(bt.dataset.abrir)}`), c = d.conferencia;
+      det.innerHTML = `
+        <div class="alert alert-${cor[c.cor]} py-2 small mb-2"><b>${c.impede ? 'Há impedimento legal para alguns órgãos' : c.cor === 'verde' ? 'Em condições de pedir adesão' : c.cor === 'amarelo' ? 'Vigência curta: aja rápido' : 'Vence em poucos dias'}</b> — ${esc(c.aviso)}</div>
+        <h6 class="mb-1">O que a lei diz sobre esta ata</h6>
+        <ul class="list-unstyled small mb-2">${c.checklist.map((x) => `<li class="mb-1"><i class="bi ${x.ok === true ? 'bi-check-circle-fill text-success' : x.ok === false ? 'bi-x-circle-fill text-danger' : 'bi-exclamation-circle-fill text-warning'}"></i> <b>${esc(x.titulo)}</b><div class="text-muted ms-4">${esc(x.detalhe)} <i>(${esc(x.base)})</i></div></li>`).join('')}</ul>
+        <h6 class="mb-1">O órgão que for aderir precisa</h6>
+        <ol class="small mb-2">${c.requisitos.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+        <h6 class="mb-1">Itens e quantidades máximas por órgão aderente (50%)</h6>
+        ${c.limites.length ? `<div class="table-responsive"><table class="table table-sm small mb-2"><thead><tr><th>#</th><th>Item</th><th class="text-end">Qtd. na ata</th><th class="text-end">Máx. por órgão</th><th class="text-end">Máx. total das adesões</th><th class="text-end">Unitário</th></tr></thead><tbody>${c.limites.slice(0, 40).map((l) => `<tr><td>${l.n}</td><td>${esc(l.descricao.slice(0, 110))}</td><td class="text-end">${fmtNum(l.quantidade)} ${esc(l.unidade)}</td><td class="text-end"><b>${fmtNum(l.maxPorOrgao)}</b></td><td class="text-end">${fmtNum(l.maxTotalAdesoes)}</td><td class="text-end">${l.unitario ? fmtMoeda(l.unitario) : '—'}</td></tr>`).join('')}</tbody></table></div>${c.limites.length > 40 ? `<div class="small text-muted mb-2">Mostrando 40 de ${c.limites.length} itens — veja todos no PNCP.</div>` : ''}` : '<div class="small text-muted mb-2">O PNCP não trouxe os itens desta compra. Confira no edital.</div>'}
+        <div class="d-flex flex-wrap gap-2"><a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="${esc(d.linkAta)}"><i class="bi bi-box-arrow-up-right"></i> Ata no PNCP</a><a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="${esc(d.linkCompra)}"><i class="bi bi-file-earmark-text"></i> Edital no PNCP</a>${d.linkSistema ? `<a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="${esc(d.linkSistema)}"><i class="bi bi-globe"></i> Plataforma de origem</a>` : ''}<button class="btn btn-sm btn-primary" data-pedido="${esc(d.id)}"><i class="bi bi-clipboard"></i> Copiar modelo de pedido de adesão</button></div>`;
+      det.querySelector('[data-pedido]').onclick = async () => { try { const t = await api(`/api/caronas/pedido?id=${encodeURIComponent(d.id)}`); await navigator.clipboard.writeText(t.texto); toast('Modelo copiado — ajuste os dados do seu órgão'); } catch (er) { toast(er.message, 'danger'); } };
+    } catch (er) { det.innerHTML = erro(er.message); }
+  });
+}
+
 async function pgImportacao(params) {
   view.innerHTML = `${cabecalho('Importação', 'Empresas que já vendem ao governo produtos que dá para trazer da China, e quanto elas deixam na mesa por não importar. Ofereça a sua assessoria com os números delas.')}<div id="abas"></div><div id="corpo">${loading(300)}</div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Área restrita ao administrador.'); return; }
@@ -5269,7 +5325,7 @@ async function impProdutos() {
 const rotas = {
   painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
-  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, marketing: pgMarketing, importacao: pgImportacao, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
+  conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, marketing: pgMarketing, importacao: pgImportacao, caronas: pgCaronas, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
 let navId = 0; // muda a cada troca de página: respostas atrasadas de uma página antiga são descartadas
 function router() {

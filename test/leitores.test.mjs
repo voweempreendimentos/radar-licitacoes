@@ -949,3 +949,17 @@ test('alerta de cliente: as licitações que batem entram na lista do cliente, s
     db.prepare('DELETE FROM licitacoes WHERE id = ?').run('T-1'); db.prepare('DELETE FROM usuarios WHERE id = ?').run(uid);
   }
 });
+
+test('carona: confere vigência, esfera e limites de 50% / dobro', async () => {
+  const { conferir } = await import('../lib/caronas.js');
+  const em = (d) => new Date(Date.now() + d * 86400_000).toISOString().slice(0, 10);
+  const ata = { vig_ini: em(-200), vig_fim: em(100), esfera: 'M' };
+  const c = conferir(ata, [{ n: 1, descricao: 'Pneu', unidade: 'Unidade', quantidade: 101, unitario: 10 }]);
+  assert.equal(c.cor, 'verde');
+  assert.equal(c.limites[0].maxPorOrgao, 50);
+  assert.equal(c.limites[0].maxTotalAdesoes, 202);
+  assert.equal(conferir({ ...ata, vig_fim: em(10) }).cor, 'vermelho');
+  assert.equal(conferir({ ...ata, vig_fim: em(40) }).cor, 'amarelo');
+  assert.equal(conferir(ata, [], { esferaAderente: 'F' }).impede, true, 'órgão federal não adere a ata municipal');
+  assert.equal(conferir({ ...ata, esfera: 'F' }, [], { esferaAderente: 'F' }).impede, false);
+});

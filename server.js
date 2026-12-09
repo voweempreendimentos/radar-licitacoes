@@ -33,6 +33,7 @@ const agenda = await import('./lib/agenda.js');
 const painel = await import('./lib/painel.js');
 const marketing = await import('./lib/marketing.js');
 const importacao = await import('./lib/importacao.js');
+const caronas = await import('./lib/caronas.js');
 const backup = await import('./lib/backup.js');
 const meta = await import('./lib/meta.js');
 const precos = await import('./lib/precos.js');
@@ -508,6 +509,11 @@ app.get('/api/clientes/:id/documentos/:did/arquivo', ...meu((req, res) => {
 const urlBase = (req) => process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
 const admin = (fn) => [auth.exigirAdmin, async (req, res) => { try { await fn(req, res); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } }];
 // Marketing: dados reais para os criativos
+app.get('/api/caronas', ...admin(async (req, res) => res.json(await caronas.listar({ q: String(req.query.q || '').slice(0, 100), uf: String(req.query.uf || ''), esfera: String(req.query.esfera || ''), minDias: req.query.minDias ?? 30, ordem: String(req.query.ordem || ''), pagina: req.query.pagina }))));
+app.get('/api/caronas/estado', ...admin((req, res) => res.json(caronas.estado())));
+app.post('/api/caronas/varrer', ...admin((req, res) => { caronas.varrer({ forcar: req.body?.forcar === true }).catch((e) => console.error('[caronas]', e.message)); res.status(202).json(caronas.estado()); }));
+app.get('/api/caronas/detalhe', ...admin(async (req, res) => res.json(await caronas.detalhe(String(req.query.id || ''), { esferaAderente: String(req.query.esfera || '') }))));
+app.get('/api/caronas/pedido', ...admin(async (req, res) => res.json({ texto: await caronas.pedido(String(req.query.id || ''), { orgao: String(req.query.orgao || '').slice(0, 150) || undefined, cnpj: String(req.query.cnpj || '').slice(0, 30) || undefined, responsavel: String(req.query.responsavel || '').slice(0, 150) || undefined, itens: String(req.query.itens || '').split(',').map(Number).filter(Boolean) }) })));
 app.get('/api/marketing/ramos', ...admin((req, res) => res.json(marketing.ramos())));
 app.get('/api/marketing/dados', ...admin((req, res) => res.json(marketing.dados({ ramo: req.query.ramo, q: String(req.query.q || '').slice(0, 80), uf: String(req.query.uf || ''), dias: req.query.dias, em: String(req.query.em || '') }))));
 app.get('/api/marketing/licitacao', ...admin((req, res) => res.json(marketing.licitacao(String(req.query.id || '')))));
@@ -690,6 +696,7 @@ app.listen(PORT, () => {
     prospeccao.verificarPropostas(40).catch((e) => console.error('[prospeccao] propostas', e.message));
     // reequilíbrio: alguns dias de contratos por hora (varre os últimos 40 meses aos poucos) e mantém os já achados em dia
     if (!process.env.REEQUILIBRIO_DESLIGADO) prospeccao.procurarReequilibrio().then(() => prospeccao.manterReequilibrio()).catch((e) => console.error('[reequilibrio]', e.message));
+    if (!process.env.CARONAS_DESLIGADAS) caronas.varrer().then(() => caronas.enriquecer(300)).catch((e) => console.error('[caronas]', e.message));
     const base = process.env.BASE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : `http://localhost:${process.env.PORT || 3000}`);
     prospeccao.envioAutomatico(base).catch((e) => console.error('[prospeccao] envio automático', e.message));
     importacao.envioAutomatico(base).catch((e) => console.error('[importacao] envio automático', e.message));
