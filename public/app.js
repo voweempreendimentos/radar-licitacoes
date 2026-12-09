@@ -172,7 +172,7 @@ async function irAoPregao(btn) {
   const aba = window.open('', '_blank'); // abre já, no clique, para o navegador não bloquear
   const html = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Pregão';
   try {
-    const { portal } = await api('/api/licitacao/portal?id=' + encodeURIComponent(btn.dataset.pregao));
+    const { portal } = await Promise.race([api('/api/licitacao/portal?id=' + encodeURIComponent(btn.dataset.pregao)), new Promise((_, rej) => setTimeout(() => rej(new Error('A consulta demorou. Tente de novo ou abra pelo botão PNCP.')), 14000))]);
     if (portal?.url) {
       if (aba) aba.location = portal.url; else window.open(portal.url, '_blank');
       toast(portal.exato ? `Abrindo ${portal.nome}` : `Abrindo ${portal.nome} (página inicial: o PNCP não informou o link direto desta licitação — procure pelo número do edital)`);
