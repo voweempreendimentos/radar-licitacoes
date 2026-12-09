@@ -71,6 +71,8 @@ footer img{height:54px;background:#fff;border-radius:10px;padding:6px}
 .lin em{font-style:normal;font-weight:700;text-align:right;color:#fff}
 .lin small{display:block;color:#aab3de;font-size:12px}
 .mg{display:inline-block;margin-left:8px;background:var(--gold);color:#1a1405;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:800}
+.geral{display:grid;gap:16px;grid-template-columns:1.4fr 1fr;margin-bottom:16px}.geral div{background:linear-gradient(135deg,rgba(196,161,90,.22),rgba(196,161,90,.08));border:1px solid var(--gold);border-radius:16px;padding:26px}.geral b{display:block;font-size:clamp(34px,5vw,56px);font-weight:800;color:var(--gold2);line-height:1.1;white-space:nowrap}.geral span{display:block;margin-top:8px;color:#e4e8fb}
+@media(max-width:760px){.geral{grid-template-columns:1fr}}
 .hs{display:none;gap:34px;flex-wrap:wrap;margin-top:44px;padding-top:26px;border-top:1px solid rgba(255,255,255,.18)}
 .hs div b{display:block;font-size:30px;font-weight:800;color:var(--gold)}.hs div span{font-size:13px;color:#c9d0f2}
 .ex{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:stretch}
@@ -99,7 +101,8 @@ footer img{height:54px;background:#fff;border-radius:10px;padding:6px}
 
 <section class="mercado" id="mercado"><div class="wrap">
   <h2>O governo compra. E muito.</h2>
-  <p class="sub" id="msub">Números reais das licitações publicadas no PNCP, só dos produtos que acompanhamos.</p>
+  <p class="sub" id="msub">Números reais do PNCP. Em cima, tudo que está aberto agora. Abaixo, o que já foi vendido nos produtos que acompanhamos.</p>
+  <div id="geral"></div>
   <div class="nums" id="nums"></div>
   <div class="rank"><h3>Onde o governo mais gastou nos últimos 12 meses</h3><div id="rank"></div>
   <p class="nota" style="color:#aab3de">Margem estimada = preço médio que o governo pagou menos o custo de importar (preço de fábrica × 2, que já cobre frete, impostos e despesas). É uma estimativa: a cotação real manda.</p></div>
@@ -188,10 +191,15 @@ const WHATS = '';
 const brl = (n) => n >= 1e9 ? `R$ ${(n / 1e9).toFixed(1).replace('.', ',')} bi` : n >= 1e6 ? `R$ ${(n / 1e6).toFixed(1).replace('.', ',')} mi` : `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
 const fmt = (n) => Math.round(n).toLocaleString('pt-BR');
 fetch('/api/govimport/mercado').then((r) => r.json()).then((m) => {
-  if (!m || !m.licitacoes || m.licitacoes < 20) return; // sem base suficiente: não mostra números
+  const ab = m && m.abertas && m.abertas.licitacoes >= 100 ? m.abertas : null; // licitações abertas agora, de todos os tipos
+  if (ab) {
+    document.getElementById('geral').innerHTML = `<div class="geral"><div><b>${brl(ab.valor)}</b><span>em licitações abertas agora no PNCP</span></div><div><b>${fmt(ab.licitacoes)}</b><span>licitações recebendo propostas, em ${ab.ufs} estados</span></div></div>`;
+    document.getElementById('mercado').style.display = 'block';
+  }
+  if (!m || !m.licitacoes || m.licitacoes < 20) return; // sem base suficiente: não mostra o resto dos números
   const cards = [[brl(m.valor), 'vendidos ao governo nestes produtos em 12 meses'], [fmt(m.licitacoes), 'licitações com esses produtos'], [fmt(m.empresas), 'empresas vendendo para o governo'], [fmt(m.orgaos), `órgãos públicos comprando, em ${m.ufs} estados`]];
   document.getElementById('nums').innerHTML = cards.map(([b, t]) => `<div class="num"><b>${b}</b><span>${t}</span></div>`).join('');
-  document.getElementById('hs').innerHTML = cards.slice(0, 3).map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
+  document.getElementById('hs').innerHTML = (ab ? [[brl(ab.valor), 'em licitações abertas agora no PNCP']] : []).concat(cards.slice(0, ab ? 2 : 3)).map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
   document.getElementById('hs').style.display = 'flex';
   const max = Math.max(...m.produtos.map((p) => p.valor), 1);
   document.getElementById('rank').innerHTML = m.produtos.map((p) => `<div class="lin"><div>${p.nome}${p.margemPct ? `<span class="mg">margem ~${p.margemPct}%</span>` : ''}<small>${fmt(p.licitacoes)} licitações · ${fmt(p.empresas)} empresas</small></div><div class="bar"><i data-w="${Math.max(4, Math.round(p.valor / max * 100))}"></i></div><em>${brl(p.valor)}</em></div>`).join('');
