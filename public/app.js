@@ -517,8 +517,10 @@ const MKT_MODELOS = {
   passos: ['bi-list-ol', 'Como funciona', 'Os 3 passos para a empresa começar a vender para o governo.'],
   tudo: ['bi-check2-square', 'Cuidamos de tudo', 'Lista do que o serviço faz: cadastro, documentos, busca e proposta.'],
   risco: ['bi-shield-check', 'Sem risco', 'Só cobramos se a empresa vencer; ajustes sem custo.'],
+  painel: ['bi-trophy', 'Painel azul e dourado', 'Estilo "Novas licitações": título do ramo, foto, estado e as maiores com o valor de cada uma.'],
 };
 const MKT_ESTATICOS = ['reajuste', 'passos', 'tudo', 'risco'];
+const MKT_UFS = { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' };
 const MKT_FORMATOS = { feed: [1080, 1350, 'Feed (4:5)'], quadrado: [1080, 1080, 'Quadrado'], story: [1080, 1920, 'Story / status'] };
 const MKT_TEMAS = {
   verde: { fundo: ['#0f766e', '#064e3b'], texto: '#ffffff', suave: 'rgba(255,255,255,.78)', destaque: '#fbbf24', cartao: 'rgba(255,255,255,.10)', tag: '#fbbf24', tagTexto: '#1f2937' },
@@ -526,7 +528,7 @@ const MKT_TEMAS = {
   claro: { fundo: ['#f8fafc', '#e2f3ef'], texto: '#0f172a', suave: '#475569', destaque: '#0f766e', cartao: '#ffffff', tag: '#0f766e', tagTexto: '#ffffff' },
   azul: { fundo: ['#1e3a8a', '#0f172a'], texto: '#ffffff', suave: 'rgba(255,255,255,.76)', destaque: '#facc15', cartao: 'rgba(255,255,255,.09)', tag: '#facc15', tagTexto: '#1f2937' },
 };
-const MKT_CHAMADA = { semana: 'Quer participar? Nós cuidamos da sua proposta.', destaque: 'Quer participar? Nós cuidamos da sua proposta.', fechando: 'Chame a gente e preparamos a sua proposta a tempo.', numeros: 'Quer vender para o governo? Fale com a gente.', reajuste: 'Quer saber se a sua empresa tem? Fale com a gente.', pergunta: 'Quer disputar? Nós cuidamos da sua proposta.', passos: 'Quer começar? Fale com a gente.', tudo: 'Quer vender para o governo? Fale com a gente.', risco: 'Quer começar sem risco? Fale com a gente.' };
+const MKT_CHAMADA = { semana: 'Quer participar? Nós cuidamos da sua proposta.', destaque: 'Quer participar? Nós cuidamos da sua proposta.', fechando: 'Chame a gente e preparamos a sua proposta a tempo.', numeros: 'Quer vender para o governo? Fale com a gente.', reajuste: 'Quer saber se a sua empresa tem? Fale com a gente.', pergunta: 'Quer disputar? Nós cuidamos da sua proposta.', passos: 'Quer começar? Fale com a gente.', tudo: 'Quer vender para o governo? Fale com a gente.', risco: 'Quer começar sem risco? Fale com a gente.', painel: 'Precisa de ajuda para vencer essas licitações?' };
 const mktValor = (v) => { const n = Number(v) || 0; if (n >= 1e9) return `R$ ${(n / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} bilhões`; if (n >= 1e6) return `R$ ${(n / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} milhões`; if (n >= 1e3) return `R$ ${Math.round(n / 1e3).toLocaleString('pt-BR')} mil`; return n ? `R$ ${Math.round(n)}` : ''; };
 const MKT_PREFIXOS = [
   /^\[[^\]]+\]\s*-\s*/, /^licita[cç][aã]o\s+\S+\s+n[ºo°.]*\s*[\d/.-]+\s*(-\s*[\w/]+\s*)?-\s*/i,
@@ -611,6 +613,7 @@ const mktTempo = (n) => 0.4 + Math.max(0, n - 1) * 0.5 + 0.6 + 4;
 const MKT_LOGO = new Image(); MKT_LOGO.src = 'logo-govimport.png';
 function mktDesenhar(cv, o, t) {
   const [W, H] = MKT_FORMATOS[o.formato]; if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
+  if (o.modelo === 'painel') return mktPainel(cv, o, t);
   const ctx = cv.getContext('2d'), T = MKT_TEMAS[o.tema], P = 84, LW = W - 2 * P, F = 'Inter, system-ui, Arial, sans-serif';
   const g = ctx.createLinearGradient(0, 0, W * 0.4, H); g.addColorStop(0, T.fundo[0]); g.addColorStop(1, T.fundo[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   // detalhe gráfico discreto
@@ -794,6 +797,96 @@ function mktDesenhar(cv, o, t) {
   return seq;
 }
 
+/** Painel azul e dourado (estilo "Novas licitações"): título do ramo + foto, faixa do estado e as maiores licitações com o valor de cada uma */
+function mktPainel(cv, o, t) {
+  const [W, H] = MKT_FORMATOS[o.formato], ctx = cv.getContext('2d'), F = 'Inter, system-ui, Arial, sans-serif', P = 56, LW = W - 2 * P, story = o.formato === 'story';
+  const OURO = ['#fde68a', '#f5b81c', '#b8780a'], D = o.dados || {};
+  const fonte = (peso, tam, it) => { ctx.font = `${it ? 'italic ' : ''}${peso} ${tam}px ${F}`; };
+  const dourado = (x0, y0, x1, y1) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, OURO[0]); g.addColorStop(0.45, OURO[1]); g.addColorStop(1, OURO[2]); return g; };
+  const mov = t == null ? 0 : t;
+  // fundo azul-marinho com brilhos dourados
+  const g = ctx.createLinearGradient(0, 0, W * 0.6, H); g.addColorStop(0, '#0a2352'); g.addColorStop(0.5, '#071a3e'); g.addColorStop(1, '#030b1f'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (const [cx, cy, r, a] of [[W * 0.95, H * 0.2 + Math.sin(mov) * 10, 420, 0.16], [W * 0.02, H * 0.78, 360, 0.12]]) { const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, r); rg.addColorStop(0, `rgba(245,184,28,${a})`); rg.addColorStop(1, 'rgba(245,184,28,0)'); ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H); }
+  ctx.save(); ctx.strokeStyle = dourado(0, 0, W, H); ctx.lineWidth = 6; mktRet(ctx, 14, 14, W - 28, H - 28, 34); ctx.stroke(); ctx.restore();
+  let seq = 0;
+  const entra = (fn) => { const ini = 0.3 + seq++ * 0.45, p = t == null ? 1 : Math.min(1, Math.max(0, (t - ini) / 0.55)), e = 1 - (1 - p) ** 3; ctx.save(); ctx.globalAlpha = p; ctx.translate(0, (1 - e) * 36); fn(e); ctx.restore(); };
+  const txt = (s, x, y, cor, al = 'left') => { ctx.fillStyle = cor; ctx.textAlign = al; ctx.fillText(s, x, y); ctx.textAlign = 'left'; };
+  const cabe = (s, peso, tam, larg, min = 18, it) => { let z = tam; fonte(peso, z, it); while (z > min && ctx.measureText(s).width > larg) { z -= 2; fonte(peso, z, it); } return z; };
+  const pino = (cx, cy, r, cor) => { ctx.save(); ctx.fillStyle = cor; ctx.beginPath(); ctx.arc(cx, cy - r * 0.2, r * 0.7, Math.PI * 0.82, Math.PI * 2.18); ctx.lineTo(cx, cy + r); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#071a3e'; ctx.beginPath(); ctx.arc(cx, cy - r * 0.2, r * 0.28, 0, Math.PI * 2); ctx.fill(); ctx.restore(); };
+  const martelo = (cx, cy, s) => { ctx.save(); ctx.translate(cx, cy); ctx.rotate(-0.6); ctx.fillStyle = dourado(-s, -s, s, s); mktRet(ctx, -s * 0.55, -s * 0.9, s * 1.1, s * 0.6, s * 0.12); ctx.fill(); mktRet(ctx, -s * 0.09, -s * 0.35, s * 0.18, s * 1.3, s * 0.06); ctx.fill(); ctx.restore(); };
+  let y = story ? 96 : 66;
+  // 1) cabeçalho: marca + especialidade, separados por uma linha dourada
+  entra(() => {
+    const m = String(o.marca || 'Sua empresa'); const z = cabe(m, 800, 46, LW * 0.5 - 20, 26);
+    txt(m, P, y + 52, '#ffffff'); fonte(500, 26); txt(o.contato || '', P, y + 92, 'rgba(255,255,255,.7)');
+    ctx.fillStyle = dourado(0, y, 0, y + 100); ctx.fillRect(W / 2 - 4, y + 4, 5, 92);
+    fonte(800, 36); txt('Especialistas em', W / 2 + 28, y + 44, '#ffffff'); txt('licitações públicas', W / 2 + 28, y + 90, '#f5b81c');
+    if (z < 0) return;
+  });
+  y += 124;
+  // 2) selo "NOVAS LICITAÇÕES" + título do ramo (esquerda) e foto/ilustração (direita)
+  const alturaHero = story ? 640 : o.formato === 'quadrado' ? 300 : 370, xHero = W * 0.46, wHero = W - P - xHero;
+  entra(() => {
+    const sel = 'NOVAS LICITAÇÕES'; const zs = cabe(sel, 800, 44, xHero - P - 190, 26, true); const w = Math.min(ctx.measureText(sel).width + 130, xHero - P - 24);
+    ctx.fillStyle = dourado(P, y, P + w, y + 90); mktRet(ctx, P + 24, y, w - 24, 90, 45); ctx.fill(); martelo(P + 50, y + 62, 40);
+    txt(sel, P + 104, y + 45 + zs * 0.35, '#0b1b3a');
+    let yy = y + 90 + 30; const rot = String(D.rotulo || o.q || 'Licitações').toUpperCase(); const palavras = rot.split(/\s+/);
+    const lim = xHero - P - 20; let tam = story ? 76 : 64; fonte(800, tam, true); while (tam > 34 && (palavras.some((w2) => ctx.measureText(w2).width > lim) || mktLinhas(ctx, rot, lim, 9).length > (story ? 6 : 5))) { tam -= 2; fonte(800, tam, true); }
+    const ls = mktLinhas(ctx, rot, lim, story ? 6 : 5);
+    ls.forEach((l, i) => { yy += tam * 0.98; txt(l, P, yy, i === ls.length - 1 && ls.length > 1 ? '#f5b81c' : '#ffffff'); });
+  });
+  entra(() => {
+    ctx.save(); mktRet(ctx, xHero, y, wHero, alturaHero - 20, 30); ctx.clip();
+    const foto = o.usarFoto !== false ? (o.foto || MKT_FOTO) : null;
+    if (foto) { const k = Math.max(wHero / foto.width, (alturaHero - 20) / foto.height), fw = foto.width * k, fh = foto.height * k; ctx.drawImage(foto, xHero + (wHero - fw) / 2, y + (alturaHero - 20 - fh) / 2, fw, fh); }
+    else { const gg = ctx.createLinearGradient(xHero, y, xHero + wHero, y + alturaHero); gg.addColorStop(0, '#12326d'); gg.addColorStop(1, '#0a1d44'); ctx.fillStyle = gg; ctx.fillRect(xHero, y, wHero, alturaHero); ctx.fillStyle = dourado(xHero, y, xHero + wHero, y + alturaHero); ctx.globalAlpha = 0.9; ctx.font = `${Math.round(wHero * 0.7)}px bootstrap-icons`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(mktIcone([D.rotulo, o.q, ...(D.exemplos || []).slice(0, 3).map((x) => x.objeto)].join(' ')), xHero + wHero / 2, y + (alturaHero - 20) / 2); }
+    ctx.restore(); ctx.save(); ctx.strokeStyle = dourado(xHero, y, xHero + wHero, y + alturaHero); ctx.lineWidth = 4; mktRet(ctx, xHero, y, wHero, alturaHero - 20, 30); ctx.stroke(); ctx.restore();
+  });
+  y += alturaHero + 14;
+  // 3) licitações (as maiores com valor), que cabem no espaço
+  const comLogo = o.logo !== false && MKT_LOGO.complete && MKT_LOGO.naturalWidth, lgW = 112, lgPad = 8, lgH = comLogo ? Math.round(lgW * MKT_LOGO.naturalHeight / MKT_LOGO.naturalWidth) : 0;
+  const hFoot = 84, hCta = 170, yFoot = H - 34 - hFoot, yCta = yFoot - 18 - hCta, hBanda = 118, rowH = story ? 108 : 86, gap = 12;
+  const espaco = yCta - 22 - (y + hBanda + 18), n = Math.max(0, Math.min(story ? 6 : 5, Math.floor((espaco + gap) / (rowH + gap))));
+  const lista = (D.exemplos || []).filter((x) => x.valor > 0).slice(0, n);
+  const soma = lista.reduce((a, x) => a + (Number(x.valor) || 0), 0), reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  entra((e) => {
+    ctx.fillStyle = dourado(P, y, W - P, y + hBanda); mktRet(ctx, P, y, LW, hBanda, 36); ctx.fill();
+    const uf = D.uf, nome = uf ? `${MKT_UFS[uf] || uf} (${uf})` : 'BRASIL';
+    pino(P + 52, y + hBanda / 2, 30, '#0b1b3a');
+    ctx.save(); ctx.fillStyle = '#0b1b3a'; const wEsq = LW * 0.40; const zn = cabe(nome.toUpperCase(), 800, 46, wEsq - 100, 24, true); txt(nome.toUpperCase(), P + 100, y + hBanda / 2 + zn * 0.34, '#0b1b3a'); ctx.restore();
+    const xd = P + LW * 0.44; ctx.fillStyle = 'rgba(11,27,58,.45)'; ctx.fillRect(xd, y + 22, 3, hBanda - 44);
+    fonte(800, 36); txt(`${lista.length} LICITAÇ${lista.length === 1 ? 'ÃO' : 'ÕES'}`, xd + 28, y + 50, '#0b1b3a'); fonte(700, 24); txt('VALOR TOTAL:', xd + 28, y + 86, '#0b1b3a');
+    const vt = reais(soma * (t == null ? 1 : e)); const pw = LW - (xd - P) - 28; ctx.fillStyle = '#0b1b3a'; mktRet(ctx, xd + 28 + 182, y + 56, pw - 182 - 6, 46, 23); ctx.fill(); const zv = cabe(vt, 800, 30, pw - 182 - 36, 16); txt(vt, xd + 28 + 182 + (pw - 182 - 6) / 2, y + 56 + 23 + zv * 0.35, '#fcd34d', 'center');
+  });
+  y += hBanda + 18;
+  for (const x of lista) {
+    entra(() => {
+      ctx.save(); ctx.fillStyle = 'rgba(8,27,66,.88)'; mktRet(ctx, P, y, LW, rowH, 30); ctx.fill(); ctx.strokeStyle = dourado(P, y, W - P, y + rowH); ctx.lineWidth = 3.5; ctx.stroke(); ctx.restore();
+      pino(P + 48, y + rowH / 2 - 4, 26, '#f5b81c');
+      const v = reais(x.valor), wv = Math.min(LW * 0.4, 330); fonte(800, 34); const zv = cabe(v, 800, 34, wv - 36, 18);
+      const wPill = Math.min(wv, ctx.measureText(v).width + 44); ctx.fillStyle = dourado(W - P - wPill - 20, y, W - P - 20, y + rowH); mktRet(ctx, W - P - wPill - 20, y + rowH / 2 - 30, wPill, 60, 30); ctx.fill(); txt(v, W - P - 20 - wPill / 2, y + rowH / 2 + zv * 0.35, '#0b1b3a', 'center');
+      const xt = P + 94, lt = W - P - wPill - 20 - 24 - xt; const cid = `${mktCidade(x).replace('/', ' – ')}`; const zc = cabe(cid, 800, story ? 40 : 36, lt, 22); txt(cid, xt, y + rowH / 2 - 6, '#ffffff');
+      fonte(500, story ? 26 : 23); txt(mktLinhas(ctx, mktCurto(x.objeto, 80), lt, 1)[0] || '', xt, y + rowH / 2 + 26 + (zc > 36 ? 2 : 0), 'rgba(255,255,255,.78)');
+    });
+    y += rowH + gap;
+  }
+  if (!lista.length) entra(() => { fonte(700, 34); txt('Nenhuma licitação com valor estimado nesta busca.', P, y + 60, 'rgba(255,255,255,.75)'); });
+  // 4) chamada para ação
+  entra(() => {
+    ctx.save(); ctx.fillStyle = 'rgba(8,27,66,.9)'; mktRet(ctx, P, yCta, LW, hCta, 36); ctx.fill(); ctx.strokeStyle = dourado(P, yCta, W - P, yCta + hCta); ctx.lineWidth = 4; ctx.stroke(); ctx.restore();
+    // balão de conversa
+    ctx.save(); ctx.strokeStyle = '#f5b81c'; ctx.lineWidth = 7; mktRet(ctx, P + 34, yCta + 52, 100, 78, 26); ctx.stroke(); ctx.beginPath(); ctx.moveTo(P + 60, yCta + 130); ctx.lineTo(P + 52, yCta + 156); ctx.lineTo(P + 88, yCta + 132); ctx.stroke(); ctx.fillStyle = '#f5b81c'; for (const dx of [58, 84, 110]) { ctx.beginPath(); ctx.arc(P + 34 + dx - 8, yCta + 91, 6.5, 0, Math.PI * 2); ctx.fill(); } ctx.restore();
+    const xc = P + 170, lc = LW - 170 - 30; const cham = o.chamada || MKT_CHAMADA.painel; cabe(cham, 800, 40, lc, 26); const l1 = mktLinhas(ctx, cham, lc, 1)[0]; let yy = yCta + 66; txt(l1, xc, yy, '#ffffff');
+    const pill = o.contato ? `Chame agora: ${o.contato}` : 'Me chame agora!'; const zp = cabe(pill, 800, 36, lc - 40, 20); const wp = Math.min(lc, ctx.measureText(pill).width + 56); ctx.fillStyle = dourado(xc, yCta + 94, xc + wp, yCta + 150); mktRet(ctx, xc, yCta + 94, wp, 56, 28); ctx.fill(); txt(pill, xc + wp / 2, yCta + 94 + 28 + zp * 0.35, '#0b1b3a', 'center');
+  });
+  // 5) rodapé: marca e logo (embaixo, à direita)
+  entra(() => {
+    if (comLogo) { const px = W - P - lgW - lgPad * 2, py = yFoot + (hFoot - lgH - lgPad * 2) / 2; ctx.save(); ctx.fillStyle = '#fff'; mktRet(ctx, px, py, lgW + lgPad * 2, lgH + lgPad * 2, 18); ctx.fill(); ctx.drawImage(MKT_LOGO, px + lgPad, py + lgPad, lgW, lgH); ctx.restore(); }
+    const lf = LW - (comLogo ? lgW + lgPad * 2 + 24 : 0); const m = [o.marca, o.contato].filter(Boolean).join('  ·  '); cabe(m, 600, 28, lf, 18); txt(m, P, yFoot + hFoot / 2 + 8, 'rgba(255,255,255,.8)');
+  });
+  return seq;
+}
+
 /** Toca a animação no canvas (prévia) ou grava como vídeo. Devolve o arquivo quando grava. */
 const MKT_VIDEO = ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
 const mktMimeVideo = () => (window.MediaRecorder ? MKT_VIDEO.find((m) => MediaRecorder.isTypeSupported(m)) : null);
@@ -828,7 +921,9 @@ function mktLegenda(o) {
   const contato = [o.contato && `📲 ${o.contato}`].filter(Boolean).join('\n');
   const ex = (D.exemplos || []).slice(0, 3).map((x) => `• ${x.valor ? `💰 ${mktValor(x.valor)} — ` : ''}${mktCurto(x.objeto, 90)} (${mktCidade(x)})`).join('\n');
   const x = o.lic || {};
+  const lp = (D.exemplos || []).filter((e) => e.valor > 0).slice(0, 5);
   const corpo = {
+    painel: `⚖️ NOVAS LICITAÇÕES — ${String(D.rotulo || o.q || '').toUpperCase()}${D.uf ? ` (${D.uf})` : ''}\n\n${lp.map((e) => `📍 ${mktCidade(e)} — ${mktCurto(e.objeto, 70)}\n💰 R$ ${Number(e.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`).join('\n\n')}\n\nPrecisa de ajuda para vencer essas licitações? Me chame agora!`,
     semana: `📢 ${fmtNum(D.total)} licitações abertas agora para ${D.rotulo} ${onde}${D.valorTotal ? `, somando ${mktValor(D.valorTotal)}` : ''}.\n\nAlgumas delas:\n${ex}\n\nSua empresa pode estar disputando essas vendas. ${o.chamada}`,
     destaque: `📢 Licitação aberta${x.valor ? ` de ${mktValor(x.valor)}` : ''}: ${mktCurto(x.objeto, 200)}\n\n📍 ${mktCidade(x)}${x.valor ? `\n💰 Valor estimado: ${mktValor(x.valor)}` : ''}${x.encerramento ? `\n📅 Propostas até ${fmtData(x.encerramento)}` : ''}\n\n${o.chamada}`,
     fechando: `⏳ Ainda dá tempo! ${D.valorFechando ? `${mktValor(D.valorFechando)} em ${fmtNum(D.fechamSemana)} licitações` : 'Licitações'} de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias:\n${(D.fechando || []).slice(0, 4).map((y) => `• ${y.valor ? `💰 ${mktValor(y.valor)} — ` : ''}${mktCurto(y.objeto, 80)} (${mktCidade(y)}, até ${mktDia(y.encerramento)})`).join('\n')}\n\n${o.chamada}`,
@@ -866,9 +961,9 @@ async function pgMarketing(params) {
       <div class="small fw-semibold mb-2">Modelo</div>
       <div class="mkt-modelos mb-3">${Object.entries(MKT_MODELOS).map(([k, [i, t, d]]) => `<button type="button" class="mkt-modelo ${k === o.modelo ? 'ativo' : ''}" data-modelo="${k}"><i class="bi ${i}"></i><b>${t}</b><small>${d}</small></button>`).join('')}</div>
       <div class="row g-2">
-        <div class="col-7" data-so="semana fechando numeros destaque pergunta"><label class="form-label small mb-1">Ramo</label><select class="form-select form-select-sm" name="ramo"><option value="">Todos os ramos</option>${ramos.map((r) => `<option value="${r.id}" ${String(r.id) === String(o.ramo) ? 'selected' : ''}>${esc(r.rotulo)}</option>`).join('')}</select></div>
-        <div class="col-5" data-so="semana fechando numeros destaque pergunta"><label class="form-label small mb-1">Estado</label><select class="form-select form-select-sm" name="uf"><option value="">Brasil todo</option>${META.ufs.map((u) => `<option ${u === o.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
-        <div class="col-12" data-so="semana fechando numeros destaque pergunta"><input class="form-control form-control-sm" name="q" value="${esc(o.q)}" placeholder="…ou palavras próprias (ex.: transporte escolar). Vazio = usa o ramo"></div>
+        <div class="col-7" data-so="semana fechando numeros destaque pergunta painel"><label class="form-label small mb-1">Ramo</label><select class="form-select form-select-sm" name="ramo"><option value="">Todos os ramos</option>${ramos.map((r) => `<option value="${r.id}" ${String(r.id) === String(o.ramo) ? 'selected' : ''}>${esc(r.rotulo)}</option>`).join('')}</select></div>
+        <div class="col-5" data-so="semana fechando numeros destaque pergunta painel"><label class="form-label small mb-1">Estado</label><select class="form-select form-select-sm" name="uf"><option value="">Brasil todo</option>${META.ufs.map((u) => `<option ${u === o.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+        <div class="col-12" data-so="semana fechando numeros destaque pergunta painel"><input class="form-control form-control-sm" name="q" value="${esc(o.q)}" placeholder="…ou palavras próprias (ex.: transporte escolar). Vazio = usa o ramo"></div>
         <div class="col-12" data-so="destaque"><label class="form-label small mb-1">Licitação em destaque</label><select class="form-select form-select-sm" name="licId"></select></div>
         <div class="col-6" data-so="fechando semana"><label class="form-label small mb-1">"Fecham em"</label><select class="form-select form-select-sm" name="dias">${[3, 7, 15].map((d) => `<option value="${d}" ${Number(o.dias) === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></div>
         <div class="col-6" data-so="fechando semana"><label class="form-label small mb-1">Licitações na peça</label><select class="form-select form-select-sm" name="densidade">${[["normal", "Poucas, bem grandes"], ["compacto", "Mais (cartões menores)"], ["lista", "Máximo (lista)"]].map(([k, t]) => `<option value="${k}" ${k === o.densidade ? "selected" : ""}>${t}</option>`).join("")}</select></div>

@@ -619,3 +619,6 @@ Desenvolvimento:
 - Em Alertas, campo "Cliente": as licitações do alerta (as abertas agora, até 200, e as novas a cada sincronização) entram sozinhas na lista de licitações do cliente (agenda, aba Licitações da ficha). Coluna alertas.cliente_id; com cliente o aviso por e-mail/WhatsApp passa a ser opcional (alerta "só alimenta o cliente").
 
 ## v97 — Roteiro do pedido: o item da data-base muda de texto quando ela foi lida na cláusula (pede para confirmar, em vez de sugerir usar o orçamento estimado, que já era a regra).
+
+## v98 — Marketing: modelo "Painel azul e dourado"
+Novo modelo de criativo no estilo "Novas licitações" (fundo azul-marinho com moldura dourada): cabeçalho com a marca, selo "NOVAS LICITAÇÕES", título do ramo, foto (a salva em Marketing) ou ícone, faixa do estado com nº de licitações e valor total (soma das que aparecem), linhas com cidade + objeto + valor de cada uma, caixa de chamada com o contato e a logo GovImport embaixo à direita. Usa as maiores licitações reais do ramo/estado; quantas cabem depende do formato (feed 3, story até 6). Função `mktPainel` em public/app.js.
