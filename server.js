@@ -34,6 +34,8 @@ const painel = await import('./lib/painel.js');
 const marketing = await import('./lib/marketing.js');
 const importacao = await import('./lib/importacao.js');
 const caronas = await import('./lib/caronas.js');
+const radarAuto = await import('./lib/radar-auto.js');
+const radarmsg = await import('./lib/radarmsg.js');
 const backup = await import('./lib/backup.js');
 const meta = await import('./lib/meta.js');
 const precos = await import('./lib/precos.js');
@@ -466,6 +468,17 @@ app.get('/api/painel', ...meuP(async (req, res) => {
 }));
 app.get('/api/clientes', ...meu((req, res) => res.json(clientes.listar(req.usuario.id))));
 app.post('/api/clientes', ...meu((req, res) => res.status(201).json(clientes.criar(req.usuario.id, req.body || {}))));
+app.put('/api/clientes/:id/radar-auto', ...meu((req, res) => res.json(radarAuto.configurar(req.usuario.id, req.params.id, req.body || {}))));
+app.get('/api/clientes/:id/radar-auto', ...meu((req, res) => res.json(radarAuto.estadoCliente(req.usuario.id, req.params.id))));
+app.get('/api/radar/fila', ...meu((req, res) => res.json(radarAuto.fila(req.usuario.id))));
+app.post('/api/radar/fila/:id/feito', ...meu((req, res) => res.json(radarAuto.feito(req.usuario.id, req.params.id, req.body?.descartar === true))));
+app.post('/api/clientes/:id/radar/email', auth.exigirLogin, async (req, res) => { try {
+  const c = clientes.obter(req.usuario.id, req.params.id); if (!c.email) throw new Error('Este cliente não tem e-mail cadastrado (aba Dados)');
+  const texto = String(req.body?.texto || '').slice(0, 8000); if (!texto.trim()) throw new Error('Monte a mensagem antes de enviar');
+  const { enviarEmail, htmlRadar } = await import('./lib/notificar.js');
+  await enviarEmail(c.email, String(req.body?.assunto || `Radar de licitações para ${c.nome}`).slice(0, 150), htmlRadar(texto)); res.json({ ok: true, para: c.email });
+} catch (e) { res.status(e.status || 400).json({ erro: e.message }); } });
+app.get('/radar/:token', (req, res) => { const h = radarAuto.paginaPublica(req.params.token, radarmsg.limpaObjeto); if (!h) return res.status(404).send('Radar não encontrado'); res.set('Cache-Control', 'no-store').type('html').send(h); });
 app.get('/api/clientes/:id/radar', ...meu((req, res) => res.json(alertas.radarDoCliente(req.usuario.id, req.params.id))));
 app.get('/api/clientes/:id', ...meu((req, res) => res.json(clientes.obter(req.usuario.id, req.params.id))));
 app.put('/api/clientes/:id', ...meu((req, res) => res.json(clientes.atualizar(req.usuario.id, req.params.id, req.body || {}))));
@@ -699,6 +712,7 @@ app.listen(PORT, () => {
     prospeccao.verificarPropostas(40).catch((e) => console.error('[prospeccao] propostas', e.message));
     // reequilíbrio: alguns dias de contratos por hora (varre os últimos 40 meses aos poucos) e mantém os já achados em dia
     if (!process.env.REEQUILIBRIO_DESLIGADO) prospeccao.procurarReequilibrio().then(() => prospeccao.manterReequilibrio()).catch((e) => console.error('[reequilibrio]', e.message));
+    radarAuto.rodar(process.env.BASE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : '')).catch((e) => console.error('[radar-auto]', e.message));
     if (!process.env.CARONAS_DESLIGADAS) caronas.varrer().then(() => caronas.enriquecer(300)).catch((e) => console.error('[caronas]', e.message));
     const base = process.env.BASE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : `http://localhost:${process.env.PORT || 3000}`);
     prospeccao.envioAutomatico(base).catch((e) => console.error('[prospeccao] envio automático', e.message));

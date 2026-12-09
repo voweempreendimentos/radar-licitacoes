@@ -1503,7 +1503,10 @@ async function pgAlertas(params) {
         <span class="text-muted small">— as licitações desse alerta entram sozinhas na lista de licitações do cliente (as que já estão abertas e as novas).</span></div>
       <div id="msgAlerta" class="mt-2"></div>
     </form>
+    <div id="radarFilaGeral"></div>
     <h2 class="section-title">Meus alertas <span class="small text-muted fw-normal" id="qtdAlertas"></span></h2><div id="listaAlertas">${loading(80)}</div>`;
+  const filaRadar = async () => { const l = await api('/api/radar/fila').catch(() => []), el = $('#radarFilaGeral'); if (!el) return; el.innerHTML = l.length ? `<div class="panel p-3 mb-3"><div class="fw-semibold mb-2"><i class="bi bi-broadcast"></i> Radares da semana prontos para enviar (${l.length})</div>${radarFilaHtml(l)}</div>` : ''; if (l.length) radarFilaLigar(el, l, filaRadar); };
+  filaRadar();
 
   const viva = paginaViva();
   api('/api/clientes').then((cs) => { const sel = $('#cCliente'); if (sel) sel.insertAdjacentHTML('beforeend', (cs.clientes || cs || []).filter((c) => c.status !== 'encerrado').map((c) => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')); }).catch(() => {});
@@ -3805,12 +3808,72 @@ async function pgClientes(params) {
   });
 }
 
-const painelRadarCliente = (c) => `<div class="panel p-3 mb-3"><div class="fw-semibold mb-1"><i class="bi bi-broadcast"></i> Radar de licitações para este cliente</div>
-          <div class="small text-muted mb-2">Monta o aviso com as licitações abertas do que ${esc(c.nome)} vende (palavras e estados da aba Dados, ou o alerta dele) e abre o WhatsApp para você enviar.${c.palavras ? '' : ' <b>Preencha em Dados o que ele vende</b> para o radar achar as licitações.'}</div>
-          <div class="d-flex flex-wrap gap-2"><div class="input-group input-group-sm" style="max-width:340px"><span class="input-group-text"><i class="bi bi-whatsapp"></i></span><input class="form-control" inputmode="tel" id="radarTel" placeholder="WhatsApp (DDD + número)" value="${esc(celularWhats(c.telefone) || radarTelSalvo())}"></div>
-            <button class="btn btn-sm btn-success" id="radarEnviar"><i class="bi bi-send"></i> Enviar radar no WhatsApp</button><button class="btn btn-sm btn-ghost" id="radarCopiar"><i class="bi bi-clipboard"></i> Copiar mensagem</button></div></div>`;
+const painelRadarCliente = (c) => `<div class="panel p-3 mb-3" id="radarBox"><div class="fw-semibold mb-1"><i class="bi bi-broadcast"></i> Radar de licitações para este cliente</div>
+  <div class="small text-muted mb-2">Monta o aviso só com as licitações abertas do que ${esc(c.nome)} vende (palavras e estados da aba Dados; sem locação/aluguel, a menos que ele venda isso). Confira e <b>edite o texto</b> antes de enviar.${c.palavras ? '' : ' <b>Preencha em Dados o que ele vende</b> para o radar achar as licitações.'}</div>
+  <div class="d-flex flex-wrap gap-2 mb-2"><div class="input-group input-group-sm" style="max-width:340px"><span class="input-group-text"><i class="bi bi-whatsapp"></i></span><input class="form-control" inputmode="tel" id="radarTel" placeholder="WhatsApp (DDD + número)" value="${esc(celularWhats(c.telefone) || radarTelSalvo())}"></div>
+    <button class="btn btn-sm btn-primary" id="radarMontar"><i class="bi bi-magic"></i> Montar mensagem</button></div>
+  <textarea class="form-control form-control-sm d-none mb-2" rows="13" id="radarTexto"></textarea>
+  <div class="d-flex flex-wrap gap-2 d-none" id="radarAcoes">
+    <button class="btn btn-sm btn-success" id="radarZap"><i class="bi bi-whatsapp"></i> Enviar no WhatsApp</button>
+    <button class="btn btn-sm btn-primary" id="radarMail"><i class="bi bi-envelope"></i> Enviar por e-mail${c.email ? ` (${esc(c.email)})` : ''}</button>
+    <button class="btn btn-sm btn-ghost" id="radarCopiar"><i class="bi bi-clipboard"></i> Copiar</button></div>
+  <hr class="my-3"><div id="radarAutoBox" class="small text-muted">Carregando o envio automático…</div></div>`;
+const gmailLink = (para, assunto, corpo) => `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(para || '')}&su=${encodeURIComponent(assunto)}&body=${encodeURIComponent(String(corpo).replace(/\*/g, ''))}`;
+/** Radares prontos (fila): abre o WhatsApp com o texto, e marca como enviado para não repetir na semana seguinte */
+function radarFilaHtml(lista) {
+  return lista.map((f) => `<div class="border rounded-3 p-2 mb-2 bg-white" data-fila="${f.id}" data-tel="${esc(f.telefone || '')}"><div class="small"><b>${esc(f.cliente || '')}</b> · ${f.total} licitações novas <span class="text-muted">· pronto desde ${new Date(f.criado.replace(' ', 'T') + 'Z').toLocaleDateString('pt-BR')}</span></div>
+    <textarea class="form-control form-control-sm my-1" rows="5" data-fila-texto>${esc(f.texto)}</textarea>
+    <div class="d-flex flex-wrap gap-2"><button class="btn btn-sm btn-success" data-fila-zap><i class="bi bi-whatsapp"></i> Abrir no WhatsApp e marcar enviado</button><button class="btn btn-sm btn-ghost" data-fila-feito>Já enviei</button><button class="btn btn-sm btn-ghost text-danger" data-fila-descartar>Descartar</button></div></div>`).join('');
+}
+function radarFilaLigar(el, lista, aoMudar) {
+  el.onclick = async (e) => {
+    const card = e.target.closest('[data-fila]'); if (!card) return;
+    const id = card.dataset.fila, tel = radarNumero(card.dataset.tel);
+    try {
+      if (e.target.closest('[data-fila-zap]')) { if (!tel) { toast('Cliente sem WhatsApp válido na ficha'); return; } abrirWhats(linkWhats(tel, card.querySelector('[data-fila-texto]').value, modoWhats()), modoWhats()); await api(`/api/radar/fila/${id}/feito`, { method: 'POST', body: {} }); }
+      else if (e.target.closest('[data-fila-feito]')) await api(`/api/radar/fila/${id}/feito`, { method: 'POST', body: {} });
+      else if (e.target.closest('[data-fila-descartar]')) { if (!confirm('Descartar este radar? As licitações voltam a entrar no próximo.')) return; await api(`/api/radar/fila/${id}/feito`, { method: 'POST', body: { descartar: true } }); }
+      else return;
+      aoMudar();
+    } catch (er) { toast(er.message); }
+  };
+}
 const ligarRadarCliente = (c) => {
-  for (const [idb, copiar] of [['radarEnviar', false], ['radarCopiar', true]]) { const el = $(`#${idb}`); if (el) el.onclick = async (ev) => { const bt = ev.currentTarget; bt.disabled = true; try { await radarEnviar(`/api/clientes/${c.id}/radar`, $('#radarTel').value, { copiar }); } catch (er) { toast(er.message); } finally { bt.disabled = false; } }; }
+  const box = $('#radarBox'); if (!box) return;
+  let info = { email: c.email || '', assunto: `Radar de licitações para ${c.nome}` };
+  const texto = () => $('#radarTexto').value;
+  const montar = async () => {
+    const b = $('#radarMontar'); b.disabled = true;
+    try { const r = await api(`/api/clientes/${c.id}/radar`); if (!r.ok) { toast(r.motivo || 'Não deu para montar o radar'); return; } $('#radarTexto').value = r.texto; $('#radarTexto').classList.remove('d-none'); $('#radarAcoes').classList.remove('d-none'); toast(`${r.total} licitações no radar. Confira o texto e envie.`); }
+    catch (er) { toast(er.message); } finally { b.disabled = false; }
+  };
+  $('#radarMontar').onclick = montar;
+  $('#radarZap').onclick = () => { const num = radarNumero($('#radarTel').value); if (!num) { toast('Digite o WhatsApp com DDD (10 ou 11 números)'); return; } try { localStorage.setItem('radarTesteTel', num); } catch { /* sem armazenamento */ } abrirWhats(linkWhats(num, texto(), modoWhats()), modoWhats()); };
+  $('#radarCopiar').onclick = async () => { await navigator.clipboard.writeText(texto()); toast('Radar copiado'); };
+  $('#radarMail').onclick = async (ev) => {
+    const bt = ev.currentTarget; bt.disabled = true;
+    try { await api(`/api/clientes/${c.id}/radar/email`, { method: 'POST', body: { texto: texto(), assunto: info.assunto } }); toast(`E-mail enviado para ${info.email}`); }
+    catch (er) { window.open(gmailLink(info.email, info.assunto, texto()), '_blank'); toast(`Não saiu pelo servidor (${er.message}). Abri o Gmail com o texto pronto: é só enviar.`); }
+    finally { bt.disabled = false; }
+  };
+  const auto = async () => {
+    const st = await api(`/api/clientes/${c.id}/radar-auto`).catch(() => null), el = $('#radarAutoBox'); if (!st || !el) return;
+    const dias = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+    const zap = st.canal !== 'email', mail = st.canal !== 'whatsapp';
+    el.innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2"><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="radarAuto" ${st.ativo ? 'checked' : ''}><label class="form-check-label fw-semibold text-body" for="radarAuto">Enviar automaticamente toda semana</label></div>
+        <select class="form-select form-select-sm" style="width:auto" id="radarDia">${dias.map((d, i) => `<option value="${i}" ${i === st.dia ? 'selected' : ''}>${d}</option>`).join('')}</select>
+        <select class="form-select form-select-sm" style="width:auto" id="radarCanal">${[['whatsapp', 'por WhatsApp'], ['email', 'por e-mail'], ['ambos', 'WhatsApp e e-mail']].map(([k, t]) => `<option value="${k}" ${k === st.canal ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <ul class="mt-2 mb-2 ps-3">
+        <li>Vai só o que é <b>novo</b> desde o último envio${st.ultimo ? ` (último: ${new Date(`${st.ultimo}T12:00:00`).toLocaleDateString('pt-BR')})` : ''}. Sem novidade, não manda nada.</li>
+        ${zap ? `<li>WhatsApp: ${st.whatsappAutomatico ? '<span class="text-success">API oficial ligada — sai sozinho.</span>' : 'sem a API oficial do WhatsApp o sistema <b>deixa o radar pronto</b> aqui e em <a href="#alertas">Alertas</a> e te avisa; você toca em enviar (1 toque).'}${st.temTelefone ? '' : ' <span class="text-danger">Falta o telefone do cliente.</span>'}</li>` : ''}
+        ${mail ? `<li>E-mail: ${st.temEmail ? (st.emailAutomatico ? '<span class="text-success">sai sozinho.</span>' : '<span class="text-warning">o envio de e-mail do servidor não está configurado — o radar fica pronto na fila.</span>') : '<span class="text-danger">falta o e-mail do cliente (aba Dados).</span>'}</li>` : ''}
+      </ul>
+      ${st.fila.length ? `<div class="fw-semibold text-body mb-1">Pronto para enviar</div><div id="radarFila">${radarFilaHtml(st.fila.map((f) => ({ ...f, cliente: c.nome })))}</div>` : ''}`;
+    const salvar = async () => { try { await api(`/api/clientes/${c.id}/radar-auto`, { method: 'PUT', body: { ativo: $('#radarAuto').checked, dia: Number($('#radarDia').value), canal: $('#radarCanal').value } }); toast('Envio automático salvo'); auto(); } catch (er) { toast(er.message); } };
+    for (const id of ['radarAuto', 'radarDia', 'radarCanal']) $(`#${id}`).onchange = salvar;
+    if (st.fila.length) radarFilaLigar($('#radarFila'), st.fila, auto);
+  };
+  auto();
 };
 async function pgCliente(params) {
   view.innerHTML = `<div id="corpo">${loading(200)}</div>`;
