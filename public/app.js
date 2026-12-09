@@ -3805,6 +3805,13 @@ async function pgClientes(params) {
   });
 }
 
+const painelRadarCliente = (c) => `<div class="panel p-3 mb-3"><div class="fw-semibold mb-1"><i class="bi bi-broadcast"></i> Radar de licitações para este cliente</div>
+          <div class="small text-muted mb-2">Monta o aviso com as licitações abertas do que ${esc(c.nome)} vende (palavras e estados da aba Dados, ou o alerta dele) e abre o WhatsApp para você enviar.${c.palavras ? '' : ' <b>Preencha em Dados o que ele vende</b> para o radar achar as licitações.'}</div>
+          <div class="d-flex flex-wrap gap-2"><div class="input-group input-group-sm" style="max-width:340px"><span class="input-group-text"><i class="bi bi-whatsapp"></i></span><input class="form-control" inputmode="tel" id="radarTel" placeholder="WhatsApp (DDD + número)" value="${esc(celularWhats(c.telefone) || radarTelSalvo())}"></div>
+            <button class="btn btn-sm btn-success" id="radarEnviar"><i class="bi bi-send"></i> Enviar radar no WhatsApp</button><button class="btn btn-sm btn-ghost" id="radarCopiar"><i class="bi bi-clipboard"></i> Copiar mensagem</button></div></div>`;
+const ligarRadarCliente = (c) => {
+  for (const [idb, copiar] of [['radarEnviar', false], ['radarCopiar', true]]) { const el = $(`#${idb}`); if (el) el.onclick = async (ev) => { const bt = ev.currentTarget; bt.disabled = true; try { await radarEnviar(`/api/clientes/${c.id}/radar`, $('#radarTel').value, { copiar }); } catch (er) { toast(er.message); } finally { bt.disabled = false; } }; }
+};
 async function pgCliente(params) {
   view.innerHTML = `<div id="corpo">${loading(200)}</div>`;
   if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para ver seus clientes.'); return; }
@@ -3843,10 +3850,7 @@ async function pgCliente(params) {
     }
     if (aba === 'trabalhos') {
       const tt = tipos.tiposTrabalho;
-      el.innerHTML = `<div class="panel p-3 mb-3"><div class="fw-semibold mb-1"><i class="bi bi-broadcast"></i> Radar de licitações para este cliente</div>
-          <div class="small text-muted mb-2">Monta o aviso com as licitações abertas do que ${esc(c.nome)} vende (palavras e estados da aba Dados, ou o alerta dele) e abre o WhatsApp para você enviar.${c.palavras ? '' : ' <b>Preencha em Dados o que ele vende</b> para o radar achar as licitações.'}</div>
-          <div class="d-flex flex-wrap gap-2"><div class="input-group input-group-sm" style="max-width:340px"><span class="input-group-text"><i class="bi bi-whatsapp"></i></span><input class="form-control" inputmode="tel" id="radarTel" placeholder="WhatsApp (DDD + número)" value="${esc(celularWhats(c.telefone) || radarTelSalvo())}"></div>
-            <button class="btn btn-sm btn-success" id="radarEnviar"><i class="bi bi-send"></i> Enviar radar no WhatsApp</button><button class="btn btn-sm btn-ghost" id="radarCopiar"><i class="bi bi-clipboard"></i> Copiar mensagem</button></div></div>
+      el.innerHTML = `${painelRadarCliente(c)}
         <form class="panel p-3 mb-3 row g-2 align-items-end" id="fTrab">
           <div class="col-md-3"><label class="form-label small text-muted mb-1">Serviço</label><select class="form-select form-select-sm" name="tipo">${Object.entries(tt).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
           <div class="col-md-4"><label class="form-label small text-muted mb-1">Descrição</label><input class="form-control form-control-sm" name="descricao" placeholder="ex.: Concorrência 10/2026 de Tapiraí"></div>
@@ -3860,7 +3864,7 @@ async function pgCliente(params) {
               <div class="text-muted" style="font-size:.75rem">${x.pagoEm ? `pago em ${fmtDia(x.pagoEm)}` : x.entregueEm ? `entregue em ${fmtDia(x.entregueEm)}` : ''}</div></td>
             <td class="pe-3 text-end"><button class="btn btn-sm btn-ghost text-danger" data-del-trab title="Excluir"><i class="bi bi-trash"></i></button></td></tr>`).join('')}</tbody></table></div>
           <div class="small text-muted mt-2">Recebido: <b>${fmtR(c.recebido)}</b> · A receber: <b>${fmtR(c.aReceber)}</b></div>` : vazio('bi-briefcase', 'Nenhum trabalho ainda. Adicione o primeiro acima.')}`;
-      for (const [idb, copiar] of [['radarEnviar', false], ['radarCopiar', true]]) $(`#${idb}`).onclick = async (ev) => { const bt = ev.currentTarget; bt.disabled = true; try { await radarEnviar(`/api/clientes/${c.id}/radar`, $('#radarTel').value, { copiar }); } catch (er) { toast(er.message); } finally { bt.disabled = false; } };
+      ligarRadarCliente(c);
       $('#fTrab').addEventListener('submit', async (e) => { e.preventDefault(); atualizar(await api(`/api/clientes/${c.id}/trabalhos`, { method: 'POST', body: dadosForm(e.target) })); });
       el.addEventListener('change', async (e) => {
         const s = e.target.closest('[data-status-trab]'); if (!s) return;
@@ -3998,7 +4002,9 @@ async function pgCliente(params) {
             <button class="btn btn-sm btn-ghost text-danger" data-lic-del title="Tirar da agenda"><i class="bi bi-x-lg"></i></button></div>
           <div class="small text-muted">${esc(x.orgao)} · ${esc(x.municipio)}/${esc(x.uf)}${x.valor ? ` · ${fmtR(x.valor)}` : ''}${x.linkPncp ? ` · <a href="${esc(x.linkPncp)}" target="_blank" rel="noopener">PNCP</a>` : ''}</div></div>`).join('')}</div>`
           : '<div class="small text-muted mb-4">Nenhuma licitação na agenda ainda. Use "+ Agenda" abaixo, ou o botão "Pôr na agenda do cliente" nos detalhes de qualquer licitação.</div>'}
+        ${painelRadarCliente(c)}
         <h2 class="section-title">Licitações abertas para ele</h2>`;
+      ligarRadarCliente(c);
       el.onclick = async (e) => {
         const add = e.target.closest('[data-add-lic]');
         if (add) { add.disabled = true; try { c.licitacoes = await api(`/api/clientes/${c.id}/licitacoes`, { method: 'POST', body: { licitacaoId: add.dataset.addLic } }); toast('Adicionada à agenda do cliente'); desenhar(); } catch (er) { toast(er.message); add.disabled = false; } return; }
@@ -4050,6 +4056,7 @@ async function pgCliente(params) {
             <div class="small">${esc(String(l.objeto || '').slice(0, 220))}</div>
             <div class="small text-muted">${esc(l.orgao || '')} · ${esc(l.municipio || '')}/${esc(l.uf || '')} · ${fmtR(l.valor)} · <span class="chip">${esc(l.palavra)}</span>${l.linkPncp ? ` · <a href="${esc(l.linkPncp)}" target="_blank" rel="noopener">PNCP</a>` : ''}</div></div>`).join('')}</div>`
             : vazio('bi-search', 'Nenhuma licitação aberta com essas palavras agora. Tente palavras mais simples.')}`);
+      ligarRadarCliente(c); // a lista refaz a tela: religa os botões do radar
     }
     if (aba === 'historico') {
       const icone = { nota: 'bi-chat-left-text', sistema: 'bi-gear', trabalho: 'bi-briefcase', envio: 'bi-send', resposta: 'bi-reply' };
