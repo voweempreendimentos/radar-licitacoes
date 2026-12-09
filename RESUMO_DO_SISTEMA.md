@@ -628,3 +628,9 @@ Menu "Caronas (atas)" (#caronas, só admin). lib/caronas.js lê do PNCP (`/consu
 
 ## v100 — Teste do radar no WhatsApp (Prospecção)
 No Raio-X "O que oferecer" de uma empresa, o item "Radar mensal de licitações" ganhou "Testar radar": você digita o WhatsApp que vai receber (o último número fica salvo no navegador) e o sistema monta o aviso real da empresa (até 5 licitações abertas do ramo e estado dela, com valor, prazo e link do PNCP) e abre o WhatsApp com o texto pronto, no mesmo modo do botão Mensagem. Rota `GET /api/prospeccao/:id/radar-teste`; função `radarTeste` em lib/prospeccao.js. O envio continua semi-automático (você toca em enviar).
+
+## v101–v102 — Radar por WhatsApp no cliente e nos alertas
+- lib/radarmsg.js: mensagem única do radar (objeto limpo do texto de edital, cidade, valor, prazo e link do PNCP; sem duplicadas). Usada no teste do radar (Prospecção), nos alertas e no cliente.
+- Cliente → aba Trabalhos: painel "Radar de licitações para este cliente" (número, "Enviar radar no WhatsApp" e "Copiar mensagem"). Usa as palavras/estados da aba Dados; sem isso, o alerta mais recente dele. Rota `GET /api/clientes/:id/radar`.
+- Alertas: cada alerta tem número de WhatsApp (já vem o do cliente, se houver) e botão "Enviar", que monta o aviso com as licitações abertas daquele alerta. Rota `GET /api/alertas/:id/whatsapp`.
+- O envio continua semi-automático (abre o WhatsApp com o texto pronto; você toca em enviar).

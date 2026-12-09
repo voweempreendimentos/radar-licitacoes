@@ -300,6 +300,7 @@ app.delete('/api/favoritos', auth.exigirLogin, (req, res) => {
 /* ---------- Alertas ---------- */
 app.get('/api/alertas', auth.exigirLogin, (req, res) => res.json(alertas.listar(req.usuario.id)));
 app.post('/api/alertas', auth.exigirLogin, erro400((req, res) => res.status(201).json(alertas.criar(req.usuario, req.body || {}))));
+app.get('/api/alertas/:id/whatsapp', auth.exigirLogin, erro400((req, res) => res.json(alertas.mensagemWhatsApp(req.usuario.id, req.params.id))));
 app.delete('/api/alertas/:id', auth.exigirLogin, (req, res) => { alertas.remover(req.usuario.id, Number(req.params.id)); res.status(204).end(); });
 
 /* ---------- Documentos da empresa ---------- */
@@ -465,6 +466,7 @@ app.get('/api/painel', ...meuP(async (req, res) => {
 }));
 app.get('/api/clientes', ...meu((req, res) => res.json(clientes.listar(req.usuario.id))));
 app.post('/api/clientes', ...meu((req, res) => res.status(201).json(clientes.criar(req.usuario.id, req.body || {}))));
+app.get('/api/clientes/:id/radar', ...meu((req, res) => res.json(alertas.radarDoCliente(req.usuario.id, req.params.id))));
 app.get('/api/clientes/:id', ...meu((req, res) => res.json(clientes.obter(req.usuario.id, req.params.id))));
 app.put('/api/clientes/:id', ...meu((req, res) => res.json(clientes.atualizar(req.usuario.id, req.params.id, req.body || {}))));
 app.delete('/api/clientes/:id', ...meu((req, res) => { clientes.remover(req.usuario.id, req.params.id); res.status(204).end(); }));

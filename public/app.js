@@ -1512,15 +1512,18 @@ async function pgAlertas(params) {
     if (!viva()) return;
     $('#qtdAlertas').textContent = `${list.length} de ${USUARIO.planoInfo.maxAlertas} no plano ${USUARIO.planoInfo.nome}`;
     $('#listaAlertas').innerHTML = list.length ? `<div class="panel">${list.map((a, i) => `
-      <div class="d-flex align-items-center gap-3 p-3 ${i ? 'border-top' : ''}">
+      <div class="d-flex flex-wrap align-items-center gap-3 p-3 ${i ? 'border-top' : ''}">
         <span class="ico tone-brand rounded-3 d-grid" style="width:38px;height:38px;place-items:center"><i class="bi bi-bell"></i></span>
         <div class="flex-grow-1"><div class="fw-semibold" style="color:var(--ink)">${esc(a.descricao)}</div>
           <small class="text-muted">${a.cliente_nome ? `<span class="chip chip-green"><i class="bi bi-people"></i> para o cliente ${esc(a.cliente_nome)}</span> ` : ''}${a.desertas ? '<span class="chip chip-amber">+ desertas</span> ' : ''}${[a.por_email && 'E-mail', a.por_whatsapp && 'WhatsApp'].filter(Boolean).join(' e ') || (a.cliente_nome ? 'sem aviso (só alimenta o cliente)' : '')} · verificado ${fmtData(a.ultima_verificacao && a.ultima_verificacao + 'Z')}</small></div>
+        <div class="input-group input-group-sm" style="width:290px" title="Encaminhar as licitações abertas deste alerta por WhatsApp"><input class="form-control" inputmode="tel" data-alerta-tel="${a.id}" placeholder="WhatsApp (DDD + número)" value="${esc(celularWhats(a.cliente_telefone) || radarTelSalvo())}"><button class="btn btn-success" data-alerta-wpp="${a.id}"><i class="bi bi-whatsapp"></i> Enviar</button></div>
         <a class="btn btn-sm btn-ghost" href="#busca?${new URLSearchParams({ q: a.q, uf: a.uf, modalidade: a.modalidade, valorMin: a.valor_min || '', valorMax: a.valor_max || '' })}">Ver</a>
         <button class="btn btn-sm btn-ghost text-danger" data-del="${a.id}" aria-label="Excluir"><i class="bi bi-trash"></i></button>
       </div>`).join('')}</div>` : vazio('bi-bell', 'Nenhum alerta ainda. Crie o primeiro acima.');
   };
   $('#listaAlertas').addEventListener('click', async (e) => {
+    const w = e.target.closest('[data-alerta-wpp]');
+    if (w) { w.disabled = true; try { await radarEnviar(`/api/alertas/${w.dataset.alertaWpp}/whatsapp`, $(`[data-alerta-tel="${w.dataset.alertaWpp}"]`).value); } catch (er) { toast(er.message); } finally { w.disabled = false; } return; }
     const b = e.target.closest('[data-del]');
     if (b && confirm('Excluir este alerta?')) { await api(`/api/alertas/${b.dataset.del}`, { method: 'DELETE' }); carregar(); }
   });
@@ -2546,6 +2549,18 @@ const abrirWhats = (url, modo) => {
   if (!j) alert('O navegador bloqueou a nova aba. Permita pop-ups para este site (ícone na barra de endereço) e clique de novo.');
   else try { j.focus(); } catch { /* segue */ }
 };
+/** Radar por WhatsApp: pega a mensagem pronta (rota) e abre o WhatsApp no número digitado */
+const radarTelSalvo = () => { try { return localStorage.getItem('radarTesteTel') || ''; } catch { return ''; } };
+const radarNumero = (txt) => { let t = String(txt || '').replace(/\D/g, ''); if (t.length >= 12 && t.startsWith('55')) t = t.slice(2); return t.length === 10 || t.length === 11 ? t : ''; };
+async function radarEnviar(rota, tel, { copiar = false } = {}) {
+  const num = radarNumero(tel);
+  if (!copiar && !num) { toast('Digite o WhatsApp com DDD (10 ou 11 números)'); return; }
+  const r = await api(rota);
+  if (!r.ok) { toast(r.motivo || 'Não deu para montar o radar'); return; }
+  if (copiar) { await navigator.clipboard.writeText(r.texto); toast(`Radar copiado (${r.total} licitações)`); return; }
+  try { localStorage.setItem('radarTesteTel', num); } catch { /* sem armazenamento */ }
+  abrirWhats(linkWhats(num, r.texto, modoWhats()), modoWhats()); toast(`Radar pronto: ${r.total} licitações. Toque em enviar no WhatsApp.`);
+}
 const NO_CELULAR = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 const modoWhats = () => { const p = NO_CELULAR ? 'celular' : 'web'; try { return localStorage.getItem('modoWhats2') || p; } catch { return p; } };
 
@@ -3828,7 +3843,11 @@ async function pgCliente(params) {
     }
     if (aba === 'trabalhos') {
       const tt = tipos.tiposTrabalho;
-      el.innerHTML = `<form class="panel p-3 mb-3 row g-2 align-items-end" id="fTrab">
+      el.innerHTML = `<div class="panel p-3 mb-3"><div class="fw-semibold mb-1"><i class="bi bi-broadcast"></i> Radar de licitações para este cliente</div>
+          <div class="small text-muted mb-2">Monta o aviso com as licitações abertas do que ${esc(c.nome)} vende (palavras e estados da aba Dados, ou o alerta dele) e abre o WhatsApp para você enviar.${c.palavras ? '' : ' <b>Preencha em Dados o que ele vende</b> para o radar achar as licitações.'}</div>
+          <div class="d-flex flex-wrap gap-2"><div class="input-group input-group-sm" style="max-width:340px"><span class="input-group-text"><i class="bi bi-whatsapp"></i></span><input class="form-control" inputmode="tel" id="radarTel" placeholder="WhatsApp (DDD + número)" value="${esc(celularWhats(c.telefone) || radarTelSalvo())}"></div>
+            <button class="btn btn-sm btn-success" id="radarEnviar"><i class="bi bi-send"></i> Enviar radar no WhatsApp</button><button class="btn btn-sm btn-ghost" id="radarCopiar"><i class="bi bi-clipboard"></i> Copiar mensagem</button></div></div>
+        <form class="panel p-3 mb-3 row g-2 align-items-end" id="fTrab">
           <div class="col-md-3"><label class="form-label small text-muted mb-1">Serviço</label><select class="form-select form-select-sm" name="tipo">${Object.entries(tt).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
           <div class="col-md-4"><label class="form-label small text-muted mb-1">Descrição</label><input class="form-control form-control-sm" name="descricao" placeholder="ex.: Concorrência 10/2026 de Tapiraí"></div>
           <div class="col-md-2"><label class="form-label small text-muted mb-1">Valor (R$)</label><input class="form-control form-control-sm" name="valor"></div>
@@ -3841,6 +3860,7 @@ async function pgCliente(params) {
               <div class="text-muted" style="font-size:.75rem">${x.pagoEm ? `pago em ${fmtDia(x.pagoEm)}` : x.entregueEm ? `entregue em ${fmtDia(x.entregueEm)}` : ''}</div></td>
             <td class="pe-3 text-end"><button class="btn btn-sm btn-ghost text-danger" data-del-trab title="Excluir"><i class="bi bi-trash"></i></button></td></tr>`).join('')}</tbody></table></div>
           <div class="small text-muted mt-2">Recebido: <b>${fmtR(c.recebido)}</b> · A receber: <b>${fmtR(c.aReceber)}</b></div>` : vazio('bi-briefcase', 'Nenhum trabalho ainda. Adicione o primeiro acima.')}`;
+      for (const [idb, copiar] of [['radarEnviar', false], ['radarCopiar', true]]) $(`#${idb}`).onclick = async (ev) => { const bt = ev.currentTarget; bt.disabled = true; try { await radarEnviar(`/api/clientes/${c.id}/radar`, $('#radarTel').value, { copiar }); } catch (er) { toast(er.message); } finally { bt.disabled = false; } };
       $('#fTrab').addEventListener('submit', async (e) => { e.preventDefault(); atualizar(await api(`/api/clientes/${c.id}/trabalhos`, { method: 'POST', body: dadosForm(e.target) })); });
       el.addEventListener('change', async (e) => {
         const s = e.target.closest('[data-status-trab]'); if (!s) return;
