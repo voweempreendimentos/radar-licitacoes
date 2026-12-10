@@ -2602,6 +2602,7 @@ function desenharMercado(r, params) {
       <div class="d-flex justify-content-between"><span class="lbl">Preço pago por <b style="color:var(--ink)">${esc(u.unidade)}</b></span><span class="chip">${u.n} preço(s)</span></div>
       <div class="num" style="margin-top:.4rem">${fmtR(u.mediana)}</div>
       <div class="lbl">mediana · metade dos preços fica entre ${faixa(u)}</div>
+      ${u.maximo > u.minimo ? (() => { const pc = (v) => Math.max(0, Math.min(100, ((v - u.minimo) / (u.maximo - u.minimo)) * 100)); return `<div class="mt-2" style="position:relative;height:10px;background:var(--line,#e5e7eb);border-radius:99px" title="Faixa dos preços pagos: do menor ao maior; o trecho forte é onde ficam metade dos preços"><div style="position:absolute;left:${pc(u.q1)}%;width:${Math.max(2, pc(u.q3) - pc(u.q1))}%;top:0;bottom:0;background:var(--brand);opacity:.35;border-radius:99px"></div><div style="position:absolute;left:calc(${pc(u.mediana)}% - 3px);width:6px;top:-3px;bottom:-3px;background:var(--brand);border-radius:3px"></div></div><div class="d-flex justify-content-between text-muted" style="font-size:.7rem"><span>${fmtR(u.minimo)}</span><span>${fmtR(u.maximo)}</span></div>`; })() : ''}
       <div class="small mt-2" style="display:grid;gap:.15rem">
         <span class="text-muted">Média sem extremos: <b style="color:var(--ink)">${fmtR(u.mediaSemExtremos)}</b></span>
         <span class="text-muted">Menor e maior: ${fmtR(u.minimo)} – ${fmtR(u.maximo)}</span>
@@ -2612,13 +2613,13 @@ function desenharMercado(r, params) {
   const linkAbertas = '#busca?' + new URLSearchParams({ q: r.termo.split(/\s+/).filter((w) => !w.startsWith('-')).join(' '), emItens: '1', uf: r.uf || '' });
   const tabela = (titulo, linhas, colNome) => `<div class="col-lg-6"><h2 class="section-title">${titulo}</h2><div class="panel table-responsive"><table class="table table-sm small align-middle mb-0">
       <thead><tr class="text-muted"><th class="fw-medium ps-3">${colNome}</th><th class="fw-medium text-end">Itens</th><th class="fw-medium text-end">Preço médio</th><th class="fw-medium text-end pe-3">Total</th></tr></thead>
-      <tbody>${linhas.map((x) => `<tr><td class="ps-3"><div class="fw-medium" style="color:var(--ink)">${esc(x.nome)}</div><div class="text-muted" style="font-size:.75rem">${esc(fmtDoc(x.doc))}${x.ufs ? ` · ${esc(x.ufs)}` : ''}</div></td>
+      <tbody>${linhas.map((x) => `<tr><td class="ps-3"><div class="fw-medium" style="color:var(--ink)">${esc(x.nome)}</div><div class="text-muted" style="font-size:.75rem">${esc(fmtDoc(x.doc))}${x.ufs ? ` · ${esc(x.ufs)}` : ''}</div><div class="bar mt-1" style="height:4px" title="${Math.round((x.valorTotal / Math.max(1, linhas.reduce((t, y) => t + y.valorTotal, 0))) * 100)}% do valor desta lista"><span style="width:${(x.valorTotal / Math.max(1, linhas[0]?.valorTotal || 1)) * 100}%"></span></div></td>
         <td class="text-end">${x.compras}</td><td class="text-end">${fmtR(x.precoMedio)}</td><td class="text-end pe-3">${fmtR(x.valorTotal)}</td></tr>`).join('')}</tbody></table></div></div>`;
   const maxUf = Math.max(1, ...r.porUf.map((x) => x.compras));
   const cc = r.concorrencia || {}, st = r.situacoes || {};
   const [nivelTxt, nivelCor, nivelIco, nivelDica] = NIVEL_CONC[cc.nivel] || ['Concorrência indefinida', 'secondary', 'bi-question-circle', ''];
   const pct = (n) => (st.total ? `${((n / st.total) * 100).toFixed(0)}%` : '—');
-  const blocoConc = `<h2 class="section-title">Concorrência</h2>
+  const blocoConc = `<h2 class="section-title" id="mConc">Concorrência</h2>
     <div class="row g-3">
       <div class="col-lg-5"><div class="panel p-3 h-100">
         <div class="d-flex align-items-center gap-3"><span class="ico rounded-3 d-grid text-bg-${nivelCor}" style="width:48px;height:48px;place-items:center;font-size:1.4rem"><i class="bi ${nivelIco}"></i></span>
@@ -2633,13 +2634,21 @@ function desenharMercado(r, params) {
           ${cc.quaseSemDesconto ? ` · ${cc.quaseSemDesconto} de ${cc.amostraDescontos} itens saíram com menos de 3% de desconto.` : ''}</div></div></div>
     </div>
     ${r.desertas?.length ? `<h2 class="section-title">Desertos e fracassados de "${esc(r.termo)}" <span class="small text-muted fw-normal">o órgão ainda precisa comprar</span></h2>${tabelaDesertas(r.desertas.slice(0, 50))}` : ''}`;
-  const maxMes = Math.max(0, ...(r.porMes || []).map((m) => m.mediana));
-  const blocoMes = (r.porMes || []).length >= 2 ? `<h2 class="section-title">Preço pago por mês <span class="small text-muted fw-normal">mediana por ${esc(r.unidades[0].unidade)}</span></h2>
+  const maxMes = Math.max(0, ...(r.porMes || []).map((m) => m.mediana)), baseMes = Math.min(...(r.porMes || [{ mediana: 0 }]).map((m) => m.mediana)) * 0.8; // eixo não começa no zero: as diferenças aparecem
+  const blocoMes = (r.porMes || []).length >= 2 ? `<h2 class="section-title" id="mMes">Preço pago por mês <span class="small text-muted fw-normal">mediana por ${esc(r.unidades[0].unidade)}</span></h2>
     <div class="panel p-3"><div class="d-flex align-items-end gap-2" style="height:150px">${r.porMes.map((m) => `<div class="flex-fill text-center small" title="${m.n} preço(s)">
       <div class="text-muted" style="font-size:.7rem">${fmtR(m.mediana)}</div>
-      <div style="height:${Math.max(4, (m.mediana / maxMes) * 100)}px;background:var(--brand);border-radius:4px 4px 0 0;opacity:.85"></div>
+      <div style="height:${Math.max(6, ((m.mediana - baseMes) / Math.max(1, maxMes - baseMes)) * 100)}px;background:var(--brand);border-radius:4px 4px 0 0;opacity:.85"></div>
       <div class="text-muted" style="font-size:.7rem">${m.mes.slice(5)}/${m.mes.slice(2, 4)}</div></div>`).join('')}</div></div>` : '';
 
+  const u0 = r.unidades[0], mesesOk = (r.porMes || []).filter((m) => m.mediana > 0), tend = mesesOk.length >= 2 ? ((mesesOk[mesesOk.length - 1].mediana / mesesOk[0].mediana) - 1) * 100 : null;
+  const gasto = r.registros.reduce((t, x) => t + (x.valorTotal || 0), 0), kp = (ico, tom, tit, num, sub) => `<div class="col-6 col-lg-3"><div class="kpi h-100"><span class="lbl"><i class="bi ${ico}"></i> ${tit}</span><div class="num" style="margin-top:.3rem;${tom ? `color:${tom}` : ''}">${num}</div><div class="lbl">${sub}</div></div></div>`;
+  const resumoTopo = u0 ? `<div class="row g-3">
+    ${kp('bi-tag', '', 'Preço de referência', fmtR(u0.mediana), `por ${esc(u0.unidade)} · metade pagou entre ${fmtR(u0.q1)} e ${fmtR(u0.q3)}`)}
+    ${kp(tend == null ? 'bi-activity' : tend >= 0 ? 'bi-graph-up-arrow' : 'bi-graph-down-arrow', tend == null ? '' : tend > 3 ? '#198754' : tend < -3 ? '#dc3545' : '', 'Tendência', tend == null ? '—' : `${tend > 0 ? '+' : ''}${tend.toFixed(0)}%`, tend == null ? 'poucos meses para comparar' : `mediana de ${mesesOk[0].mes.slice(5)}/${mesesOk[0].mes.slice(2, 4)} a ${mesesOk[mesesOk.length - 1].mes.slice(5)}/${mesesOk[mesesOk.length - 1].mes.slice(2, 4)}`)}
+    ${kp(nivelIco, '', 'Concorrência', nivelTxt.replace(/^Concorrência\s*/i, '') || nivelTxt, `${st.total ? `${pct(st.homologado || 0)} dos itens com vencedor` : ''}${st.deserto ? ` · ${pct(st.deserto)} desertos` : ''}`)}
+    ${kp('bi-cash-coin', '', 'Mercado (compras listadas)', fmtCompacto(gasto), `${fmtNum(a.precosPagos)} preços · ${fmtNum(r.abertas.total)} item(ns) em licitações abertas`)}
+  </div>` : '';
   $('#resMerc').innerHTML = `
     <div class="result-count"><span><b>${fmtNum(a.precosPagos)}</b> preços pagos em <b>${fmtNum(a.licitacoesAnalisadas)}</b> licitações encerradas${r.uf ? ` em ${esc(r.uf)}` : ''}</span>${a.servicosOcultos ? `<span class="badge text-bg-light ms-2" title="Aluguel, preço por hora e serviços não entram: não são venda de produto. Para ver, busque por exemplo &quot;locação de ${esc(r.termo || '')}&quot;.">${fmtNum(a.servicosOcultos)} de aluguel/serviço ocultados</span>` : ''}
       ${a.fonte === 'base' ? `<span class="chip"><i class="bi bi-database-check"></i> nossa base · ${fmtDia(a.desde)} a ${fmtDia(a.ate)}</span>
@@ -2647,7 +2656,10 @@ function desenharMercado(r, params) {
         : `<span class="chip">${fmtNum(a.encerradasNoPncp)} licitações com "${esc(r.termo)}" no PNCP</span>`}
       <a class="btn btn-sm btn-ghost" href="#alertas?${new URLSearchParams({ q: r.termo, uf: r.uf || '', desertas: '1' })}"><i class="bi bi-bell"></i> Alerta</a>
       <button class="btn btn-sm btn-ghost ms-auto" id="expMerc"><i class="bi bi-filetype-csv"></i> Exportar</button></div>
-    <div class="row g-3">${cardsPreco}</div>
+    ${resumoTopo}
+    <div class="d-flex flex-wrap gap-2 my-3" id="mercAtalhos">${[['Preços', 'mPrecos'], ['Concorrência', 'mConc'], ['Evolução', 'mMes'], ['Quem compra e vende', 'mQuem'], ['Estados', 'mUf'], ['Compras', 'mReg']].map(([t, id]) => `<button type="button" class="chip border-0" data-ir="${id}">${t}</button>`).join('')}</div>
+    <div id="mercChina"></div>
+    <div class="row g-3" id="mPrecos">${cardsPreco}</div>
     ${r.unidades.length > 3 ? `<div class="small text-muted mt-2">Outras unidades: ${r.unidades.slice(3).map((u) => `${esc(u.unidade)} (${u.n}, mediana ${fmtR(u.mediana)})`).join(' · ')}</div>` : ''}
 
     <div class="panel p-3 mt-3 d-flex flex-wrap align-items-center gap-3">
@@ -2658,14 +2670,14 @@ function desenharMercado(r, params) {
     ${blocoConc}
     ${blocoMes}
 
-    <div class="row g-3">${tabela('Quem compra', r.compradores, 'Órgão')}${tabela('Quem vende (vencedores)', r.fornecedores, 'Fornecedor')}</div>
+    <div class="row g-3" id="mQuem">${tabela('Quem compra', r.compradores, 'Órgão')}${tabela('Quem vende (vencedores)', r.fornecedores, 'Fornecedor')}</div>
 
-    <h2 class="section-title">Por estado</h2>
+    <h2 class="section-title" id="mUf">Por estado</h2>
     <div class="panel p-3"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.5rem 1.5rem">${r.porUf.map((x) => `
       <div class="small"><div class="d-flex justify-content-between"><b style="color:var(--ink)">${esc(x.uf)}</b><span class="text-muted">${x.compras} · mediana ${fmtR(x.mediana)}</span></div>
       <div class="uf-tile p-0 border-0 bg-transparent"><div class="bar mt-1"><span style="width:${(x.compras / maxUf) * 100}%"></span></div></div></div>`).join('')}</div></div>
 
-    <h2 class="section-title">Preços pagos <span class="small text-muted fw-normal">os ${Math.min(r.registros.length, 300)} mais recentes</span></h2>
+    <h2 class="section-title" id="mReg">Preços pagos <span class="small text-muted fw-normal">os ${Math.min(r.registros.length, 300)} mais recentes</span></h2>
     <div class="panel table-responsive"><table class="table table-sm small align-middle mb-0">
       <thead><tr class="text-muted"><th class="fw-medium ps-3">Data</th><th class="fw-medium">Comprador</th><th class="fw-medium">Item</th><th class="fw-medium text-end">Qtd</th>
         <th class="fw-medium text-end">Estimado</th><th class="fw-medium text-end">Pago</th><th class="fw-medium">Vencedor</th><th class="pe-3"></th></tr></thead>
@@ -2676,6 +2688,21 @@ function desenharMercado(r, params) {
         <td class="pe-3">${x.lid ? `<a class="btn btn-sm btn-outline-primary text-nowrap" href="#licitacao?id=${encodeURIComponent(x.lid)}"><i class="bi bi-search"></i> Detalhes</a>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <p class="small text-muted mt-3">Fonte: resultados publicados no PNCP. Unidades de medida diferentes (caixa, pacote, resma) são separadas; a mediana é o valor mais confiável quando há preços fora do padrão.</p>`;
 
+  $('#mercAtalhos')?.addEventListener('click', (e) => { const b = e.target.closest('[data-ir]'); if (b) document.getElementById(b.dataset.ir)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  const linhasReg = [...document.querySelectorAll('#mReg ~ .panel tbody tr')];
+  if (linhasReg.length > 25) { linhasReg.slice(25).forEach((tr) => { tr.style.display = 'none'; }); const mais = document.createElement('button'); mais.className = 'btn btn-sm btn-ghost mt-2'; mais.textContent = `Mostrar as ${linhasReg.length - 25} restantes`; mais.onclick = () => { linhasReg.forEach((tr) => { tr.style.display = ''; }); mais.remove(); }; linhasReg[0].closest('.panel').after(mais); }
+  if (USUARIO?.admin && u0) { // quanto custaria trazer da China (mesma conta da aba Importação > Comparar preços)
+    const box = $('#mercChina'); const termo = r.termo.split(/\s+/).filter((w) => !w.startsWith('-')).join(' ');
+    box.innerHTML = '<div class="panel p-3 small text-muted"><span class="spinner-border spinner-border-sm"></span> Calculando quanto custaria importar…</div>';
+    api(`/api/importacao/comparar?${new URLSearchParams({ q: termo })}`).then((c) => {
+      const m = c.ncms.find((x) => x.ncm === c.melhor), base = c.gov?.mediano ?? u0.mediana, custo = m?.custoBrasil, marg = custo ? Math.round((1 - custo / base) * 100) : null;
+      box.innerHTML = `<div class="panel p-3 d-flex flex-wrap align-items-center gap-3"><span class="ico tone-blue rounded-3 d-grid" style="width:40px;height:40px;place-items:center"><i class="bi bi-globe-asia-australia"></i></span>
+        <div class="flex-grow-1">${custo ? `<div class="fw-semibold" style="color:var(--ink)">Importando da China custa ≈ ${fmtR(custo)} por unidade${marg != null ? ` · <span class="${marg >= 30 ? 'text-success' : marg > 0 ? 'text-warning' : 'text-danger'}">margem ${marg}%</span>` : ''}</div>
+          <div class="small text-muted">Contra ${fmtR(base)} que o governo paga (mediana). NCM ${esc(m.ncm)}: ${esc(String(m.descricao || '').slice(0, 70))}. Estimativa pela média do Comex Stat: confira com cotação real.</div>`
+          : '<div class="fw-semibold" style="color:var(--ink)">Compare com o preço da China</div><div class="small text-muted">Não achei o custo de importação sozinho para este produto. Informe a sua cotação na aba Comparar preços.</div>'}</div>
+        <a class="btn btn-sm btn-outline-primary" href="#importacao?aba=comparar&q=${encodeURIComponent(termo)}">Comparar com a China</a></div>`;
+    }).catch(() => { box.innerHTML = ''; });
+  }
   $('#expMerc').addEventListener('click', () => {
     const n = (v) => (v == null ? '' : String(Number(v).toFixed(2)).replace('.', ','));
     const c = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
