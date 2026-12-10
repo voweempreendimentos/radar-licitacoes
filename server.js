@@ -532,7 +532,8 @@ app.post('/api/caronas/varrer', ...admin((req, res) => { caronas.varrer({ forcar
 app.get('/api/caronas/detalhe', ...admin(async (req, res) => res.json(await caronas.detalhe(String(req.query.id || ''), { esferaAderente: String(req.query.esfera || '') }))));
 app.get('/api/caronas/pedido', ...admin(async (req, res) => res.json({ texto: await caronas.pedido(String(req.query.id || ''), { orgao: String(req.query.orgao || '').slice(0, 150) || undefined, cnpj: String(req.query.cnpj || '').slice(0, 30) || undefined, responsavel: String(req.query.responsavel || '').slice(0, 150) || undefined, itens: String(req.query.itens || '').split(',').map(Number).filter(Boolean) }) })));
 app.get('/api/marketing/ramos', ...admin((req, res) => res.json(marketing.ramos())));
-app.get('/api/marketing/dados', ...admin((req, res) => res.json(marketing.dados({ ramo: req.query.ramo, q: String(req.query.q || '').slice(0, 80), uf: String(req.query.uf || ''), dias: req.query.dias, em: String(req.query.em || ''), painel: req.query.painel === '1' }))));
+app.get('/api/marketing/cidades', ...admin((req, res) => res.json(marketing.cidadesAbertas({ uf: String(req.query.uf || ''), q: String(req.query.q || '') }))));
+app.get('/api/marketing/dados', ...admin((req, res) => res.json(marketing.dados({ ramo: req.query.ramo, q: String(req.query.q || '').slice(0, 80), uf: String(req.query.uf || ''), cidade: String(req.query.cidade || ''), dias: req.query.dias, em: String(req.query.em || ''), painel: req.query.painel === '1' }))));
 app.get('/api/marketing/licitacao', ...admin((req, res) => res.json(marketing.licitacao(String(req.query.id || '')))));
 app.get('/api/marketing/campanhas', ...admin((req, res) => res.json(marketing.listarCampanhas(req.usuario.id))));
 app.post('/api/marketing/campanhas', ...admin((req, res) => res.json(marketing.criarCampanha(req.usuario.id, req.body || {}))));

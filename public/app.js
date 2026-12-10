@@ -895,7 +895,7 @@ function mktPainel(cv, o, t) {
   const nAtivas = Number(D.total) || lista.length, soma = D.total ? (Number(D.valorTotal) || 0) : lista.reduce((a, x) => a + (Number(x.valor) || 0), 0), reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   entra((e) => {
     ctx.save(); ctx.shadowColor = `rgba(${C.rgb},.55)`; ctx.shadowBlur = 30; ctx.fillStyle = dourado(P, y, W - P, y + hBanda); mktRet(ctx, P, y, LW, hBanda, 36); ctx.fill(); ctx.restore();
-    const uf = D.uf, nome = uf ? `${MKT_UFS[uf] || uf} (${uf})` : 'BRASIL';
+    const uf = D.uf, nome = D.cidade ? `${D.cidade}${D.cidadeUf ? ` (${D.cidadeUf})` : ''}` : uf ? `${MKT_UFS[uf] || uf} (${uf})` : 'BRASIL';
     pino(P + 52, y + hBanda / 2, 30, `${C.ink}`);
     ctx.save(); ctx.fillStyle = `${C.ink}`; const wEsq = LW * 0.40; const zn = cabe(nome.toUpperCase(), 800, 46, wEsq - 100, 24, true); txt(nome.toUpperCase(), P + 100, y + hBanda / 2 + zn * 0.34, `${C.ink}`); ctx.restore();
     const xd = P + LW * 0.44; ctx.fillStyle = 'rgba(11,27,58,.45)'; ctx.fillRect(xd, y + 22, 3, hBanda - 44);
@@ -1021,7 +1021,7 @@ async function pgMarketing(params) {
   if (post?.licId) params.id = post.licId;
   const o = { modelo: (post && post.modelo) || params.modelo || salvo.modelo || 'semana', formato: salvo.formato || 'feed', tema: salvo.tema || 'verde', ramo: salvo.ramo ?? '', q: salvo.q || '', uf: salvo.uf ?? (USUARIO.empresa?.cidade ? '' : ''),
     dias: salvo.dias || 7, densidade: salvo.densidade || 'normal', marca: salvo.marca || USUARIO.empresa?.razao || '', contato: salvo.contato || USUARIO.empresa?.telefone || '', titulo: '',
-    chamadas: salvo.chamadas || {}, setorTitulo: salvo.setorTitulo || '', corPainel: salvo.corPainel || 'ouro', cab1: salvo.cab1, cab2: salvo.cab2, selo: salvo.selo || '', botao: salvo.botao || '', rodape: salvo.rodape, dados: null, lic: null, licId: params.id || '' };
+    chamadas: salvo.chamadas || {}, setorTitulo: salvo.setorTitulo || '', corPainel: salvo.corPainel || 'ouro', cidade: salvo.cidade || '', cab1: salvo.cab1, cab2: salvo.cab2, selo: salvo.selo || '', botao: salvo.botao || '', rodape: salvo.rodape, dados: null, lic: null, licId: params.id || '' };
   $('#corpo').innerHTML = `<div class="row g-4">
     <div class="col-lg-5"><form class="panel p-3" id="fMkt">
       <div class="small fw-semibold mb-1">Setor <span class="text-muted fw-normal">— toque e a arte mostra as cidades e valores abertos</span></div>
@@ -1033,6 +1033,7 @@ async function pgMarketing(params) {
       <div class="row g-2">
         <div class="col-7" data-so="semana fechando numeros destaque pergunta painel"><label class="form-label small mb-1">Ramo</label><select class="form-select form-select-sm" name="ramo"><option value="">Todos os ramos</option>${ramos.map((r) => `<option value="${r.id}" ${String(r.id) === String(o.ramo) ? 'selected' : ''}>${esc(r.rotulo)}</option>`).join('')}</select></div>
         <div class="col-5" data-so="semana fechando numeros destaque pergunta painel"><label class="form-label small mb-1">Estado</label><select class="form-select form-select-sm" name="uf"><option value="">Brasil todo</option>${META.ufs.map((u) => `<option ${u === o.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+        <div class="col-12" data-so="semana fechando numeros destaque pergunta painel"><label class="form-label small mb-1">Cidade <span class="text-muted fw-normal">(opcional)</span></label><input class="form-control form-control-sm" name="cidade" list="mktCidades" autocomplete="off" maxlength="60" value="${esc(o.cidade || '')}" placeholder="Digite a cidade (ex.: Curitiba) ou deixe vazio"><datalist id="mktCidades"></datalist></div>
         <div class="col-12" data-so="semana fechando numeros destaque pergunta painel"><input class="form-control form-control-sm" name="q" value="${esc(o.q)}" placeholder="…ou palavras próprias (ex.: transporte escolar). Vazio = usa o ramo"></div>
         <div class="col-12" data-so="destaque"><label class="form-label small mb-1">Licitação em destaque</label><select class="form-select form-select-sm" name="licId"></select></div>
         <div class="col-6" data-so="fechando semana"><label class="form-label small mb-1">"Fecham em"</label><select class="form-select form-select-sm" name="dias">${[3, 7, 15].map((d) => `<option value="${d}" ${Number(o.dias) === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></div>
@@ -1103,12 +1104,12 @@ async function pgMarketing(params) {
   acertarChamada();
   const mostrarCampos = () => f.querySelectorAll('[data-so]').forEach((el) => el.classList.toggle('d-none', !el.dataset.so.split(' ').includes(o.modelo) || (o.modelo === 'destaque' && el.querySelector('[name="dias"]'))));
   const desenhar = () => { mktDesenhar(cv, o); $('#mktLegenda').value = mktLegenda(o); };
-  const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, densidade: o.densidade, marca: o.marca, contato: o.contato, chamadas: o.chamadas, setorTitulo: o.setorTitulo, corPainel: o.corPainel, cab1: o.cab1, cab2: o.cab2, selo: o.selo, botao: o.botao, rodape: o.rodape })); } catch { /* sem armazenamento */ } };
+  const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, densidade: o.densidade, marca: o.marca, contato: o.contato, chamadas: o.chamadas, setorTitulo: o.setorTitulo, cidade: o.cidade || '', corPainel: o.corPainel, cab1: o.cab1, cab2: o.cab2, selo: o.selo, botao: o.botao, rodape: o.rodape })); } catch { /* sem armazenamento */ } };
   let pedido = 0;
   const buscar = async () => {
     const n = ++pedido; $('#mktInfo').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Contando as licitações…';
     try {
-      o.dados = await api('/api/marketing/dados?' + new URLSearchParams({ ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, ...(o.modelo === 'painel' ? { painel: '1' } : {}) }));
+      o.dados = await api('/api/marketing/dados?' + new URLSearchParams({ ramo: o.ramo, q: o.q, uf: o.uf, cidade: o.cidade || '', dias: o.dias, ...(o.modelo === 'painel' ? { painel: '1' } : {}) }));
       if (n !== pedido) return;
       const sel = f.licId, lista = [...(o.dados.exemplos || []), ...(o.dados.fechando || [])].filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i);
       if (o.licId && !lista.some((x) => x.id === o.licId)) { try { lista.unshift(await api(`/api/marketing/licitacao?id=${encodeURIComponent(o.licId)}`)); } catch { /* fora da base */ } }
@@ -1141,6 +1142,7 @@ async function pgMarketing(params) {
     if (['ramo', 'q'].includes(k)) { o.setorTitulo = ''; f.querySelectorAll('[data-setor]').forEach((b) => { b.classList.remove('btn-primary'); b.classList.add('btn-ghost'); }); }
     if (k === 'licId') { o.lic = [...(o.dados?.exemplos || []), ...(o.dados?.fechando || [])].find((x) => x.id === o.licId) || o.lic; desenhar(); return; }
     salvar();
+    if (k === 'cidade') { clearTimeout(tq); tq = setTimeout(async () => { try { const l = await api('/api/marketing/cidades?' + new URLSearchParams({ uf: o.uf, q: o.cidade })); const dl = $('#mktCidades'); if (dl) dl.innerHTML = l.map((c) => `<option value="${esc(c.municipio)}">${esc(c.uf)} · ${c.n} licitações</option>`).join(''); } catch { /* sem sugestões */ } buscar(); }, 500); return; }
     if (['ramo', 'uf', 'dias'].includes(k)) buscar(); else if (k === 'q') { clearTimeout(tq); tq = setTimeout(buscar, 500); } else desenhar();
   });
   const arquivo = () => new Promise((ok) => cv.toBlob((b) => ok(new File([b], `criativo-${o.modelo}-${o.formato}.png`, { type: 'image/png' })), 'image/png'));
