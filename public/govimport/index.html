@@ -4,227 +4,299 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GovImport — Assessoria em Licitações e Importação</title>
-<meta name="description" content="Assessoria em licitações públicas: achamos as licitações certas, cuidamos da proposta e só cobramos se você vencer. Diagnóstico gratuito.">
+<meta name="description" content="Assessoria em licitações públicas: achamos as licitações certas para a sua empresa, cuidamos da proposta e só cobramos se você vencer. Diagnóstico gratuito.">
+<meta property="og:title" content="GovImport — Assessoria em Licitações e Importação">
+<meta property="og:description" content="Só cobramos se a sua empresa vencer. Peça o diagnóstico gratuito pelo WhatsApp.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0b1b3a">
 <link rel="icon" href="logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--navy:#0b1b3a;--navy2:#071329;--gold:#f5b81c;--gold2:#ffd36b;--ink:#14213d;--mut:#5b647a;--bg:#f6f3ea;--card:#fff;--line:#e3e6ef}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;font-family:Inter,system-ui,Arial,sans-serif;color:var(--ink);background:#fff;line-height:1.6}
-a{color:inherit}
-.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
-header{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-.nav{display:flex;align-items:center;justify-content:space-between;height:64px}
+:root{--navy:#0b1b3a;--navy2:#071329;--navy3:#12294f;--gold:#f5b81c;--gold2:#ffd36b;--ink:#14213d;--mut:#5b647a;--bg:#f6f3ea;--card:#fff;--line:#e6e1d3}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;font-family:Inter,system-ui,Arial,sans-serif;color:var(--ink);background:#fff;line-height:1.6;-webkit-font-smoothing:antialiased}
+a{color:inherit}h1,h2,h3,.logo,.big{font-family:'Space Grotesk',Inter,sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+header{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.nav{display:flex;align-items:center;justify-content:space-between;height:66px;gap:16px}
 .logo{font-size:26px;font-weight:700;color:var(--navy);text-decoration:none;letter-spacing:-.01em}.logo span{color:#d99a00}
-.wapp{position:fixed;right:18px;bottom:18px;z-index:20;background:#25d366;color:#fff;font-weight:700;text-decoration:none;padding:14px 20px;border-radius:99px;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:15px}
-.nav nav{display:flex;gap:22px;font-size:14px;font-weight:600}
-.nav nav a{text-decoration:none;color:var(--navy)}
-.btn{display:inline-block;padding:13px 24px;border-radius:10px;font-weight:700;font-size:15px;text-decoration:none;border:0;cursor:pointer;font-family:inherit}
-.btn-gold{background:var(--gold);color:#0b1b3a}.btn-gold:hover{background:var(--gold2)}
-.btn-line{border:2px solid rgba(255,255,255,.55);color:#fff}
-.hero{background:linear-gradient(135deg,var(--navy2),var(--navy));color:#fff;padding:84px 0 92px;position:relative;overflow:hidden}
-.hero:after{content:"";position:absolute;right:-120px;top:-120px;width:420px;height:420px;border-radius:50%;border:2px solid rgba(196,161,90,.35);box-shadow:0 0 0 38px rgba(196,161,90,.07)}
+.nav nav{display:flex;gap:24px;font-size:14px;font-weight:600}.nav nav a{text-decoration:none;color:var(--navy);opacity:.8}.nav nav a:hover{opacity:1}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:14px 26px;border-radius:12px;font-weight:700;font-size:15px;text-decoration:none;border:0;cursor:pointer;font-family:inherit;transition:transform .15s,box-shadow .15s,background .15s}
+.btn:hover{transform:translateY(-2px)}
+.btn-gold{background:var(--gold);color:var(--navy);box-shadow:0 8px 22px rgba(245,184,28,.28)}.btn-gold:hover{background:var(--gold2)}
+.btn-line{border:2px solid rgba(255,255,255,.5);color:#fff}.btn-line:hover{border-color:#fff}
+.btn-wa{background:#25d366;color:#fff;box-shadow:0 8px 22px rgba(37,211,102,.28)}
+.btn-sm{padding:10px 18px;font-size:14px}
+svg.i{width:1.2em;height:1.2em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* hero */
+.hero{background:radial-gradient(1200px 500px at 85% -10%,rgba(245,184,28,.16),transparent 60%),linear-gradient(135deg,var(--navy2),var(--navy) 60%,var(--navy3));color:#fff;padding:78px 0 86px;position:relative;overflow:hidden}
+.hero:before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,255,255,.025) 0 2px,transparent 2px 38px);pointer-events:none}
+.hero .wrap{display:grid;grid-template-columns:1.25fr .9fr;gap:44px;align-items:center;position:relative}
 .tag{display:inline-block;border:1px solid var(--gold);color:var(--gold2);padding:6px 14px;border-radius:99px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
-.hero h1{font-size:clamp(30px,5vw,52px);line-height:1.12;margin:18px 0 18px;font-weight:800;max-width:760px}
-.hero h1 em{font-style:normal;color:var(--gold)}
-.hero p{font-size:18px;max-width:620px;color:#d6dbf3;margin:0 0 30px}
-.cta{display:flex;gap:14px;flex-wrap:wrap}
-section{padding:72px 0}
-h2,.hero h1,.num b,.geral b,.ex .p b,.logo{font-family:'Space Grotesk',Inter,sans-serif}
-h2{font-size:clamp(26px,3.6vw,36px);margin:0 0 10px;color:var(--navy);font-weight:800;line-height:1.2}
-.sub{color:var(--mut);max-width:640px;margin:0 0 38px;font-size:17px}
+.hero h1{font-size:clamp(32px,5vw,56px);line-height:1.08;margin:18px 0;font-weight:700;letter-spacing:-.02em}.hero h1 em{font-style:normal;color:var(--gold)}
+.hero p.lead{font-size:18px;color:#d3d9f0;max-width:580px;margin:0 0 28px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.chips{display:flex;gap:10px 18px;flex-wrap:wrap;margin-top:28px;font-size:14px;color:#d3d9f0}.chips span{display:inline-flex;align-items:center;gap:7px}.chips svg{color:var(--gold)}
+.live{background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.04));border:1px solid rgba(245,184,28,.4);border-radius:22px;padding:26px;backdrop-filter:blur(6px);box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.live .rot{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--gold2)}
+.dot{width:9px;height:9px;border-radius:50%;background:#3ddc84;box-shadow:0 0 0 0 rgba(61,220,132,.7);animation:pulse 1.8s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(61,220,132,0)}100%{box-shadow:0 0 0 0 rgba(61,220,132,0)}}
+.live .big{font-size:clamp(38px,5vw,56px);font-weight:700;color:var(--gold);line-height:1.05;margin:10px 0 2px;white-space:nowrap}
+.live .sub2{color:#cfd6f0;font-size:14px}.live hr{border:0;border-top:1px solid rgba(255,255,255,.14);margin:18px 0}
+.live .row2{display:flex;justify-content:space-between;gap:12px}.live .row2 b{display:block;font-family:'Space Grotesk';font-size:24px;color:#fff}.live .row2 span{font-size:12px;color:#aab3de}
+.live .nota2{margin-top:14px;font-size:11.5px;color:#9aa5d4}
+/* seções */
+section{padding:78px 0}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#b7860a;margin-bottom:8px}
+h2{font-size:clamp(27px,3.8vw,40px);margin:0 0 12px;color:var(--navy);font-weight:700;line-height:1.15;letter-spacing:-.015em}
+.sub{color:var(--mut);max-width:660px;margin:0 0 40px;font-size:17px}
 .alt{background:var(--bg)}
-.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(185px,1fr))}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px}
-.card .n{width:38px;height:38px;border-radius:50%;background:var(--navy);color:var(--gold2);display:grid;place-items:center;font-weight:800;margin-bottom:14px}
-.card h3{margin:0 0 6px;font-size:17px;color:var(--navy)}
-.card p{margin:0;color:var(--mut);font-size:15px}
-.cmp{display:grid;gap:18px;grid-template-columns:1fr 1fr}
-.cmp .box{border-radius:14px;padding:26px;border:1px solid var(--line);background:#fff}
-.cmp .box.dark{background:var(--navy);color:#fff;border-color:var(--navy)}
-.cmp h3{margin:0 0 12px}
-.cmp ul{margin:0;padding-left:20px}.cmp li{margin:7px 0}
-.prods{display:flex;flex-wrap:wrap;gap:10px}
-.prods span{background:#fff;border:1px solid var(--line);border-radius:99px;padding:9px 18px;font-weight:600;font-size:14px;color:var(--navy)}
-.band{background:var(--navy);color:#fff;border-radius:18px;padding:34px;display:flex;gap:26px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.band h3{margin:0 0 6px;font-size:22px}.band p{margin:0;color:#cfd6f4;max-width:560px}
-form{display:grid;gap:12px;max-width:520px}
-input,select,textarea{width:100%;padding:13px 14px;border:1px solid #cdd2e2;border-radius:10px;font:inherit;background:#fff}
-input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);border-color:var(--gold)}
-.faq details{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:10px}
-.faq summary{font-weight:700;color:var(--navy);cursor:pointer}
-.faq p{margin:10px 0 0;color:var(--mut)}
-footer{background:var(--navy2);color:#aeb6dc;padding:34px 0;font-size:13px}
-footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center}
-
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;transition:transform .2s,box-shadow .2s}
+.card:hover{transform:translateY(-4px);box-shadow:0 16px 38px rgba(11,27,58,.1)}
+.ic{width:48px;height:48px;border-radius:14px;background:var(--navy);color:var(--gold);display:grid;place-items:center;margin-bottom:16px}.ic svg{width:24px;height:24px}
+.card h3{margin:0 0 6px;font-size:19px;color:var(--navy)}.card p{margin:0;color:var(--mut);font-size:15px}
+/* dor */
+.dor{display:grid;grid-template-columns:1fr 1fr;gap:20px}.dor .box{border-radius:18px;padding:30px}
+.dor .sem{background:#fff;border:1px solid var(--line)}.dor .com{background:var(--navy);color:#fff}
+.dor h3{margin:0 0 14px;font-size:22px}.dor .com h3{color:var(--gold2)}.dor ul{margin:0;padding:0;list-style:none}
+.dor li{display:flex;gap:10px;margin:11px 0;font-size:15.5px}.dor li svg{margin-top:4px}.sem li svg{color:#d1453b}.com li svg{color:var(--gold)}
+/* passos */
+.passos{display:grid;gap:0;grid-template-columns:repeat(4,1fr);counter-reset:p}
+.passo{position:relative;padding:0 22px 0 0}.passo .n{width:46px;height:46px;border-radius:50%;background:var(--gold);color:var(--navy);display:grid;place-items:center;font-family:'Space Grotesk';font-weight:700;font-size:20px;margin-bottom:16px;position:relative;z-index:1}
+.passo:not(:last-child):after{content:"";position:absolute;top:22px;left:52px;right:6px;border-top:2px dashed #cdbf95}
+.passo h3{margin:0 0 6px;font-size:18px;color:var(--navy)}.passo p{margin:0;color:var(--mut);font-size:15px}
+/* cobrança */
+.band{background:linear-gradient(135deg,var(--navy2),var(--navy));color:#fff;border-radius:24px;padding:46px;display:grid;grid-template-columns:1.3fr 1fr;gap:30px;align-items:center;position:relative;overflow:hidden}
+.band:after{content:"";position:absolute;right:-90px;top:-90px;width:300px;height:300px;border-radius:50%;border:2px solid rgba(245,184,28,.3);box-shadow:0 0 0 30px rgba(245,184,28,.06)}
+.band h2{color:#fff}.band p{color:#cfd6f0;margin:0 0 20px;max-width:520px}
+.band .gar{display:grid;gap:12px;position:relative;z-index:1}.band .gar div{display:flex;gap:12px;align-items:center;background:rgba(255,255,255,.07);border:1px solid rgba(245,184,28,.3);border-radius:14px;padding:14px 16px;font-weight:600}.band .gar svg{color:var(--gold)}
+/* importação */
+.cmp{display:grid;gap:18px;grid-template-columns:1fr 1fr;margin-bottom:34px}.cmp .box{border-radius:18px;padding:28px;border:1px solid var(--line);background:#fff}.cmp .box.dark{background:var(--navy);color:#fff;border-color:var(--navy)}
+.cmp h3{margin:0 0 12px}.cmp ul{margin:0;padding-left:20px}.cmp li{margin:7px 0}
+.ex{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.ex .p{border-radius:16px;padding:24px;border:1px solid var(--line);background:#fff;text-align:center}.ex .p b{display:block;font-family:'Space Grotesk';font-size:34px;color:var(--navy)}.ex .p span{color:var(--mut);font-size:14px}
+.ex .win{background:var(--navy);border-color:var(--navy)}.ex .win b{color:var(--gold)}.ex .win span{color:#d3d9f0}
 .nota{font-size:12.5px;color:var(--mut);margin-top:18px}
-.mercado{background:linear-gradient(160deg,var(--navy2),var(--navy));color:#fff;display:none}
-.mercado h2{color:#fff}.mercado .sub{color:#c9d0f2}
-.nums{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:34px}
-.num{border:1px solid rgba(196,161,90,.45);border-radius:16px;padding:24px;background:rgba(255,255,255,.05)}
-.num b{display:block;white-space:nowrap;font-size:clamp(30px,3.8vw,40px);font-weight:800;color:var(--gold);line-height:1.1}
-.num span{display:block;margin-top:8px;color:#d6dbf3;font-size:14px}
-.rank{background:rgba(255,255,255,.06);border-radius:16px;padding:24px}
-.rank h3{margin:0 0 16px;font-size:18px;color:var(--gold2)}
+/* mercado */
+.mercado{background:linear-gradient(160deg,var(--navy2),var(--navy));color:#fff;display:none}.mercado h2{color:#fff}.mercado .sub{color:#c9d0f2}.mercado .eyebrow{color:var(--gold2)}
+.nums{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:30px}
+.num{border:1px solid rgba(245,184,28,.4);border-radius:16px;padding:24px;background:rgba(255,255,255,.05)}.num b{display:block;white-space:nowrap;font-family:'Space Grotesk';font-size:clamp(30px,3.8vw,40px);color:var(--gold);line-height:1.1}.num span{display:block;margin-top:8px;color:#d3d9f0;font-size:14px}
+.rank{background:rgba(255,255,255,.06);border-radius:16px;padding:24px}.rank h3{margin:0 0 16px;font-size:18px;color:var(--gold2)}
 .lin{display:grid;grid-template-columns:200px 1fr 120px;gap:14px;align-items:center;margin:12px 0;font-size:14px}
-.bar{height:12px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold2));border-radius:99px;width:0;transition:width 1.2s ease}
-.lin em{font-style:normal;font-weight:700;text-align:right;color:#fff}
-.lin small{display:block;color:#aab3de;font-size:12px}
-.mg{display:inline-block;margin-left:8px;background:var(--gold);color:#1a1405;border-radius:99px;padding:2px 9px;font-size:11px;font-weight:800}
-.geral{display:grid;gap:16px;grid-template-columns:1.4fr 1fr;margin-bottom:16px}.geral div{background:linear-gradient(135deg,rgba(196,161,90,.22),rgba(196,161,90,.08));border:1px solid var(--gold);border-radius:16px;padding:26px}.geral b{display:block;font-size:clamp(34px,5vw,56px);font-weight:800;color:var(--gold2);line-height:1.1;white-space:nowrap}.geral span{display:block;margin-top:8px;color:#e4e8fb}
-@media(max-width:760px){.geral{grid-template-columns:1fr}}
-.hs{display:none;gap:34px;flex-wrap:wrap;margin-top:44px;padding-top:26px;border-top:1px solid rgba(255,255,255,.18)}
-.hs div b{display:block;font-size:30px;font-weight:800;color:var(--gold)}.hs div span{font-size:13px;color:#c9d0f2}
-.ex{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:stretch}
-.ex .p{border-radius:14px;padding:22px;border:1px solid var(--line);background:#fff;text-align:center}
-.ex .p b{display:block;font-size:30px;color:var(--navy);font-weight:800}.ex .p span{color:var(--mut);font-size:14px}
-.ex .win{background:var(--navy);border-color:var(--navy)}.ex .win b{color:var(--gold)}.ex .win span{color:#d6dbf3}
-@media(max-width:760px){.lin{grid-template-columns:1fr 90px}.lin .bar{grid-column:1/3;order:3}}
-@media(max-width:760px){.nav nav{display:none}.cmp{grid-template-columns:1fr}.hero{padding:56px 0 64px}section{padding:52px 0}}
+.bar{height:12px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold2));border-radius:99px;width:0;transition:width 1.2s ease}
+.lin em{font-style:normal;font-weight:700;text-align:right}.lin small{display:block;color:#aab3de;font-size:12px}
+.mg{display:inline-block;margin-left:8px;background:var(--gold);color:var(--navy);border-radius:99px;padding:2px 9px;font-size:11px;font-weight:800}
+/* setores */
+.prods{display:flex;flex-wrap:wrap;gap:10px}.prods span{background:#fff;border:1px solid var(--line);border-radius:99px;padding:10px 18px;font-weight:600;font-size:14px;color:var(--navy)}
+/* faq */
+.faq details{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 22px;margin-bottom:10px}.faq summary{font-weight:700;color:var(--navy);cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.faq summary::after{content:"+";font-size:22px;line-height:1;color:#b7860a}.faq details[open] summary::after{content:"–"}.faq p{margin:12px 0 0;color:var(--mut)}
+/* contato */
+.contato{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
+form{display:grid;gap:12px}input,select,textarea{width:100%;padding:14px;border:1px solid #cfc8b4;border-radius:12px;font:inherit;background:#fff}
+input:focus{outline:2px solid var(--gold);border-color:var(--gold)}
+.fone{display:flex;align-items:center;gap:14px;margin:0 0 14px;font-size:17px}.fone b{font-family:'Space Grotesk';font-size:26px;color:var(--navy)}
+footer{background:var(--navy2);color:#aeb6dc;padding:36px 0;font-size:13px}footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center}
+footer .logo{color:#fff;font-size:28px}footer .logo span{color:var(--gold)}
+.wapp{position:fixed;right:18px;bottom:18px;z-index:40;background:#25d366;color:#fff;font-weight:700;text-decoration:none;padding:14px 20px;border-radius:99px;box-shadow:0 8px 24px rgba(0,0,0,.28);font-size:15px;display:flex;gap:8px;align-items:center}
+.rev{opacity:0;transform:translateY(22px);transition:opacity .7s,transform .7s}.rev.on{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){.rev{opacity:1;transform:none;transition:none}.dot{animation:none}html{scroll-behavior:auto}}
+@media(max-width:900px){.hero .wrap,.band,.contato{grid-template-columns:1fr}.passos{grid-template-columns:1fr 1fr;gap:28px 0}.passo:after{display:none!important}.dor,.cmp{grid-template-columns:1fr}.band{padding:30px}}
+@media(max-width:640px){.nav nav{display:none}section{padding:54px 0}.hero{padding:52px 0 60px}.passos{grid-template-columns:1fr}.lin{grid-template-columns:1fr 90px}.lin .bar{grid-column:1/3;order:3}.wapp span{display:none}.wapp{padding:15px}}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="i-radar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12 19 5"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
+<symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M16 12h0M8 16h2M12 16h2M16 16h0"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 5 3 8.5 7 10 4-1.500 7-5 7-10V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-gavel" viewBox="0 0 24 24"><path d="m14 4 6 6-3 3-6-6zM5 21l6-6M8 10 3 15l3 3 5-5"/></symbol>
+<symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18M5 21h14M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></symbol>
+<symbol id="i-wa" viewBox="0 0 24 24"><path d="M3 21l1.700-5A8.500 8.500 0 1 1 8 19.300z"/><path d="M9 9c0 3 3 6 6 6l1.500-1.500-2-1-1 .8c-1-.4-2-1.400-2.400-2.400l.8-1-1-2z"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></symbol>
+<symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4"/><path d="M12 8v13M5 12v9h14v-9M12 8C9 8 7 6.500 7.500 5S11 4 12 8c1-4 3.500-4 4.500-3S15 8 12 8z"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></symbol>
+</defs></svg>
+
 <header><div class="wrap nav">
   <a class="logo" href="#topo">Gov<span>import</span></a>
-  <nav><a href="#mercado">Mercado</a><a href="#assessoria">Assessoria</a><a href="#como">Como funciona</a><a href="#importacao">Importação</a><a href="#duvidas">Dúvidas</a></nav>
-  <a class="btn btn-gold" href="#contato" style="padding:10px 18px;font-size:14px">Diagnóstico gratuito</a>
+  <nav><a href="#servicos">Assessoria</a><a href="#como">Como funciona</a><a href="#cobranca">Cobrança</a><a href="#importacao">Importação</a><a href="#duvidas">Dúvidas</a></nav>
+  <a class="btn btn-gold btn-sm" href="#contato">Diagnóstico gratuito</a>
 </div></header>
 
 <div class="hero" id="topo"><div class="wrap">
-  <span class="tag">Assessoria em licitações públicas</span>
-  <h1>Encontramos as licitações certas e <em>só cobramos se a sua empresa vencer</em>.</h1>
-  <p>Monitoramos todos os dias as licitações de todo o Brasil, separamos as que combinam com o que a sua empresa vende e cuidamos da proposta e da documentação. E ainda mostramos quanto sobra a mais se você importar direto da fábrica.</p>
-  <div class="cta"><a class="btn btn-gold" href="#contato">Quero o diagnóstico gratuito</a><a class="btn btn-line" href="#assessoria">Ver como ajudamos</a></div>
-  <div class="hs" id="hs"></div>
+  <div>
+    <span class="tag">Assessoria em licitações públicas</span>
+    <h1>Encontramos as licitações certas e <em>só cobramos se a sua empresa vencer</em>.</h1>
+    <p class="lead">Todo dia monitoramos as licitações de todo o Brasil, separamos as que combinam com o que a sua empresa vende e cuidamos da proposta, da documentação e da disputa.</p>
+    <div class="cta"><a class="btn btn-gold" href="#contato">Quero o diagnóstico gratuito</a><a class="btn btn-wa" href="https://wa.me/554835190231?text=Ol%C3%A1!%20Quero%20o%20diagn%C3%B3stico%20gratuito%20da%20GovImport." target="_blank" rel="noopener"><svg class="i"><use href="#i-wa"/></svg> Chamar no WhatsApp</a></div>
+    <div class="chips"><span><svg class="i"><use href="#i-check"/></svg> Sem risco: você só paga se vencer</span><span><svg class="i"><use href="#i-check"/></svg> Diagnóstico gratuito</span><span><svg class="i"><use href="#i-check"/></svg> Atendemos todo o Brasil</span></div>
+  </div>
+  <div class="live" id="live">
+    <div class="rot"><span class="dot"></span> Ao vivo · PNCP</div>
+    <div class="big" id="liveN">—</div><div class="sub2">licitações abertas recebendo propostas agora</div>
+    <hr>
+    <div class="row2"><div><b id="liveV">—</b><span>em valor total</span></div><div><b id="liveE">—</b><span>estados</span></div><div><b id="liveM">—</b><span>municípios</span></div></div>
+    <div class="nota2">Dados públicos do Portal Nacional de Contratações Públicas, atualizados todo dia.</div>
+  </div>
 </div></div>
 
 <section class="mercado" id="mercado"><div class="wrap">
+  <div class="eyebrow">O mercado</div>
   <h2>O governo compra. E muito.</h2>
-  <p class="sub" id="msub">Números reais do PNCP. Em cima, tudo que está aberto agora. Abaixo, o que já foi vendido nos produtos que acompanhamos.</p>
-  <div id="geral"></div>
+  <p class="sub">Números reais do PNCP. Em cima, tudo que está aberto agora. Abaixo, o que já foi vendido nos produtos que acompanhamos.</p>
   <div class="nums" id="nums"></div>
   <div class="rank"><h3>Onde o governo mais gastou nos últimos 12 meses</h3><div id="rank"></div>
   <p class="nota" style="color:#aab3de">Margem estimada = preço médio que o governo pagou menos o custo de importar (preço de fábrica × 2, que já cobre frete, impostos e despesas). É uma estimativa: a cotação real manda.</p></div>
 </div></section>
 
-<section id="assessoria"><div class="wrap">
-  <h2>Assessoria completa em licitações</h2>
+<section id="servicos"><div class="wrap">
+  <div class="eyebrow">Assessoria completa</div>
+  <h2>Do edital ao contrato assinado</h2>
   <p class="sub">Você cuida do seu negócio. Nós cuidamos de achar, preparar e acompanhar cada licitação.</p>
   <div class="grid">
-    <div class="card"><div class="n">1</div><h3>Radar diário</h3><p>Todo dia buscamos no PNCP e nos portais as licitações abertas que combinam com os seus produtos e a sua região.</p></div>
-    <div class="card"><div class="n">2</div><h3>Proposta e documentos</h3><p>Montamos a proposta, conferimos o edital e organizamos a habilitação para a sua empresa não ser desclassificada por detalhe.</p></div>
-    <div class="card"><div class="n">3</div><h3>Acompanhamento do pregão</h3><p>Acompanhamos a disputa, os prazos, os recursos e a assinatura do contrato até o fim.</p></div>
-    <div class="card"><div class="n">4</div><h3>Sem risco para você</h3><p>Só cobramos se a sua empresa vencer. Se não ganhar, você não paga pelo nosso trabalho.</p></div>
+    <div class="card rev"><div class="ic"><svg class="i"><use href="#i-radar"/></svg></div><h3>Radar diário</h3><p>Buscamos todo dia no PNCP e nos portais as licitações abertas que combinam com os seus produtos e a sua região.</p></div>
+    <div class="card rev"><div class="ic"><svg class="i"><use href="#i-file"/></svg></div><h3>Análise do edital</h3><p>Lemos o edital por você: exigências, prazos, riscos e se vale a pena participar, antes de gastar tempo.</p></div>
+    <div class="card rev"><div class="ic"><svg class="i"><use href="#i-calc"/></svg></div><h3>Preço e proposta</h3><p>Pesquisamos o que o governo já pagou, calculamos o seu preço mínimo e montamos a proposta.</p></div>
+    <div class="card rev"><div class="ic"><svg class="i"><use href="#i-shield"/></svg></div><h3>Habilitação e documentos</h3><p>Organizamos certidões, declarações e atestados para a sua empresa não ser desclassificada por detalhe.</p></div>
+    <div class="card rev"><div class="ic"><svg class="i"><use href="#i-gavel"/></svg></div><h3>Acompanhamento do pregão</h3><p>Acompanhamos a disputa de lances, os prazos e a convocação, do início ao fim.</p></div>
+    <div class="card rev"><div class="ic"><svg class="i"><use href="#i-scale"/></svg></div><h3>Recursos e contrato</h3><p>Apoiamos em recursos, na assinatura do contrato e em pedidos como o reequilíbrio, quando cabem.</p></div>
   </div>
 </div></section>
 
-<span id="importacao"></span>
-<section><div class="wrap">
-  <h2>E tem mais: comprar direto da fábrica</h2>
-  <p class="sub">O preço que o órgão paga na licitação é o mesmo. O que muda é quanto você paga pelo produto.</p>
+<section class="alt"><div class="wrap">
+  <div class="eyebrow">Por que contratar</div>
+  <h2>Vender para o governo sozinho é difícil</h2>
+  <p class="sub">Milhares de licitações abertas, editais longos e regras que mudam. Quem não tem tempo perde oportunidade ou é desclassificado.</p>
+  <div class="dor">
+    <div class="box sem rev"><h3>Sozinho</h3><ul>
+      <li><svg class="i"><use href="#i-x"/></svg>Horas procurando licitação em vários portais</li>
+      <li><svg class="i"><use href="#i-x"/></svg>Edital de 100 páginas para ler e entender</li>
+      <li><svg class="i"><use href="#i-x"/></svg>Risco de errar um documento e ser desclassificado</li>
+      <li><svg class="i"><use href="#i-x"/></svg>Preço no chute: alto demais perde, baixo demais dá prejuízo</li></ul></div>
+    <div class="box com rev"><h3>Com a GovImport</h3><ul>
+      <li><svg class="i"><use href="#i-check"/></svg>As licitações certas chegam até você, todo dia</li>
+      <li><svg class="i"><use href="#i-check"/></svg>Nós lemos o edital e dizemos se vale a pena</li>
+      <li><svg class="i"><use href="#i-check"/></svg>Documentação conferida antes de enviar</li>
+      <li><svg class="i"><use href="#i-check"/></svg>Preço calculado com base no que o governo já pagou</li></ul></div>
+  </div>
+</div></section>
+
+<section id="como"><div class="wrap">
+  <div class="eyebrow">Como funciona</div>
+  <h2>Começar é simples</h2>
+  <p class="sub">Do primeiro contato até a primeira proposta, em quatro passos.</p>
+  <div class="passos">
+    <div class="passo rev"><div class="n">1</div><h3>Diagnóstico gratuito</h3><p>Você conta o que a sua empresa vende. Mostramos as licitações abertas que combinam.</p></div>
+    <div class="passo rev"><div class="n">2</div><h3>Cadastro e documentos</h3><p>Organizamos o cadastro da empresa e a documentação para participar.</p></div>
+    <div class="passo rev"><div class="n">3</div><h3>Proposta e disputa</h3><p>Montamos o preço e a proposta e acompanhamos o pregão.</p></div>
+    <div class="passo rev"><div class="n">4</div><h3>Você vence, nós cobramos</h3><p>Só depois que a sua empresa vence é que cobramos pelo trabalho.</p></div>
+  </div>
+</div></section>
+
+<section class="alt" id="cobranca"><div class="wrap">
+  <div class="band rev">
+    <div><div class="eyebrow" style="color:var(--gold2)">Sem risco</div><h2>Só cobramos se a sua empresa vencer.</h2><p>Se você não ganhar a licitação, não paga pelo nosso trabalho. Combinamos o valor antes, por escrito, e sem surpresa.</p>
+      <a class="btn btn-gold" href="#contato">Quero começar sem risco</a></div>
+    <div class="gar"><div><svg class="i"><use href="#i-gift"/></svg>Diagnóstico gratuito</div><div><svg class="i"><use href="#i-shield"/></svg>Sem mensalidade se não vencer</div><div><svg class="i"><use href="#i-map"/></svg>Atendimento em todo o Brasil</div></div>
+  </div>
+</div></section>
+
+<section id="importacao"><div class="wrap">
+  <div class="eyebrow">E tem mais</div>
+  <h2>Comprar direto da fábrica deixa a sua margem maior</h2>
+  <p class="sub">Para quem vende produtos ao governo, importar do fabricante pode aumentar muito o lucro por unidade. Fazemos a conta e cuidamos da importação.</p>
   <div class="cmp">
-    <div class="box"><h3>Comprando no Brasil</h3><ul><li>Revendedor ou distribuidor no meio</li><li>Custo maior por unidade</li><li>Margem apertada na hora de dar o lance</li><li>Difícil baixar o preço e ainda vencer</li></ul></div>
-    <div class="box dark"><h3 style="color:var(--gold2)">Importando com a GovImport</h3><ul><li>Compra direto de fábricas</li><li>Cálculo completo: produto, frete, impostos e despesas</li><li>Mais margem, ou lance mais baixo com o mesmo lucro</li><li>Nós cuidamos da burocracia da importação</li></ul></div>
+    <div class="box rev"><h3>Comprando no Brasil</h3><ul><li>Revendedor ou distribuidor no meio</li><li>Custo maior por unidade</li><li>Margem apertada na hora de dar o lance</li><li>Difícil baixar o preço e ainda vencer</li></ul></div>
+    <div class="box dark rev"><h3 style="color:var(--gold2)">Importando com a GovImport</h3><ul><li>Compra direto de fábricas</li><li>Cálculo completo: produto, frete, impostos e despesas</li><li>Mais margem, ou lance mais baixo com o mesmo lucro</li><li>Nós cuidamos da burocracia da importação</li></ul></div>
   </div>
-</div></section>
-
-
-<section><div class="wrap">
-  <h2>Na prática, a conta é simples</h2>
-  <p class="sub">Exemplo ilustrativo, com números redondos. O estudo da sua empresa usa os preços reais das suas vendas.</p>
-  <div class="ex">
+  <div class="ex rev">
     <div class="p"><b>R$ 100</b><span>preço que o órgão paga por unidade</span></div>
     <div class="p"><b>R$ 70</b><span>custo comprando no Brasil</span></div>
     <div class="p win"><b>R$ 40</b><span>custo importando, com frete e impostos</span></div>
     <div class="p win"><b>+R$ 30</b><span>a mais de lucro em cada unidade</span></div>
   </div>
-</div></section>
-
-<section class="alt" id="como"><div class="wrap">
-  <h2>Como funciona a importação</h2>
-  <p class="sub">Do primeiro estudo até o produto na sua porta, em cinco passos.</p>
-  <div class="grid">
-    <div class="card"><div class="n">1</div><h3>Análise das suas vendas</h3><p>Levantamos no PNCP o que a sua empresa já vendeu ao governo: itens, quantidades e preços.</p></div>
-    <div class="card"><div class="n">2</div><h3>Estudo de importação</h3><p>Comparamos o preço vendido com o custo de importar o mesmo produto e mostramos a margem.</p></div>
-    <div class="card"><div class="n">3</div><h3>Cotação com fábricas</h3><p>Pedimos preço e amostra a fornecedores da China e conferimos qualidade e prazo.</p></div>
-    <div class="card"><div class="n">4</div><h3>Importação completa</h3><p>Cuidamos da documentação, do desembaraço, dos impostos e do transporte até você.</p></div>
-    <div class="card"><div class="n">5</div><h3>Apoio na licitação</h3><p>Ajudamos a montar a proposta e a documentação para vender o que você importou.</p></div>
-  </div>
-</div></section>
-
-<section id="produtos"><div class="wrap">
-  <h2>Produtos que o governo mais compra</h2>
-  <p class="sub">Alguns dos itens que acompanhamos nas licitações e que dá para trazer direto da fábrica.</p>
-  <div class="prods">
-    <span>Iluminação LED</span><span>Luminárias</span><span>Informática</span><span>Nobreaks</span><span>Câmeras de segurança</span><span>Ar-condicionado</span><span>Eletroportáteis</span><span>Ferramentas</span><span>EPI</span><span>Cadeiras</span><span>Armários de aço</span><span>Brinquedos</span><span>Bolas e material esportivo</span><span>Termômetros</span>
-  </div>
-  <p class="nota">Não achou o seu produto? Fazemos o estudo para qualquer item que a sua empresa venda em licitação.</p>
+  <p class="nota">Exemplo ilustrativo, com números redondos. O estudo da sua empresa usa os preços reais das suas vendas. As margens são estimativas e não garantem resultado.</p>
 </div></section>
 
 <section class="alt"><div class="wrap">
-  <div class="band">
-    <div><h3>Diagnóstico gratuito</h3><p>Você recebe as licitações certas para a sua empresa e um PDF com o que a sua empresa vendeu, o custo importado e a margem estimada por produto. Sem compromisso.</p></div>
-    <a class="btn btn-gold" href="#contato">Pedir o meu diagnóstico</a>
-  </div>
+  <div class="eyebrow">Para quem é</div>
+  <h2>Empresas que vendem para o governo</h2>
+  <p class="sub">Atendemos quem vende produtos ou serviços e quer começar, ou crescer, nas licitações.</p>
+  <div class="prods rev"><span>Material de escritório</span><span>Informática</span><span>Móveis</span><span>Iluminação e elétrica</span><span>Ar-condicionado</span><span>Limpeza e higiene</span><span>Material escolar e esportivo</span><span>Equipamentos</span><span>EPI e uniformes</span><span>Obras e reformas</span><span>Serviços em geral</span></div>
+  <p class="nota">Não achou o seu ramo? Fazemos o diagnóstico para qualquer produto ou serviço que a sua empresa venda.</p>
 </div></section>
 
 <section id="duvidas"><div class="wrap faq">
-  <h2>Dúvidas frequentes</h2><p class="sub">O que as empresas mais perguntam.</p>
-  <details><summary>Preciso já importar?</summary><p>Não. Você não precisa ter experiência. Nós cuidamos do processo e explicamos cada etapa.</p></details>
-  <details><summary>A margem é garantida?</summary><p>Não. O estudo mostra uma estimativa com base nos preços das licitações e no custo de importar. O resultado real depende do produto, do câmbio, do frete e dos impostos no momento da compra.</p></details>
-  <details><summary>Posso só comprar o produto pronto, sem importar eu mesmo?</summary><p>Pode. Em muitos casos nós fornecemos o produto já importado, ou cuidamos de toda a importação em nome da sua empresa. Combinamos o formato no estudo.</p></details>
-  <details><summary>Quanto tempo leva?</summary><p>O estudo sai em poucos dias. O prazo da importação depende do produto e do transporte, e informamos antes de você fechar.</p></details>
-  <details><summary>Vocês ajudam na licitação também?</summary><p>Sim. Além da importação, ajudamos com proposta, documentação e acompanhamento do pregão.</p></details>
+  <div class="eyebrow">Dúvidas</div><h2>Perguntas frequentes</h2><p class="sub">O que as empresas mais perguntam.</p>
+  <details><summary>Como funciona a cobrança?</summary><p>Só cobramos se a sua empresa vencer a licitação. O valor é combinado antes, por escrito. Se você não ganhar, não paga pelo nosso trabalho.</p></details>
+  <details><summary>Preciso ter experiência com licitação?</summary><p>Não. Explicamos cada etapa e cuidamos da parte técnica: edital, documentos, proposta e disputa.</p></details>
+  <details><summary>O que é o diagnóstico gratuito?</summary><p>Você conta o que a sua empresa vende e nós mostramos as licitações abertas que combinam, o que exigem e se vale a pena participar. Sem compromisso.</p></details>
+  <details><summary>Vocês garantem que vamos ganhar?</summary><p>Não. Nenhuma assessoria pode garantir vitória. O que fazemos é encontrar as licitações certas, preparar a proposta e a documentação corretamente e acompanhar a disputa.</p></details>
+  <details><summary>A importação é obrigatória?</summary><p>Não. A importação é um extra para quem vende produtos e quer mais margem. Você pode contratar só a assessoria em licitações.</p></details>
+  <details><summary>A margem da importação é garantida?</summary><p>Não. O estudo mostra uma estimativa com base nos preços das licitações e no custo de importar. O resultado real depende do produto, do câmbio, do frete e dos impostos no momento da compra.</p></details>
 </div></section>
 
-<section class="alt" id="contato"><div class="wrap">
-  <h2>Peça o seu diagnóstico gratuito</h2>
-  <p class="sub">Conte o que a sua empresa vende: mostramos as licitações certas e quanto sobra a mais importando. Preencha e continuamos pelo WhatsApp (48) 3519-0231.</p>
+<section class="alt" id="contato"><div class="wrap contato">
+  <div>
+    <div class="eyebrow">Fale com a gente</div>
+    <h2>Peça o seu diagnóstico gratuito</h2>
+    <p class="sub" style="margin-bottom:24px">Conte o que a sua empresa vende: mostramos as licitações certas e quanto sobra a mais importando.</p>
+    <div class="fone"><svg class="i" style="color:#b7860a;width:30px;height:30px"><use href="#i-phone"/></svg><div><b>(48) 3519-0231</b><div style="font-size:14px;color:var(--mut)">Ligue ou chame no WhatsApp</div></div></div>
+    <a class="btn btn-wa" href="https://wa.me/554835190231?text=Ol%C3%A1!%20Quero%20o%20diagn%C3%B3stico%20gratuito%20da%20GovImport." target="_blank" rel="noopener"><svg class="i"><use href="#i-wa"/></svg> Chamar no WhatsApp agora</a>
+  </div>
   <form id="f">
-    <input name="nome" placeholder="Seu nome" required>
-    <input name="empresa" placeholder="Empresa (e CNPJ, se quiser)" required>
+    <input name="nome" placeholder="Seu nome" required autocomplete="name">
+    <input name="empresa" placeholder="Empresa (e CNPJ, se quiser)" required autocomplete="organization">
     <input name="produtos" placeholder="O que a sua empresa vende ao governo?">
-    <input name="tel" placeholder="Seu WhatsApp (com DDD)" inputmode="tel">
+    <input name="tel" placeholder="Seu WhatsApp (com DDD)" inputmode="tel" autocomplete="tel">
     <button class="btn btn-gold" type="submit">Enviar pelo WhatsApp</button>
-    <div class="nota" id="av"></div>
+    <div class="nota" id="av">Ao enviar, abrimos o WhatsApp com a sua mensagem pronta.</div>
   </form>
 </div></section>
 
 <footer><div class="wrap">
-  <div class="logo" style="color:#fff;font-size:28px">Gov<span style="color:var(--gold)">import</span></div>
-  <div>GovImport · Licitações e Importação<br>WhatsApp (48) 3519-0231<br>VOWE TECH SOLUÇÕES LTDA - ME<br>As estimativas de margem são informativas e não garantem resultado.</div>
+  <div class="logo">Gov<span>import</span></div>
+  <div>GovImport · Licitações e Importação · WhatsApp (48) 3519-0231<br>VOWE TECH SOLUÇÕES LTDA - ME<br>As estimativas de margem são informativas e não garantem resultado.</div>
 </div></footer>
-<a class="wapp" href="https://wa.me/554835190231?text=Ol%C3%A1!%20Quero%20o%20diagn%C3%B3stico%20gratuito%20da%20GovImport." aria-label="Chamar no WhatsApp">WhatsApp</a>
+<a class="wapp" href="https://wa.me/554835190231?text=Ol%C3%A1!%20Quero%20o%20diagn%C3%B3stico%20gratuito%20da%20GovImport." target="_blank" rel="noopener" aria-label="Chamar no WhatsApp"><svg class="i"><use href="#i-wa"/></svg><span>WhatsApp</span></a>
 
 <script>
-// número que recebe os pedidos (DDI+DDD+número, só dígitos). Ex.: '5548999999999'
+// número que recebe os pedidos (DDI+DDD+número, só dígitos)
 const WHATS = '554835190231';
-
 const brl = (n) => n >= 1e9 ? `R$ ${(n / 1e9).toFixed(1).replace('.', ',')} bi` : n >= 1e6 ? `R$ ${(n / 1e6).toFixed(1).replace('.', ',')} mi` : `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
 const fmt = (n) => Math.round(n).toLocaleString('pt-BR');
+// contagem animada
+const conta = (el, alvo, fmtf) => { const ini = performance.now(), dur = 1400; const passo = (t) => { const k = Math.min(1, (t - ini) / dur), e = 1 - (1 - k) ** 3; el.textContent = fmtf(alvo * e); if (k < 1) requestAnimationFrame(passo); }; if (matchMedia('(prefers-reduced-motion:reduce)').matches) el.textContent = fmtf(alvo); else requestAnimationFrame(passo); };
 fetch('/api/govimport/mercado').then((r) => r.json()).then((m) => {
-  const ab = m && m.abertas && m.abertas.licitacoes >= 100 ? m.abertas : null; // licitações abertas agora, de todos os tipos
+  const ab = m && m.abertas && m.abertas.licitacoes >= 100 ? m.abertas : null;
   if (ab) {
-    document.getElementById('geral').innerHTML = `<div class="geral"><div><b>${brl(ab.valor)}</b><span>em licitações abertas agora no PNCP</span></div><div><b>${fmt(ab.licitacoes)}</b><span>licitações recebendo propostas, em ${ab.ufs} estados</span></div></div>`;
-    document.getElementById('mercado').style.display = 'block';
-  }
-  if (!m || !m.licitacoes || m.licitacoes < 20) return; // sem base suficiente: não mostra o resto dos números
+    conta(document.getElementById('liveN'), ab.licitacoes, fmt); conta(document.getElementById('liveV'), ab.valor, brl);
+    document.getElementById('liveE').textContent = ab.ufs; document.getElementById('liveM').textContent = ab.municipios ? fmt(ab.municipios) : '—';
+  } else document.getElementById('live').style.display = 'none';
+  if (!m || !m.licitacoes || m.licitacoes < 20) return;
   const cards = [[brl(m.valor), 'vendidos ao governo nestes produtos em 12 meses'], [fmt(m.licitacoes), 'licitações com esses produtos'], [fmt(m.empresas), 'empresas vendendo para o governo'], [fmt(m.orgaos), `órgãos públicos comprando, em ${m.ufs} estados`]];
   document.getElementById('nums').innerHTML = cards.map(([b, t]) => `<div class="num"><b>${b}</b><span>${t}</span></div>`).join('');
-  document.getElementById('hs').innerHTML = (ab ? [[brl(ab.valor), 'em licitações abertas agora no PNCP']] : []).concat(cards.slice(0, ab ? 2 : 3)).map(([b, t]) => `<div><b>${b}</b><span>${t}</span></div>`).join('');
-  document.getElementById('hs').style.display = 'flex';
   const max = Math.max(...m.produtos.map((p) => p.valor), 1);
   document.getElementById('rank').innerHTML = m.produtos.map((p) => `<div class="lin"><div>${p.nome}${p.margemPct ? `<span class="mg">margem ~${p.margemPct}%</span>` : ''}<small>${fmt(p.licitacoes)} licitações · ${fmt(p.empresas)} empresas</small></div><div class="bar"><i data-w="${Math.max(4, Math.round(p.valor / max * 100))}"></i></div><em>${brl(p.valor)}</em></div>`).join('');
   document.getElementById('mercado').style.display = 'block';
   requestAnimationFrame(() => setTimeout(() => document.querySelectorAll('.bar i').forEach((i) => { i.style.width = i.dataset.w + '%'; }), 100));
-}).catch(() => {});
+}).catch(() => { document.getElementById('live').style.display = 'none'; });
+// aparece ao rolar
+const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('on'); io.unobserve(e.target); } }), { threshold: .12 }) : null;
+document.querySelectorAll('.rev').forEach((el) => (io ? io.observe(el) : el.classList.add('on')));
+// máscara do telefone
+document.querySelector('[name=tel]').addEventListener('input', (e) => { const d = e.target.value.replace(/\D/g, '').slice(0, 11); e.target.value = d.length > 6 ? `(${d.slice(0, 2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}` : d.length > 2 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : d; });
 document.getElementById('f').addEventListener('submit', (e) => {
   e.preventDefault();
   const d = Object.fromEntries(new FormData(e.target));
   const msg = `Olá! Quero o diagnóstico gratuito da GovImport.\nNome: ${d.nome}\nEmpresa: ${d.empresa}\nVendo ao governo: ${d.produtos || '—'}\nWhatsApp: ${d.tel || '—'}`;
-  if (!WHATS) { document.getElementById('av').textContent = 'Contato ainda não configurado.'; return; }
   location.href = `https://wa.me/${WHATS}?text=${encodeURIComponent(msg)}`;
 });
 </script>
