@@ -850,7 +850,7 @@ function mktPainel(cv, o, t) {
     const m = String(o.marca || 'Sua empresa'); const z = cabe(m, 800, 56, LW * 0.5 - 20, 28);
     txt(m, P, y + 56, dourado(P, y, P + LW * 0.45, y + 70)); fonte(500, 26); txt(mktFone(o.contato), P, y + 94, 'rgba(255,255,255,.72)');
     ctx.fillStyle = dourado(0, y, 0, y + 100); ctx.fillRect(W / 2 - 4, y + 4, 5, 92);
-    fonte(800, 36); txt('Especialistas em', W / 2 + 28, y + 44, '#ffffff'); txt('licitações públicas', W / 2 + 28, y + 90, `${C.a[1]}`);
+    { const c1 = o.cab1 ?? 'Especialistas em', c2 = o.cab2 ?? 'licitações públicas', lw = W - P - (W / 2 + 28); cabe(c1 || ' ', 800, 36, lw, 20); txt(c1, W / 2 + 28, y + 44, '#ffffff'); cabe(c2 || ' ', 800, 36, lw, 20); txt(c2, W / 2 + 28, y + 90, `${C.a[1]}`); }
     if (z < 0) return;
   });
   y += 124;
@@ -862,7 +862,7 @@ function mktPainel(cv, o, t) {
   const alturaHero = fotoAtiva ? (story ? 560 : o.formato === 'quadrado' ? 300 : 370) : Math.round(bloco + 34);
   entra(() => {
     const folga = Math.max(0, (alturaHero - 20 - bloco) / 2), y0 = y + folga; // centraliza selo + título na altura da foto
-    const sel = 'NOVAS LICITAÇÕES'; const zs = cabe(sel, 800, 44, xHero - P - 190, 26, true); const w = Math.min(ctx.measureText(sel).width + 130, xHero - P - 24);
+    const sel = (o.selo || 'NOVAS LICITAÇÕES').toUpperCase(); const zs = cabe(sel, 800, 44, xHero - P - 190, 26, true); const w = Math.min(ctx.measureText(sel).width + 130, xHero - P - 24);
     ctx.fillStyle = dourado(P, y0, P + w, y0 + 90); mktRet(ctx, P + 24, y0, w - 24, 90, 45); ctx.fill(); martelo(P + 50, y0 + 62, 40);
     txt(sel, P + 104, y0 + 45 + zs * 0.35, `${C.ink}`);
     { const sx = P + w + 4, sy = y0 + 6; ctx.save(); ctx.fillStyle = `${C.a[0]}`; ctx.shadowColor = `${C.a[1]}`; ctx.shadowBlur = 14; ctx.beginPath(); for (let a = 0; a < 8; a++) { const r = a % 2 ? 4 : 17, t2 = a * Math.PI / 4; ctx.lineTo(sx + Math.sin(t2) * r, sy - Math.cos(t2) * r); } ctx.closePath(); ctx.fill(); ctx.restore(); }
@@ -922,14 +922,14 @@ function mktPainel(cv, o, t) {
     // balão de conversa
     ctx.save(); ctx.strokeStyle = `${C.a[1]}`; ctx.lineWidth = 7; mktRet(ctx, P + 34, yCta + 52, 100, 78, 26); ctx.stroke(); ctx.beginPath(); ctx.moveTo(P + 60, yCta + 130); ctx.lineTo(P + 52, yCta + 156); ctx.lineTo(P + 88, yCta + 132); ctx.stroke(); ctx.fillStyle = `${C.a[1]}`; for (const dx of [58, 84, 110]) { ctx.beginPath(); ctx.arc(P + 34 + dx - 8, yCta + 91, 6.5, 0, Math.PI * 2); ctx.fill(); } ctx.restore();
     const xc = P + 170, lc = LW - 170 - 30; const cham = o.chamada || MKT_CHAMADA.painel; cabe(cham, 800, 40, lc, 26); const l1 = mktLinhas(ctx, cham, lc, 1)[0]; let yy = yCta + 66; txt(l1, xc, yy, '#ffffff');
-    const pill = o.contato ? `Fale no WhatsApp: ${mktFone(o.contato)}` : 'Me chame agora!', ico = o.contato ? 46 : 0; const zp = cabe(pill, 800, 36, lc - 40 - ico, 20); const wp = Math.min(lc, ctx.measureText(pill).width + 56 + ico); ctx.fillStyle = dourado(xc, yCta + 94, xc + wp, yCta + 150); mktRet(ctx, xc, yCta + 94, wp, 56, 28); ctx.fill();
+    const pill = o.botao || (o.contato ? `Fale no WhatsApp: ${mktFone(o.contato)}` : 'Me chame agora!'), ico = !o.botao && o.contato ? 46 : 0; const zp = cabe(pill, 800, 36, lc - 40 - ico, 20); const wp = Math.min(lc, ctx.measureText(pill).width + 56 + ico); ctx.fillStyle = dourado(xc, yCta + 94, xc + wp, yCta + 150); mktRet(ctx, xc, yCta + 94, wp, 56, 28); ctx.fill();
     if (ico) { ctx.save(); ctx.fillStyle = `${C.ink}`; ctx.font = '34px bootstrap-icons'; ctx.textBaseline = 'middle'; ctx.fillText('\uf618', xc + 20, yCta + 94 + 29); ctx.restore(); }
     txt(pill, xc + ico / 2 + wp / 2, yCta + 94 + 28 + zp * 0.35, `${C.ink}`, 'center');
   });
   // 5) rodapé: marca e logo (embaixo, à direita)
   entra(() => {
     if (comLogo) { const px = W - P - lgW - lgPad * 2, py = yFoot + (hFoot - lgH - lgPad * 2) / 2; ctx.save(); ctx.fillStyle = '#fff'; mktRet(ctx, px, py, lgW + lgPad * 2, lgH + lgPad * 2, 18); ctx.fill(); ctx.drawImage(MKT_LOGO, px + lgPad, py + lgPad, lgW, lgH); ctx.restore(); }
-    const lf = LW - (comLogo ? lgW + lgPad * 2 + 24 : 0); const m = [o.marca, 'Suporte especializado em licitações públicas', mktFone(o.contato)].filter(Boolean).join('  ·  '); cabe(m, 600, 28, lf, 16); txt(m, P, yFoot + hFoot / 2 + 8, 'rgba(255,255,255,.8)');
+    const lf = LW - (comLogo ? lgW + lgPad * 2 + 24 : 0); const m = [o.marca, o.rodape ?? 'Suporte especializado em licitações públicas', mktFone(o.contato)].filter(Boolean).join('  ·  '); cabe(m, 600, 28, lf, 16); txt(m, P, yFoot + hFoot / 2 + 8, 'rgba(255,255,255,.8)');
   });
   return seq;
 }
@@ -1020,7 +1020,7 @@ async function pgMarketing(params) {
   if (post?.licId) params.id = post.licId;
   const o = { modelo: (post && post.modelo) || params.modelo || salvo.modelo || 'semana', formato: salvo.formato || 'feed', tema: salvo.tema || 'verde', ramo: salvo.ramo ?? '', q: salvo.q || '', uf: salvo.uf ?? (USUARIO.empresa?.cidade ? '' : ''),
     dias: salvo.dias || 7, densidade: salvo.densidade || 'normal', marca: salvo.marca || USUARIO.empresa?.razao || '', contato: salvo.contato || USUARIO.empresa?.telefone || '', titulo: '',
-    chamadas: salvo.chamadas || {}, setorTitulo: salvo.setorTitulo || '', corPainel: salvo.corPainel || 'ouro', dados: null, lic: null, licId: params.id || '' };
+    chamadas: salvo.chamadas || {}, setorTitulo: salvo.setorTitulo || '', corPainel: salvo.corPainel || 'ouro', cab1: salvo.cab1, cab2: salvo.cab2, selo: salvo.selo || '', botao: salvo.botao || '', rodape: salvo.rodape, dados: null, lic: null, licId: params.id || '' };
   $('#corpo').innerHTML = `<div class="row g-4">
     <div class="col-lg-5"><form class="panel p-3" id="fMkt">
       <div class="small fw-semibold mb-1">Setor <span class="text-muted fw-normal">— toque e a arte mostra as cidades e valores abertos</span></div>
@@ -1045,6 +1045,11 @@ async function pgMarketing(params) {
           <div class="form-text">Guarde uma foto para cada setor (obras, saúde, alimentação…): ao trocar a busca, a peça já usa a foto certa. Sem foto, a peça usa uma ilustração do produto/serviço (obra, saúde, alimentação, veículos…). Use fotos suas ou com direito de uso.</div></div>
         <div class="col-12"><label class="form-label small mb-1">Etiqueta do topo (opcional)</label><input class="form-control form-control-sm" name="titulo" maxlength="34" placeholder="padrão do modelo"></div>
         <div class="col-12"><label class="form-label small mb-1">Chamada</label><input class="form-control form-control-sm" name="chamada" maxlength="90" value=""></div>
+        <div class="col-6" data-so="painel"><label class="form-label small mb-1">Cabeçalho — linha 1</label><input class="form-control form-control-sm" name="cab1" maxlength="30" value="${esc(o.cab1 ?? 'Especialistas em')}"></div>
+        <div class="col-6" data-so="painel"><label class="form-label small mb-1">Cabeçalho — linha 2</label><input class="form-control form-control-sm" name="cab2" maxlength="30" value="${esc(o.cab2 ?? 'licitações públicas')}"></div>
+        <div class="col-12" data-so="painel"><label class="form-label small mb-1">Selo do título</label><input class="form-control form-control-sm" name="selo" maxlength="26" value="${esc(o.selo || 'NOVAS LICITAÇÕES')}"></div>
+        <div class="col-12" data-so="painel"><label class="form-label small mb-1">Botão (parte de baixo)</label><input class="form-control form-control-sm" name="botao" maxlength="46" value="${esc(o.botao || '')}" placeholder="vazio = Fale no WhatsApp: seu número"></div>
+        <div class="col-12" data-so="painel"><label class="form-label small mb-1">Rodapé</label><input class="form-control form-control-sm" name="rodape" maxlength="80" value="${esc(o.rodape ?? 'Suporte especializado em licitações públicas')}"></div>
         <div class="col-7"><label class="form-label small mb-1">Sua marca</label><input class="form-control form-control-sm" name="marca" maxlength="40" value="${esc(o.marca)}" placeholder="Nome da empresa"></div>
         <div class="col-5"><label class="form-label small mb-1">Contato</label><input class="form-control form-control-sm" name="contato" maxlength="40" value="${esc(o.contato)}" placeholder="WhatsApp ou @instagram"></div>
       </div></form></div>
@@ -1095,7 +1100,7 @@ async function pgMarketing(params) {
   acertarChamada();
   const mostrarCampos = () => f.querySelectorAll('[data-so]').forEach((el) => el.classList.toggle('d-none', !el.dataset.so.split(' ').includes(o.modelo) || (o.modelo === 'destaque' && el.querySelector('[name="dias"]'))));
   const desenhar = () => { mktDesenhar(cv, o); $('#mktLegenda').value = mktLegenda(o); };
-  const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, densidade: o.densidade, marca: o.marca, contato: o.contato, chamadas: o.chamadas, setorTitulo: o.setorTitulo, corPainel: o.corPainel })); } catch { /* sem armazenamento */ } };
+  const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, densidade: o.densidade, marca: o.marca, contato: o.contato, chamadas: o.chamadas, setorTitulo: o.setorTitulo, corPainel: o.corPainel, cab1: o.cab1, cab2: o.cab2, selo: o.selo, botao: o.botao, rodape: o.rodape })); } catch { /* sem armazenamento */ } };
   let pedido = 0;
   const buscar = async () => {
     const n = ++pedido; $('#mktInfo').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Contando as licitações…';
