@@ -4030,7 +4030,7 @@ const painelRadarCliente = (c) => `<div class="panel p-3 mb-3" id="radarBox"><di
   <div class="small text-muted mb-2">Monta o aviso só com as licitações abertas do que ${esc(c.nome)} vende (palavras e estados da aba Dados; sem locação/aluguel, a menos que ele venda isso). Confira e <b>edite o texto</b> antes de enviar.${c.palavras ? '' : ' <b>Preencha em Dados o que ele vende</b> para o radar achar as licitações.'}</div>
   <div class="d-flex flex-wrap gap-2 mb-2"><div class="input-group input-group-sm" style="max-width:340px"><span class="input-group-text"><i class="bi bi-whatsapp"></i></span><input class="form-control" inputmode="tel" id="radarTel" placeholder="WhatsApp (DDD + número)" value="${esc(celularWhats(c.telefone) || radarTelSalvo())}"></div>
     <button class="btn btn-sm btn-primary" id="radarMontar"><i class="bi bi-magic"></i> Montar mensagem</button></div>
-  <textarea class="form-control form-control-sm d-none mb-2" rows="13" id="radarTexto"></textarea>
+  <textarea class="form-control form-control-sm d-none mb-2" rows="20" id="radarTexto"></textarea>
   <div class="d-flex flex-wrap gap-2 d-none" id="radarAcoes">
     <button class="btn btn-sm btn-success" id="radarZap"><i class="bi bi-whatsapp"></i> Enviar no WhatsApp</button>
     <button class="btn btn-sm btn-primary" id="radarMail"><i class="bi bi-envelope"></i> Enviar por e-mail${c.email ? ` (${esc(c.email)})` : ''}</button>
