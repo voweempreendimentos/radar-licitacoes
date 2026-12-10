@@ -818,6 +818,10 @@ const MKT_CORES_PAINEL = {
   ciano: { nome: 'Azul e ciano', a: ['#a5f3fc', '#22d3ee', '#0e7490'], rgb: '34,211,238', bg: ['#0a3a66', '#072a4d', '#021426'], card: '6,32,60', ink: '#062a40', hero: ['#0e5a96', '#05213f'], txt: '#ffffff', tr: '255,255,255' },
   laranja: { nome: 'Grafite e laranja', a: ['#fed7aa', '#fb923c', '#c2410c'], rgb: '251,146,60', bg: ['#2b2f3a', '#1b1e27', '#0b0d12'], card: '20,22,30', ink: '#2a1204', hero: ['#3b4150', '#12141b'], txt: '#ffffff', tr: '255,255,255' },
   claro: { nome: 'Claro (branco e azul)', a: ['#3b82f6', '#2563eb', '#1e3a8a'], rgb: '37,99,235', bg: ['#f7f9fe', '#e8eefa', '#cfdcf3'], card: '255,255,255', ink: '#ffffff', hero: ['#dbe7fb', '#b9cdf0'], txt: '#0b1b3a', tr: '11,27,58', claro: true },
+  claroVerde: { nome: 'Claro (branco e verde)', a: ['#22a06b', '#15803d', '#14532d'], rgb: '21,128,61', bg: ['#f6fbf8', '#e4f3ea', '#c8e6d4'], card: '255,255,255', ink: '#ffffff', hero: ['#d5eedf', '#b2dcc3'], txt: '#0b2e1c', tr: '11,46,28', claro: true },
+  claroRosa: { nome: 'Claro (branco e rosa)', a: ['#ec4899', '#be185d', '#831843'], rgb: '190,24,93', bg: ['#fff8fb', '#fde8f1', '#f8cfe1'], card: '255,255,255', ink: '#ffffff', hero: ['#fbdcea', '#f4bad5'], txt: '#3d0a22', tr: '61,10,34', claro: true },
+  claroRoxo: { nome: 'Claro (branco e roxo)', a: ['#8b5cf6', '#6d28d9', '#3b0764'], rgb: '109,40,217', bg: ['#faf8ff', '#ece6fb', '#d9cdf5'], card: '255,255,255', ink: '#ffffff', hero: ['#e4dbf9', '#cbbcf0'], txt: '#1f0b45', tr: '31,11,69', claro: true },
+  claroLaranja: { nome: 'Claro (branco e laranja)', a: ['#f97316', '#c2410c', '#7c2d12'], rgb: '194,65,12', bg: ['#fffaf5', '#feeedd', '#fbd9b8'], card: '255,255,255', ink: '#ffffff', hero: ['#fde3c8', '#f9c796'], txt: '#3a1604', tr: '58,22,4', claro: true },
 };
 function mktPainel(cv, o, t) {
   const [W, H] = MKT_FORMATOS[o.formato], ctx = cv.getContext('2d'), F = 'Inter, system-ui, Arial, sans-serif', P = 56, LW = W - 2 * P, story = o.formato === 'story';
