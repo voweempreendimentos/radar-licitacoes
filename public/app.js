@@ -882,14 +882,14 @@ function mktPainel(cv, o, t) {
   const espaco = yCta - 22 - (y + hBanda + 18), n = Math.max(0, Math.min(story ? 9 : 7, Math.floor((espaco + gap) / (rowH0 + gap))));
   const lista = (D.exemplos || []).filter((x) => x.valor > 0).slice(0, n);
   const rowH = lista.length ? Math.max(rowH0, Math.min(story ? 140 : 108, Math.floor((espaco + gap) / lista.length) - gap)) : rowH0; // poucas licitações: as linhas crescem e ocupam o espaço
-  const soma = lista.reduce((a, x) => a + (Number(x.valor) || 0), 0), reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const nAtivas = Number(D.total) || lista.length, soma = D.total ? (Number(D.valorTotal) || 0) : lista.reduce((a, x) => a + (Number(x.valor) || 0), 0), reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   entra((e) => {
     ctx.save(); ctx.shadowColor = 'rgba(245,184,28,.55)'; ctx.shadowBlur = 30; ctx.fillStyle = dourado(P, y, W - P, y + hBanda); mktRet(ctx, P, y, LW, hBanda, 36); ctx.fill(); ctx.restore();
     const uf = D.uf, nome = uf ? `${MKT_UFS[uf] || uf} (${uf})` : 'BRASIL';
     pino(P + 52, y + hBanda / 2, 30, '#0b1b3a');
     ctx.save(); ctx.fillStyle = '#0b1b3a'; const wEsq = LW * 0.40; const zn = cabe(nome.toUpperCase(), 800, 46, wEsq - 100, 24, true); txt(nome.toUpperCase(), P + 100, y + hBanda / 2 + zn * 0.34, '#0b1b3a'); ctx.restore();
     const xd = P + LW * 0.44; ctx.fillStyle = 'rgba(11,27,58,.45)'; ctx.fillRect(xd, y + 22, 3, hBanda - 44);
-    cabe(`${lista.length} LICITAÇ${lista.length === 1 ? 'ÃO ATIVA' : 'ÕES ATIVAS'}`, 800, 36, LW - (xd - P) - 50, 22); txt(`${lista.length} LICITAÇ${lista.length === 1 ? 'ÃO ATIVA' : 'ÕES ATIVAS'}`, xd + 28, y + 50, '#0b1b3a'); fonte(700, 24); txt('VALOR TOTAL:', xd + 28, y + 86, '#0b1b3a');
+    cabe(`${nAtivas.toLocaleString('pt-BR')} LICITAÇ${nAtivas === 1 ? 'ÃO ATIVA' : 'ÕES ATIVAS'}`, 800, 36, LW - (xd - P) - 50, 22); txt(`${nAtivas.toLocaleString('pt-BR')} LICITAÇ${nAtivas === 1 ? 'ÃO ATIVA' : 'ÕES ATIVAS'}`, xd + 28, y + 50, '#0b1b3a'); fonte(700, 24); txt('VALOR TOTAL:', xd + 28, y + 86, '#0b1b3a');
     const vt = reais(soma * (t == null ? 1 : e)); const pw = LW - (xd - P) - 28; ctx.fillStyle = '#0b1b3a'; mktRet(ctx, xd + 28 + 182, y + 56, pw - 182 - 6, 46, 23); ctx.fill(); const zv = cabe(vt, 800, 30, pw - 182 - 36, 16); txt(vt, xd + 28 + 182 + (pw - 182 - 6) / 2, y + 56 + 23 + zv * 0.35, '#fcd34d', 'center');
   });
   y += hBanda + 18;
