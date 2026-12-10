@@ -3,24 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GovImport — Importação e Licitações</title>
-<meta name="description" content="Quem vende para o governo pode comprar direto da fábrica. A GovImport faz o estudo, a importação e o apoio na licitação.">
+<title>GovImport — Assessoria em Licitações e Importação</title>
+<meta name="description" content="Assessoria em licitações públicas: achamos as licitações certas, cuidamos da proposta e só cobramos se você vencer. Diagnóstico gratuito.">
 <link rel="icon" href="logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--navy:#17236b;--navy2:#0d1647;--gold:#c4a15a;--gold2:#e2c88a;--ink:#1b2236;--mut:#5d667d;--bg:#f6f7fb;--card:#fff;--line:#e3e6ef}
+:root{--navy:#0b1b3a;--navy2:#071329;--gold:#f5b81c;--gold2:#ffd36b;--ink:#14213d;--mut:#5b647a;--bg:#f6f3ea;--card:#fff;--line:#e3e6ef}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
-body{margin:0;font-family:Montserrat,system-ui,Arial,sans-serif;color:var(--ink);background:#fff;line-height:1.6}
+body{margin:0;font-family:Inter,system-ui,Arial,sans-serif;color:var(--ink);background:#fff;line-height:1.6}
 a{color:inherit}
 .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
 header{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .nav{display:flex;align-items:center;justify-content:space-between;height:64px}
-.nav img{height:54px}
+.logo{font-size:26px;font-weight:700;color:var(--navy);text-decoration:none;letter-spacing:-.01em}.logo span{color:#d99a00}
+.wapp{position:fixed;right:18px;bottom:18px;z-index:20;background:#25d366;color:#fff;font-weight:700;text-decoration:none;padding:14px 20px;border-radius:99px;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:15px}
 .nav nav{display:flex;gap:22px;font-size:14px;font-weight:600}
 .nav nav a{text-decoration:none;color:var(--navy)}
 .btn{display:inline-block;padding:13px 24px;border-radius:10px;font-weight:700;font-size:15px;text-decoration:none;border:0;cursor:pointer;font-family:inherit}
-.btn-gold{background:var(--gold);color:#1a1405}.btn-gold:hover{background:var(--gold2)}
+.btn-gold{background:var(--gold);color:#0b1b3a}.btn-gold:hover{background:var(--gold2)}
 .btn-line{border:2px solid rgba(255,255,255,.55);color:#fff}
 .hero{background:linear-gradient(135deg,var(--navy2),var(--navy));color:#fff;padding:84px 0 92px;position:relative;overflow:hidden}
 .hero:after{content:"";position:absolute;right:-120px;top:-120px;width:420px;height:420px;border-radius:50%;border:2px solid rgba(196,161,90,.35);box-shadow:0 0 0 38px rgba(196,161,90,.07)}
@@ -30,6 +31,7 @@ header{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.94);backdro
 .hero p{font-size:18px;max-width:620px;color:#d6dbf3;margin:0 0 30px}
 .cta{display:flex;gap:14px;flex-wrap:wrap}
 section{padding:72px 0}
+h2,.hero h1,.num b,.geral b,.ex .p b,.logo{font-family:'Space Grotesk',Inter,sans-serif}
 h2{font-size:clamp(26px,3.6vw,36px);margin:0 0 10px;color:var(--navy);font-weight:800;line-height:1.2}
 .sub{color:var(--mut);max-width:640px;margin:0 0 38px;font-size:17px}
 .alt{background:var(--bg)}
@@ -55,7 +57,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);border-col
 .faq p{margin:10px 0 0;color:var(--mut)}
 footer{background:var(--navy2);color:#aeb6dc;padding:34px 0;font-size:13px}
 footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center}
-footer img{height:54px;background:#fff;border-radius:10px;padding:6px}
+
 .nota{font-size:12.5px;color:var(--mut);margin-top:18px}
 .mercado{background:linear-gradient(160deg,var(--navy2),var(--navy));color:#fff;display:none}
 .mercado h2{color:#fff}.mercado .sub{color:#c9d0f2}
@@ -85,19 +87,18 @@ footer img{height:54px;background:#fff;border-radius:10px;padding:6px}
 </head>
 <body>
 <header><div class="wrap nav">
-  <a href="#topo"><img src="logo.png" alt="GovImport — Importação e Licitações"></a>
-  <nav><a href="#mercado">Mercado</a><a href="#como">Como funciona</a><a href="#produtos">Produtos</a><a href="#duvidas">Dúvidas</a></nav>
-  <a class="btn btn-gold" href="#contato" style="padding:10px 18px;font-size:14px">Estudo gratuito</a>
+  <a class="logo" href="#topo">Gov<span>import</span></a>
+  <nav><a href="#mercado">Mercado</a><a href="#assessoria">Assessoria</a><a href="#como">Como funciona</a><a href="#importacao">Importação</a><a href="#duvidas">Dúvidas</a></nav>
+  <a class="btn btn-gold" href="#contato" style="padding:10px 18px;font-size:14px">Diagnóstico gratuito</a>
 </div></header>
 
 <div class="hero" id="topo"><div class="wrap">
-  <span class="tag">Importação e licitações</span>
-  <h1>Quem vende para o governo pode <em>comprar direto da fábrica</em>.</h1>
-  <p>Olhamos o que a sua empresa já vendeu em licitações, comparamos com o custo de importar o mesmo produto e mostramos quanto sobra a mais. Se fizer sentido, cuidamos de toda a importação.</p>
-  <div class="cta"><a class="btn btn-gold" href="#contato">Quero o estudo da minha empresa</a><a class="btn btn-line" href="#como">Ver como funciona</a></div>
+  <span class="tag">Assessoria em licitações públicas</span>
+  <h1>Encontramos as licitações certas e <em>só cobramos se a sua empresa vencer</em>.</h1>
+  <p>Monitoramos todos os dias as licitações de todo o Brasil, separamos as que combinam com o que a sua empresa vende e cuidamos da proposta e da documentação. E ainda mostramos quanto sobra a mais se você importar direto da fábrica.</p>
+  <div class="cta"><a class="btn btn-gold" href="#contato">Quero o diagnóstico gratuito</a><a class="btn btn-line" href="#assessoria">Ver como ajudamos</a></div>
   <div class="hs" id="hs"></div>
 </div></div>
-
 
 <section class="mercado" id="mercado"><div class="wrap">
   <h2>O governo compra. E muito.</h2>
@@ -108,8 +109,20 @@ footer img{height:54px;background:#fff;border-radius:10px;padding:6px}
   <p class="nota" style="color:#aab3de">Margem estimada = preço médio que o governo pagou menos o custo de importar (preço de fábrica × 2, que já cobre frete, impostos e despesas). É uma estimativa: a cotação real manda.</p></div>
 </div></section>
 
+<section id="assessoria"><div class="wrap">
+  <h2>Assessoria completa em licitações</h2>
+  <p class="sub">Você cuida do seu negócio. Nós cuidamos de achar, preparar e acompanhar cada licitação.</p>
+  <div class="grid">
+    <div class="card"><div class="n">1</div><h3>Radar diário</h3><p>Todo dia buscamos no PNCP e nos portais as licitações abertas que combinam com os seus produtos e a sua região.</p></div>
+    <div class="card"><div class="n">2</div><h3>Proposta e documentos</h3><p>Montamos a proposta, conferimos o edital e organizamos a habilitação para a sua empresa não ser desclassificada por detalhe.</p></div>
+    <div class="card"><div class="n">3</div><h3>Acompanhamento do pregão</h3><p>Acompanhamos a disputa, os prazos, os recursos e a assinatura do contrato até o fim.</p></div>
+    <div class="card"><div class="n">4</div><h3>Sem risco para você</h3><p>Só cobramos se a sua empresa vencer. Se não ganhar, você não paga pelo nosso trabalho.</p></div>
+  </div>
+</div></section>
+
+<span id="importacao"></span>
 <section><div class="wrap">
-  <h2>A diferença está na compra</h2>
+  <h2>E tem mais: comprar direto da fábrica</h2>
   <p class="sub">O preço que o órgão paga na licitação é o mesmo. O que muda é quanto você paga pelo produto.</p>
   <div class="cmp">
     <div class="box"><h3>Comprando no Brasil</h3><ul><li>Revendedor ou distribuidor no meio</li><li>Custo maior por unidade</li><li>Margem apertada na hora de dar o lance</li><li>Difícil baixar o preço e ainda vencer</li></ul></div>
@@ -130,7 +143,7 @@ footer img{height:54px;background:#fff;border-radius:10px;padding:6px}
 </div></section>
 
 <section class="alt" id="como"><div class="wrap">
-  <h2>Como funciona</h2>
+  <h2>Como funciona a importação</h2>
   <p class="sub">Do primeiro estudo até o produto na sua porta, em cinco passos.</p>
   <div class="grid">
     <div class="card"><div class="n">1</div><h3>Análise das suas vendas</h3><p>Levantamos no PNCP o que a sua empresa já vendeu ao governo: itens, quantidades e preços.</p></div>
@@ -152,8 +165,8 @@ footer img{height:54px;background:#fff;border-radius:10px;padding:6px}
 
 <section class="alt"><div class="wrap">
   <div class="band">
-    <div><h3>Estudo de importação gratuito</h3><p>Você recebe um PDF com o que a sua empresa vendeu, o custo importado e a margem estimada por produto. Sem compromisso.</p></div>
-    <a class="btn btn-gold" href="#contato">Pedir o meu estudo</a>
+    <div><h3>Diagnóstico gratuito</h3><p>Você recebe as licitações certas para a sua empresa e um PDF com o que a sua empresa vendeu, o custo importado e a margem estimada por produto. Sem compromisso.</p></div>
+    <a class="btn btn-gold" href="#contato">Pedir o meu diagnóstico</a>
   </div>
 </div></section>
 
@@ -167,8 +180,8 @@ footer img{height:54px;background:#fff;border-radius:10px;padding:6px}
 </div></section>
 
 <section class="alt" id="contato"><div class="wrap">
-  <h2>Peça o estudo da sua empresa</h2>
-  <p class="sub">Preencha e continuamos a conversa pelo WhatsApp.</p>
+  <h2>Peça o seu diagnóstico gratuito</h2>
+  <p class="sub">Conte o que a sua empresa vende: mostramos as licitações certas e quanto sobra a mais importando. Preencha e continuamos pelo WhatsApp (48) 3519-0231.</p>
   <form id="f">
     <input name="nome" placeholder="Seu nome" required>
     <input name="empresa" placeholder="Empresa (e CNPJ, se quiser)" required>
@@ -180,13 +193,14 @@ footer img{height:54px;background:#fff;border-radius:10px;padding:6px}
 </div></section>
 
 <footer><div class="wrap">
-  <div><img src="logo.png" alt="GovImport"></div>
-  <div>GovImport · Importação e Licitações<br>VOWE TECH SOLUÇÕES LTDA - ME<br>As estimativas de margem são informativas e não garantem resultado.</div>
+  <div class="logo" style="color:#fff;font-size:28px">Gov<span style="color:var(--gold)">import</span></div>
+  <div>GovImport · Licitações e Importação<br>WhatsApp (48) 3519-0231<br>VOWE TECH SOLUÇÕES LTDA - ME<br>As estimativas de margem são informativas e não garantem resultado.</div>
 </div></footer>
+<a class="wapp" href="https://wa.me/554835190231?text=Ol%C3%A1!%20Quero%20o%20diagn%C3%B3stico%20gratuito%20da%20GovImport." aria-label="Chamar no WhatsApp">WhatsApp</a>
 
 <script>
 // número que recebe os pedidos (DDI+DDD+número, só dígitos). Ex.: '5548999999999'
-const WHATS = '';
+const WHATS = '554835190231';
 
 const brl = (n) => n >= 1e9 ? `R$ ${(n / 1e9).toFixed(1).replace('.', ',')} bi` : n >= 1e6 ? `R$ ${(n / 1e6).toFixed(1).replace('.', ',')} mi` : `R$ ${Math.round(n).toLocaleString('pt-BR')}`;
 const fmt = (n) => Math.round(n).toLocaleString('pt-BR');
@@ -209,7 +223,7 @@ fetch('/api/govimport/mercado').then((r) => r.json()).then((m) => {
 document.getElementById('f').addEventListener('submit', (e) => {
   e.preventDefault();
   const d = Object.fromEntries(new FormData(e.target));
-  const msg = `Olá! Quero o estudo de importação da GovImport.\nNome: ${d.nome}\nEmpresa: ${d.empresa}\nVendo ao governo: ${d.produtos || '—'}\nWhatsApp: ${d.tel || '—'}`;
+  const msg = `Olá! Quero o diagnóstico gratuito da GovImport.\nNome: ${d.nome}\nEmpresa: ${d.empresa}\nVendo ao governo: ${d.produtos || '—'}\nWhatsApp: ${d.tel || '—'}`;
   if (!WHATS) { document.getElementById('av').textContent = 'Contato ainda não configurado.'; return; }
   location.href = `https://wa.me/${WHATS}?text=${encodeURIComponent(msg)}`;
 });
