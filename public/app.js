@@ -595,7 +595,7 @@ const mktFotosGravar = (l) => { try { localStorage.setItem('mktFotos', JSON.stri
 const mktSemAc = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const mktFotoDoSetor = (o) => {
   const l = mktFotosLer(); if (o.fotoSetor === '__nenhuma') return null; if (o.fotoSetor) return l.find((x) => x.nome === o.fotoSetor) || null;
-  const txt = mktSemAc(`${o.dados?.rotulo || ''} ${o.q || ''}`);
+  const txt = mktSemAc(`${o.setorTitulo || ''} ${o.dados?.rotulo || ''} ${o.q || ''}`);
   return l.find((x) => mktSemAc(x.nome).split(/[\s,\/-]+/).filter((w) => w.length >= 4).some((w) => txt.includes(w.slice(0, 6)))) || null;
 };
 const mktFotoSalva = () => { try { return localStorage.getItem('mktFoto') || ''; } catch { return ''; } };
@@ -840,7 +840,7 @@ function mktPainel(cv, o, t) {
     const sel = 'NOVAS LICITAÇÕES'; const zs = cabe(sel, 800, 44, xHero - P - 190, 26, true); const w = Math.min(ctx.measureText(sel).width + 130, xHero - P - 24);
     ctx.fillStyle = dourado(P, y, P + w, y + 90); mktRet(ctx, P + 24, y, w - 24, 90, 45); ctx.fill(); martelo(P + 50, y + 62, 40);
     txt(sel, P + 104, y + 45 + zs * 0.35, '#0b1b3a');
-    let yy = y + 90 + 30; const rot = String(D.rotulo || o.q || 'Licitações').toUpperCase(); const palavras = rot.split(/\s+/);
+    let yy = y + 90 + 30; const rot = String(o.setorTitulo || D.rotulo || o.q || 'Licitações').toUpperCase(); const palavras = rot.split(/\s+/);
     const lim = xHero - P - 20; let tam = story ? 76 : 64; fonte(800, tam, true); while (tam > 34 && (palavras.some((w2) => ctx.measureText(w2).width > lim) || mktLinhas(ctx, rot, lim, 9).length > (story ? 6 : 5))) { tam -= 2; fonte(800, tam, true); }
     const ls = mktLinhas(ctx, rot, lim, story ? 6 : 5);
     ls.forEach((l, i) => { yy += tam * 0.98; txt(l, P, yy, i === ls.length - 1 && ls.length > 1 ? '#f5b81c' : '#ffffff'); });
@@ -936,7 +936,7 @@ function mktLegenda(o) {
   const x = o.lic || {};
   const lp = (D.exemplos || []).filter((e) => e.valor > 0).slice(0, 5);
   const corpo = {
-    painel: `⚖️ NOVAS LICITAÇÕES — ${String(D.rotulo || o.q || '').toUpperCase()}${D.uf ? ` (${D.uf})` : ''}\n\n${lp.map((e) => `📍 ${mktCidade(e)} — ${mktCurto(e.objeto, 70)}\n💰 R$ ${Number(e.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`).join('\n\n')}\n\nPrecisa de ajuda para vencer essas licitações? Me chame agora!`,
+    painel: `⚖️ NOVAS LICITAÇÕES — ${String(o.setorTitulo || D.rotulo || o.q || '').toUpperCase()}${D.uf ? ` (${D.uf})` : ''}\n\n${lp.map((e) => `📍 ${mktCidade(e)} — ${mktCurto(e.objeto, 70)}\n💰 R$ ${Number(e.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`).join('\n\n')}\n\nPrecisa de ajuda para vencer essas licitações? Me chame agora!`,
     semana: `📢 ${fmtNum(D.total)} licitações abertas agora para ${D.rotulo} ${onde}${D.valorTotal ? `, somando ${mktValor(D.valorTotal)}` : ''}.\n\nAlgumas delas:\n${ex}\n\nSua empresa pode estar disputando essas vendas. ${o.chamada}`,
     destaque: `📢 Licitação aberta${x.valor ? ` de ${mktValor(x.valor)}` : ''}: ${mktCurto(x.objeto, 200)}\n\n📍 ${mktCidade(x)}${x.valor ? `\n💰 Valor estimado: ${mktValor(x.valor)}` : ''}${x.encerramento ? `\n📅 Propostas até ${fmtData(x.encerramento)}` : ''}\n\n${o.chamada}`,
     fechando: `⏳ Ainda dá tempo! ${D.valorFechando ? `${mktValor(D.valorFechando)} em ${fmtNum(D.fechamSemana)} licitações` : 'Licitações'} de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias:\n${(D.fechando || []).slice(0, 4).map((y) => `• ${y.valor ? `💰 ${mktValor(y.valor)} — ` : ''}${mktCurto(y.objeto, 80)} (${mktCidade(y)}, até ${mktDia(y.encerramento)})`).join('\n')}\n\n${o.chamada}`,
@@ -951,6 +951,24 @@ function mktLegenda(o) {
 }
 
 const mktAbas = (ativa) => `<ul class="nav nav-pills mb-3 gap-1"><li class="nav-item"><a class="nav-link ${ativa === 'peca' ? 'active' : ''}" href="#marketing"><i class="bi bi-image"></i> Criar peça</a></li><li class="nav-item"><a class="nav-link ${ativa === 'campanhas' ? 'active' : ''}" href="#marketing?aba=campanhas"><i class="bi bi-calendar-week"></i> Campanhas</a></li></ul>`;
+// setores prontos: um toque troca o título da arte e a busca (cidades e valores abertos daquele setor)
+const MKT_SETORES = [
+  { n: 'Pavimentação', titulo: 'Obras de pavimentação asfáltica (CBUQ)', q: 'pavimentação' },
+  { n: 'Obras e reformas', titulo: 'Obras e reformas', ramo: 'construção e reformas' },
+  { n: 'Infraestrutura', titulo: 'Obras de infraestrutura', ramo: 'obras de infraestrutura' },
+  { n: 'Engenharia', titulo: 'Engenharia e projetos', ramo: 'arquitetura e engenharia' },
+  { n: 'Saúde', titulo: 'Material médico-hospitalar', ramo: 'material médico-hospitalar' },
+  { n: 'Medicamentos', titulo: 'Medicamentos', ramo: 'medicamentos' },
+  { n: 'Alimentação', titulo: 'Gêneros alimentícios', ramo: 'gêneros alimentícios' },
+  { n: 'Informática', titulo: 'Informática e tecnologia', ramo: 'informática' },
+  { n: 'Limpeza', titulo: 'Limpeza e conservação', ramo: 'limpeza e conservação' },
+  { n: 'Veículos', titulo: 'Locação de veículos', ramo: 'locação de veículos' },
+  { n: 'Transporte escolar', titulo: 'Transporte escolar', ramo: 'transporte escolar' },
+  { n: 'Elétrica', titulo: 'Instalações elétricas', ramo: 'instalações elétricas' },
+  { n: 'Móveis', titulo: 'Móveis', ramo: 'móveis' },
+  { n: 'Vigilância', titulo: 'Vigilância e segurança', ramo: 'vigilância e segurança' },
+  { n: 'Uniformes', titulo: 'Uniformes e vestuário', ramo: 'uniformes e vestuário' },
+];
 const mktSalvo = () => { try { return JSON.parse(localStorage.getItem('mkt') || '{}'); } catch { return {}; } };
 
 async function pgMarketing(params) {
@@ -968,9 +986,11 @@ async function pgMarketing(params) {
   if (post?.licId) params.id = post.licId;
   const o = { modelo: (post && post.modelo) || params.modelo || salvo.modelo || 'semana', formato: salvo.formato || 'feed', tema: salvo.tema || 'verde', ramo: salvo.ramo ?? '', q: salvo.q || '', uf: salvo.uf ?? (USUARIO.empresa?.cidade ? '' : ''),
     dias: salvo.dias || 7, densidade: salvo.densidade || 'normal', marca: salvo.marca || USUARIO.empresa?.razao || '', contato: salvo.contato || USUARIO.empresa?.telefone || '', titulo: '',
-    chamadas: salvo.chamadas || {}, dados: null, lic: null, licId: params.id || '' };
+    chamadas: salvo.chamadas || {}, setorTitulo: salvo.setorTitulo || '', dados: null, lic: null, licId: params.id || '' };
   $('#corpo').innerHTML = `<div class="row g-4">
     <div class="col-lg-5"><form class="panel p-3" id="fMkt">
+      <div class="small fw-semibold mb-1">Setor <span class="text-muted fw-normal">— toque e a arte mostra as cidades e valores abertos</span></div>
+      <div class="d-flex flex-wrap gap-1 mb-3" id="mktSetores">${MKT_SETORES.map((x, i) => `<button type="button" class="btn btn-sm ${o.setorTitulo === x.titulo ? 'btn-primary' : 'btn-ghost'}" data-setor="${i}">${esc(x.n)}</button>`).join('')}</div>
       <div class="small fw-semibold mb-2">Modelo</div>
       <div class="mkt-modelos mb-3">${Object.entries(MKT_MODELOS).map(([k, [i, t, d]]) => `<button type="button" class="mkt-modelo ${k === o.modelo ? 'ativo' : ''}" data-modelo="${k}"><i class="bi ${i}"></i><b>${t}</b><small>${d}</small></button>`).join('')}</div>
       <div class="row g-2">
@@ -1039,7 +1059,7 @@ async function pgMarketing(params) {
   acertarChamada();
   const mostrarCampos = () => f.querySelectorAll('[data-so]').forEach((el) => el.classList.toggle('d-none', !el.dataset.so.split(' ').includes(o.modelo) || (o.modelo === 'destaque' && el.querySelector('[name="dias"]'))));
   const desenhar = () => { mktDesenhar(cv, o); $('#mktLegenda').value = mktLegenda(o); };
-  const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, densidade: o.densidade, marca: o.marca, contato: o.contato, chamadas: o.chamadas })); } catch { /* sem armazenamento */ } };
+  const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, densidade: o.densidade, marca: o.marca, contato: o.contato, chamadas: o.chamadas, setorTitulo: o.setorTitulo })); } catch { /* sem armazenamento */ } };
   let pedido = 0;
   const buscar = async () => {
     const n = ++pedido; $('#mktInfo').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Contando as licitações…';
@@ -1055,6 +1075,14 @@ async function pgMarketing(params) {
     await aplicarFoto(); fotoUi(); desenhar();
   };
   f.addEventListener('click', (e) => {
+    const sb = e.target.closest('[data-setor]');
+    if (sb) {
+      const x = MKT_SETORES[Number(sb.dataset.setor)], rm = x.ramo ? ramos.find((r) => r.rotulo === x.ramo) : null;
+      o.setorTitulo = x.titulo; o.q = x.q || ''; o.ramo = rm ? String(rm.id) : ''; f.q.value = o.q; f.ramo.value = o.ramo; o.fotoSetor = '';
+      if (o.modelo !== 'painel') { o.modelo = 'painel'; f.querySelectorAll('[data-modelo]').forEach((b) => b.classList.toggle('ativo', b.dataset.modelo === 'painel')); mostrarCampos(); acertarChamada(); }
+      f.querySelectorAll('[data-setor]').forEach((b) => { b.classList.toggle('btn-primary', b === sb); b.classList.toggle('btn-ghost', b !== sb); });
+      salvar(); buscar(); return;
+    }
     const m = e.target.closest('[data-modelo]'), t = e.target.closest('[data-tema]');
     if (m) { o.modelo = m.dataset.modelo; f.querySelectorAll('[data-modelo]').forEach((b) => b.classList.toggle('ativo', b === m)); mostrarCampos(); acertarChamada(); salvar(); desenhar(); }
     if (t) { o.tema = t.dataset.tema; f.querySelectorAll('[data-tema]').forEach((b) => b.classList.toggle('ativo', b === t)); salvar(); desenhar(); }
@@ -1064,6 +1092,7 @@ async function pgMarketing(params) {
     const k = e.target.name; if (!k) return;
     o[k] = e.target.value;
     if (k === 'chamada') { if (o.chamada.trim() && o.chamada !== MKT_CHAMADA[o.modelo]) o.chamadas[o.modelo] = o.chamada; else { delete o.chamadas[o.modelo]; o.chamada = MKT_CHAMADA[o.modelo]; } }
+    if (['ramo', 'q'].includes(k)) { o.setorTitulo = ''; f.querySelectorAll('[data-setor]').forEach((b) => { b.classList.remove('btn-primary'); b.classList.add('btn-ghost'); }); }
     if (k === 'licId') { o.lic = [...(o.dados?.exemplos || []), ...(o.dados?.fechando || [])].find((x) => x.id === o.licId) || o.lic; desenhar(); return; }
     salvar();
     if (['ramo', 'uf', 'dias'].includes(k)) buscar(); else if (k === 'q') { clearTimeout(tq); tq = setTimeout(buscar, 500); } else desenhar();
