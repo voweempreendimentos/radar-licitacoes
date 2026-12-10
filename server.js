@@ -553,6 +553,7 @@ app.get('/api/govimport/mercado', wrap(async (req, res) => res.json(await import
 app.get('/api/importacao/catalogo', ...admin(async (req, res) => res.json(await importacao.catalogo())));
 app.get('/api/importacao/sugestoes', ...admin((req, res) => res.json(importacao.sugestoes({ forcar: req.query.forcar === '1' }))));
 app.post('/api/importacao/sugestoes/ignorar', ...admin((req, res) => res.json(importacao.ignorarSugestao(String(req.body?.chave || ''), req.body?.ignorar !== false))));
+app.get('/api/importacao/comparar', ...admin(async (req, res) => res.json(await importacao.comparar({ q: String(req.query.q || ''), fob: req.query.fob, peso: req.query.peso }))));
 app.get('/api/importacao/ncm', ...admin(async (req, res) => res.json(await importacao.buscarNcm(String(req.query.q || '').slice(0, 80)))));
 app.get('/api/importacao/ncm/:ncm', ...admin(async (req, res) => res.json(await importacao.infoNcm(req.params.ncm))));
 app.post('/api/importacao/proprios', ...admin(async (req, res) => {

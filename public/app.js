@@ -5050,7 +5050,7 @@ async function pgOrcamento(params) {
 /* ---------- Roteador ---------- */
 /* ---------- Importação: quem vende ao governo produtos que dá para trazer da China ---------- */
 const IMP_STATUS = { novo: 'Novo', contatado: 'Contatado', respondeu: 'Respondeu', cliente: 'Cliente', descartado: 'Descartado' };
-const impAbas = (ativa) => `<ul class="nav nav-pills mb-3 gap-1"><li class="nav-item"><a class="nav-link ${ativa === 'empresas' ? 'active' : ''}" href="#importacao"><i class="bi bi-building"></i> Empresas</a></li><li class="nav-item"><a class="nav-link ${ativa === 'produtos' ? 'active' : ''}" href="#importacao?aba=produtos"><i class="bi bi-box-seam"></i> Produtos e fornecedores</a></li></ul>`;
+const impAbas = (ativa) => `<ul class="nav nav-pills mb-3 gap-1"><li class="nav-item"><a class="nav-link ${ativa === 'empresas' ? 'active' : ''}" href="#importacao"><i class="bi bi-building"></i> Empresas</a></li><li class="nav-item"><a class="nav-link ${ativa === 'produtos' ? 'active' : ''}" href="#importacao?aba=produtos"><i class="bi bi-box-seam"></i> Produtos e fornecedores</a></li><li class="nav-item"><a class="nav-link ${ativa === 'comparar' ? 'active' : ''}" href="#importacao?aba=comparar"><i class="bi bi-arrow-left-right"></i> Comparar preços</a></li></ul>`;
 const impUsd = (v) => (v == null ? '—' : `US$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 
 /* ---------- Caronas: atas de registro de preços que aceitam adesão ---------- */
@@ -5111,8 +5111,8 @@ async function pgCaronas(params) {
 async function pgImportacao(params) {
   view.innerHTML = `${cabecalho('Importação', 'Empresas que já vendem ao governo produtos que dá para trazer da China, e quanto elas deixam na mesa por não importar. Ofereça a sua assessoria com os números delas.')}<div id="abas"></div><div id="corpo">${loading(300)}</div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Área restrita ao administrador.'); return; }
-  $('#abas').innerHTML = impAbas(params.aba === 'produtos' ? 'produtos' : 'empresas');
-  return params.aba === 'produtos' ? impProdutos() : impEmpresas(params);
+  $('#abas').innerHTML = impAbas(params.aba === 'produtos' ? 'produtos' : params.aba === 'comparar' ? 'comparar' : 'empresas');
+  return params.aba === 'produtos' ? impProdutos() : params.aba === 'comparar' ? impComparar(params) : impEmpresas(params);
 }
 
 function impJob(j) {
@@ -5592,6 +5592,70 @@ async function impProdutos() {
   const filtrarMargem = () => { const so = $('#impSoMargem').checked; document.querySelectorAll('[data-prod]').forEach((tr) => { tr.style.display = so && !(Number(tr.dataset.margem) > 0) ? 'none' : ''; }); try { localStorage.setItem('radar-imp-somargem', so ? '1' : ''); } catch { /* sem armazenamento */ } };
   try { $('#impSoMargem').checked = localStorage.getItem('radar-imp-somargem') === '1'; } catch { /* sem armazenamento */ }
   $('#impSoMargem').addEventListener('change', filtrarMargem); filtrarMargem();
+}
+
+/* ---------- Comparar preços: governo (Brasil) × China, automático ---------- */
+const impCor = (m) => (m == null ? '' : m >= 30 ? 'text-success' : m > 0 ? 'text-warning' : 'text-danger');
+function impCompararHtml(r) {
+  const g = r.gov, mel = r.ncms.find((x) => x.ncm === r.melhor);
+  const resumo = g && mel ? `<div class="alert alert-${mel.margemPct >= 30 ? 'success' : mel.margemPct > 0 ? 'warning' : 'danger'} py-2 mb-2"><b>${esc(r.q)}</b>: o governo paga <b>${fmtR(g.mediano)}</b> por ${esc(g.unidade.toLowerCase())}; importando custa ≈ <b>${fmtR(mel.custoBrasil)}</b>. Sobra <b>${fmtR(mel.margemUnit)}</b> por unidade (<b>${mel.margemPct}%</b>).</div>`
+    : g ? '<div class="alert alert-secondary py-2 mb-2">Achei o preço do governo, mas não consegui calcular o custo da China sozinho. Informe a sua cotação FOB (US$) ou o peso da unidade abaixo.</div>'
+    : '<div class="alert alert-secondary py-2 mb-2">Não achei esse produto no histórico de preços do sistema (últimos 12 meses). Tente um nome mais simples.</div>';
+  return `${resumo}${r.aviso ? `<div class="small text-warning mb-2">${esc(r.aviso)}</div>` : ''}
+    <div class="row g-3"><div class="col-lg-5"><div class="panel p-3 h-100"><div class="fw-semibold mb-2"><i class="bi bi-bank"></i> O que o governo pagou (12 meses)</div>
+      ${g ? `<div class="small mb-2">${fmtNum(g.vendas)} vendas · ${fmtNum(g.empresas)} empresas · ${fmtCompacto(g.faturamento)} no total</div>
+      <div class="d-flex flex-wrap gap-3 mb-2"><div><div class="text-muted small">Típico (mediana)</div><div class="fs-5 fw-bold">${fmtR(g.mediano)}</div></div><div><div class="text-muted small">Média ponderada</div><div class="fs-6 fw-semibold">${fmtR(g.medio)}</div></div><div><div class="text-muted small">Faixa</div><div class="fs-6">${fmtR(g.minimo)} – ${fmtR(g.maximo)}</div></div></div>
+      <div class="small text-muted mb-1">Últimas compras</div>${g.recentes.map((x) => `<div class="small border-top py-1">${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.descricao)}</a>` : esc(x.descricao)}<div class="text-muted">${fmtR(x.preco)} · ${esc(x.orgao || '')} ${esc(x.uf || '')} · ${esc(String(x.data || '').split('-').reverse().join('/'))}</div></div>`).join('')}` : '<span class="text-muted small">Sem registros.</span>'}</div></div>
+    <div class="col-lg-7"><div class="panel p-3 h-100"><div class="fw-semibold mb-2"><i class="bi bi-globe-asia-australia"></i> Custo importando da China <span class="text-muted fw-normal small">(NCMs prováveis, achados sozinhos)</span></div>
+      ${r.ncms.length ? `<div class="table-responsive"><table class="table table-sm small align-middle mb-2"><thead><tr><th>NCM</th><th class="text-end">US$/kg</th><th class="text-end">Peso/un</th><th class="text-end">FOB/un</th><th class="text-end">No Brasil (×${r.multiplicador})</th><th class="text-end">Margem</th></tr></thead><tbody>
+        ${r.ncms.map((x) => `<tr class="${x.ncm === r.melhor ? 'table-active' : ''}"><td><b>${esc(x.ncm.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3'))}</b>${x.ncm === r.melhor ? ' <span class="badge text-bg-success">melhor palpite</span>' : ''}<div class="text-muted" style="max-width:260px">${esc(String(x.descricao || '').slice(0, 90))}</div></td>
+        ${x.semDados ? '<td colspan="5" class="text-muted">sem importação da China nos últimos 12 meses</td>' : `<td class="text-end">${impUsd(x.usdKg)}</td><td class="text-end">${x.pesoUnidade ? `${String(x.pesoUnidade).replace('.', ',')} kg` : '—'}</td><td class="text-end">${x.fobUnidade ? impUsd(x.fobUnidade) : '—'}${x.fonte === 'cotacao' ? '<div class="text-muted">sua cotação</div>' : ''}</td><td class="text-end fw-semibold">${x.custoBrasil ? fmtR(x.custoBrasil) : '—'}</td><td class="text-end fw-semibold ${impCor(x.margemPct)}">${x.margemPct == null ? '—' : `${x.margemPct}%`}</td>`}</tr>`).join('')}</tbody></table></div>` : '<div class="small text-muted mb-2">Nenhum NCM encontrado.</div>'}
+      <div class="small text-muted mb-2">Custo no Brasil = preço FOB × ${r.multiplicador} (já cobre frete, impostos e despesas). Dólar PTAX R$ ${Number(r.cambio).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. A média do NCM mistura modelos: <b>confira com uma cotação real</b>.</div>
+      <form class="row g-2 align-items-end" id="impCmpAjuste"><div class="col-6 col-md-3"><label class="small text-muted">Sua cotação FOB (US$/un)</label><input class="form-control form-control-sm" name="fob" inputmode="decimal" value="${r.fobInformado ?? ''}" placeholder="ex.: 18,50"></div>
+        <div class="col-6 col-md-3"><label class="small text-muted">Peso de 1 un (kg)</label><input class="form-control form-control-sm" name="peso" inputmode="decimal" placeholder="ex.: 12"></div>
+        <div class="col-12 col-md-6 d-flex gap-2"><button class="btn btn-sm btn-primary"><i class="bi bi-calculator"></i> Recalcular</button><a class="btn btn-sm btn-ghost" target="_blank" rel="noopener" href="${esc(r.alibaba)}"><i class="bi bi-box-arrow-up-right"></i> Ver no Alibaba</a></div></form>
+    </div></div></div>`;
+}
+async function impComparar(params) {
+  const viva = paginaViva();
+  const q0 = params.q || '';
+  $('#corpo').innerHTML = `<form class="d-flex flex-wrap gap-2 mb-3" id="impCmpForm"><input class="form-control" style="max-width:420px" name="q" value="${esc(q0)}" placeholder="Produto (ex.: cadeira giratória, notebook, ventilador)" required>
+      <button class="btn btn-primary"><i class="bi bi-search"></i> Comparar</button><button type="button" class="btn btn-outline-primary ms-auto" id="impCmpAuto"><i class="bi bi-magic"></i> Comparar os mais comprados automaticamente</button></form>
+    <div id="impCmpRes">${q0 ? '' : '<div class="text-muted small">Digite um produto: o sistema busca o preço que o governo pagou, acha o NCM e calcula quanto custaria importar e a margem. Ou clique no botão ao lado para comparar sozinho os produtos que o governo mais compra.</div>'}</div><div id="impCmpLista"></div>`;
+  const rodar = async (q, extra = {}) => {
+    const el = $('#impCmpRes'); el.innerHTML = `<div class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm"></span> Comparando "${esc(q)}"… (consulta o Comex Stat, pode levar uns segundos)</div>`;
+    try {
+      const r = await api(`/api/importacao/comparar?${new URLSearchParams({ q, ...extra })}`); if (!viva()) return;
+      el.innerHTML = impCompararHtml(r);
+      $('#impCmpAjuste').addEventListener('submit', (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); rodar(q, { fob: d.fob, peso: d.peso }); });
+    } catch (x) { el.innerHTML = erro(x.message); }
+  };
+  $('#impCmpForm').addEventListener('submit', (e) => { e.preventDefault(); const q = new FormData(e.target).get('q').trim(); history.replaceState(null, '', `#importacao?aba=comparar&q=${encodeURIComponent(q)}`); $('#impCmpLista').innerHTML = ''; rodar(q); });
+  if (q0) rodar(q0);
+  $('#impCmpAuto').addEventListener('click', async (e) => {
+    const bt = e.target.closest('button'); bt.disabled = true; $('#impCmpRes').innerHTML = '';
+    const lista = $('#impCmpLista'); lista.innerHTML = loading(60);
+    let sug, cat; try { [sug, cat] = await Promise.all([api('/api/importacao/sugestoes'), api('/api/importacao/catalogo')]); } catch (x) { lista.innerHTML = erro(x.message); bt.disabled = false; return; }
+    const doCat = cat.produtos.filter((p) => !p.excluido && p.vendas > 0).sort((a, b) => b.faturamento - a.faturamento).slice(0, 10).map((p) => ({ nome: p.nome, vendas: p.vendas, faturamento: p.faturamento }));
+    const alvo = [...doCat, ...sug.sugestoes.slice(0, 10)], linhas = [];
+    if (!alvo.length) { lista.innerHTML = '<div class="alert alert-secondary small">Ainda não há compras suficientes no histórico de preços para comparar sozinho. Use o campo acima para comparar um produto.</div>'; bt.disabled = false; return; }
+    const desenhar = (fim) => {
+      const ord = [...linhas].sort((a, b) => (b.margem ?? -1e9) - (a.margem ?? -1e9));
+      lista.innerHTML = `<div class="small text-muted mb-2">${fim ? 'Pronto' : `<span class="spinner-border spinner-border-sm"></span> Comparando ${linhas.length} de ${alvo.length}…`} · produtos que o governo mais compra, ordenados pela margem importando. Clique no produto para ver os detalhes.</div>
+        <div class="table-responsive panel p-0"><table class="table table-sm small align-middle mb-0"><thead><tr><th>Produto</th><th class="text-end">Governo paga</th><th class="text-end">Importando custa</th><th class="text-end">Margem</th><th class="text-end">Vendas (12m)</th><th>NCM usado</th></tr></thead><tbody>
+        ${ord.map((x) => `<tr><td><a href="#" data-cmp="${esc(x.nome)}" class="fw-semibold">${esc(x.nome)}</a></td><td class="text-end">${x.gov ? fmtR(x.gov) : '—'}</td><td class="text-end">${x.custo ? fmtR(x.custo) : '<span class="text-muted">sem estimativa</span>'}</td><td class="text-end fw-semibold ${impCor(x.margem)}">${x.margem == null ? '—' : `${x.margem}% <span class="fw-normal">(${fmtR(x.unit)}/un)</span>`}</td><td class="text-end">${fmtNum(x.vendas)} · ${fmtCompacto(x.fat)}</td><td class="text-muted" style="max-width:240px">${x.ncm ? esc(x.ncm.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1.$2.$3')) + ' ' + esc(String(x.ncmDesc || '').slice(0, 50)) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+    };
+    for (const s of alvo) {
+      if (!viva()) return;
+      try {
+        const r = await api(`/api/importacao/comparar?${new URLSearchParams({ q: s.nome })}`), m = r.ncms.find((x) => x.ncm === r.melhor);
+        linhas.push({ nome: s.nome, gov: r.gov?.mediano, custo: m?.custoBrasil, margem: m?.margemPct ?? null, unit: m?.margemUnit, vendas: r.gov?.vendas || s.vendas, fat: r.gov?.faturamento || s.faturamento, ncm: m?.ncm, ncmDesc: m?.descricao });
+      } catch { linhas.push({ nome: s.nome, vendas: s.vendas, fat: s.faturamento }); }
+      desenhar(false);
+    }
+    desenhar(true); bt.disabled = false;
+    lista.onclick = (ev) => { const a = ev.target.closest('[data-cmp]'); if (!a) return; ev.preventDefault(); $('#impCmpForm').q.value = a.dataset.cmp; $('#impCmpForm').requestSubmit(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  });
 }
 
 const rotas = {
