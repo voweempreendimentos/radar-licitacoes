@@ -1074,6 +1074,7 @@ async function pgMarketing(params) {
         <button class="btn btn-ghost" id="mktPlay"><i class="bi bi-play-circle"></i> Ver animação</button>
         <button class="btn btn-ghost" id="mktPostIg"><i class="bi bi-instagram"></i> Postar no Instagram</button>
         <button class="btn btn-ghost" id="mktPostFb"><i class="bi bi-facebook"></i> Postar no Facebook</button>
+        <button class="btn btn-ghost" id="mktDiarioBtn"><i class="bi bi-calendar-check"></i> Postagem diária automática</button>
         ${navigator.canShare ? '<button class="btn btn-success" id="mktShare"><i class="bi bi-share"></i> Compartilhar imagem</button>' : ''}
         <span class="small text-muted align-self-center" id="mktInfo"></span></div>
       <div class="small text-muted mt-1">Vídeo de ~8 a 10 s, sem música: no Instagram/WhatsApp você pode pôr a música do próprio app. Deixe esta aba aberta enquanto grava.</div>
@@ -1192,6 +1193,7 @@ async function pgMarketing(params) {
   const pedir = (ig, fb) => { const nome = ig && fb ? 'Instagram e Facebook' : ig ? 'o Instagram' : 'o Facebook'; aviso('warning', `Publicar esta imagem agora em <b>${nome}</b>? <button type="button" class="btn btn-sm btn-primary ms-2" id="mktPostSim">Sim, publicar</button> <button type="button" class="btn btn-sm btn-ghost" id="mktPostNao">Cancelar</button>`); $('#mktPostSim').addEventListener('click', () => postar(ig, fb)); $('#mktPostNao').addEventListener('click', () => { caixaPost.className = 'd-none'; }); };
   $('#mktPostIg').addEventListener('click', () => pedir(true, false));
   $('#mktPostFb').addEventListener('click', () => pedir(false, true));
+  $('#mktDiarioBtn').addEventListener('click', () => mktDiario());
   $('#mktShare')?.addEventListener('click', async () => { const file = await arquivo(); if (navigator.canShare({ files: [file] })) navigator.share({ files: [file], text: $('#mktLegenda').value }).catch(() => {}); else toast('Este aparelho não compartilha imagens; use "Baixar imagem".'); });
   $('#mktCopiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#mktLegenda').value); toast('Legenda copiada'); } catch { $('#mktLegenda').select(); document.execCommand('copy'); } });
   mostrarCampos();
@@ -5655,6 +5657,52 @@ async function impComparar(params) {
     }
     desenhar(true); bt.disabled = false;
     lista.onclick = (ev) => { const a = ev.target.closest('[data-cmp]'); if (!a) return; ev.preventDefault(); $('#impCmpForm').q.value = a.dataset.cmp; $('#impCmpForm').requestSubmit(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  });
+}
+
+/* ---------- Postagem diária automática do painel (o servidor desenha e publica sozinho, com o navegador fechado) ---------- */
+async function mktDiario() {
+  let box = $('#mktDiario');
+  if (!box) { box = document.createElement('div'); box.id = 'mktDiario'; box.className = 'panel p-3 mt-3'; $('#mktCopiar').parentElement.appendChild(box); }
+  box.innerHTML = loading(60); box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  let r, ramos = []; try { [r, ramos] = await Promise.all([api('/api/marketing/painel-diario'), api('/api/marketing/ramos').catch(() => [])]); } catch (e) { box.innerHTML = erro(e.message); return; }
+  const c = r.config, e = r.estado || {}, nomes = { ouro: 'Ouro e azul', verde: 'Verde e dourado', vinho: 'Vinho e dourado', roxo: 'Roxo e rosa', ciano: 'Azul e ciano', laranja: 'Grafite e laranja', claro: 'Claro azul', claroVerde: 'Claro verde', claroRosa: 'Claro rosa', claroRoxo: 'Claro roxo', claroLaranja: 'Claro laranja' };
+  const ult = e.dia ? (e.ok ? `<span class="text-success"><i class="bi bi-check-circle-fill"></i> Último post: ${esc(e.dia.split('-').reverse().join('/'))} às ${esc(String(e.em || '').slice(11, 16))}${e.cor ? ` (cor ${esc(nomes[e.cor] || e.cor)})` : ''}</span>` : `<span class="text-danger"><i class="bi bi-x-circle-fill"></i> ${esc(e.dia.split('-').reverse().join('/'))}: não publicou (${esc(e.erro || 'erro')}) · tentativa ${e.tentativas || 1} de 3</span>`) : '<span class="text-muted">Ainda não publicou nenhum.</span>';
+  box.innerHTML = `<form id="mktDiarioForm" class="row g-2">
+    <div class="col-12 d-flex flex-wrap align-items-center gap-3"><div class="fw-semibold fs-6"><i class="bi bi-calendar-check"></i> Postagem diária do painel</div>
+      <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="dAtivo" name="ativo" ${c.ativo ? 'checked' : ''}><label class="form-check-label" for="dAtivo"><b>Ligada</b></label></div><button type="button" class="btn-close ms-auto" id="dFechar" aria-label="Fechar"></button></div>
+    <div class="col-12 small text-muted">Todo dia, na hora escolhida, o servidor monta o painel com as licitações abertas daquele momento e publica sozinho. Não precisa deixar o navegador aberto. Só aparece o contato abaixo (não o celular do seu perfil).</div>
+    ${r.metaOk ? '' : '<div class="col-12"><div class="alert alert-warning py-2 small mb-0">A publicação automática ainda não está ligada neste servidor (falta META_TOKEN no Railway).</div></div>'}
+    <div class="col-6 col-md-2"><label class="small text-muted">Hora (Brasília)</label><input class="form-control form-control-sm" type="time" name="hora" value="${esc(c.hora)}" required></div>
+    <div class="col-6 col-md-2"><label class="small text-muted">Formato</label><select class="form-select form-select-sm" name="formato">${[['feed', 'Feed (4:5)'], ['quadrado', 'Quadrado'], ['story', 'Story']].map(([k, t]) => `<option value="${k}" ${k === c.formato ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="col-12 col-md-4"><label class="small text-muted">Cor do painel</label><select class="form-select form-select-sm" name="corPainel">${r.cores.map((k) => `<option value="${k}" ${k === c.corPainel ? 'selected' : ''}>${esc(nomes[k] || k)}</option>`).join('')}</select>
+      <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="dRot" name="rotacionar" ${c.rotacionar ? 'checked' : ''}><label class="form-check-label small" for="dRot">Trocar de cor a cada dia</label></div></div>
+    <div class="col-12 col-md-4"><label class="small text-muted">Publicar em</label><div class="d-flex gap-3 pt-1"><div class="form-check"><input class="form-check-input" type="checkbox" id="dIg" name="instagram" ${c.instagram ? 'checked' : ''}><label class="form-check-label" for="dIg">Instagram</label></div><div class="form-check"><input class="form-check-input" type="checkbox" id="dFb" name="facebook" ${c.facebook ? 'checked' : ''}><label class="form-check-label" for="dFb">Facebook</label></div></div>
+      <div class="form-check"><input class="form-check-input" type="checkbox" id="dUt" name="diasUteis" ${c.diasUteis ? 'checked' : ''}><label class="form-check-label small" for="dUt">Só de segunda a sexta</label></div></div>
+    <div class="col-6 col-md-3"><label class="small text-muted">Ramo</label><select class="form-select form-select-sm" name="ramo"><option value="">Todos os ramos</option>${ramos.map((x) => `<option value="${x.id}" ${String(x.id) === String(c.ramo) ? 'selected' : ''}>${esc(x.rotulo)}</option>`).join('')}</select></div>
+    <div class="col-6 col-md-3"><label class="small text-muted">Ou palavra-chave</label><input class="form-control form-control-sm" name="q" value="${esc(c.q)}" placeholder="ex.: material de escritório"></div>
+    <div class="col-4 col-md-2"><label class="small text-muted">Estado</label><select class="form-select form-select-sm" name="uf"><option value="">Brasil</option>${META.ufs.map((u) => `<option ${u === c.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+    <div class="col-8 col-md-4"><label class="small text-muted">Cidade (opcional)</label><input class="form-control form-control-sm" name="cidade" value="${esc(c.cidade)}"></div>
+    <div class="col-12 col-md-4"><label class="small text-muted">Título da peça</label><input class="form-control form-control-sm" name="titulo" value="${esc(c.titulo)}" placeholder="vazio = Licitações abertas"></div>
+    <div class="col-12 col-md-4"><label class="small text-muted">Marca</label><input class="form-control form-control-sm" name="marca" value="${esc(c.marca)}"></div>
+    <div class="col-12 col-md-4"><label class="small text-muted">Contato que aparece na peça</label><input class="form-control form-control-sm" name="contato" value="${esc(c.contato)}" placeholder="554835190231"><div class="form-text">Só números com DDD. Padrão: (48) 3519-0231.</div></div>
+    <div class="col-12 d-flex flex-wrap gap-2 align-items-center"><button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> Salvar</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="dPrevia"><i class="bi bi-eye"></i> Ver prévia de hoje</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="dAgora"><i class="bi bi-send"></i> Postar hoje agora</button><span class="small ms-2" id="dStatus">${ult}</span></div>
+    <div class="col-12" id="dRes"></div></form>`;
+  const f = $('#mktDiarioForm'), dados = () => { const d = Object.fromEntries(new FormData(f)); for (const k of ['ativo', 'rotacionar', 'instagram', 'facebook', 'diasUteis']) d[k] = !!f.elements[k].checked; return d; };
+  $('#dFechar').addEventListener('click', () => box.remove());
+  f.addEventListener('submit', async (ev) => { ev.preventDefault(); try { const x = await api('/api/marketing/painel-diario', { method: 'PUT', body: dados() }); toast(x.config.ativo ? `Ligada: todo dia às ${x.config.hora}` : 'Salvo (desligada)'); } catch (er) { toast(er.message); } });
+  $('#dPrevia').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button'); b.disabled = true; $('#dRes').innerHTML = loading(40);
+    try { await api('/api/marketing/painel-diario', { method: 'PUT', body: { ...dados(), ativo: c.ativo } }); const resp = await fetch('/api/marketing/painel-diario/previa.jpg', { headers: { Accept: 'image/jpeg' } }); if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).erro || `Erro ${resp.status}`);
+      const url = URL.createObjectURL(await resp.blob()); $('#dRes').innerHTML = `<div class="small text-muted mb-1">Prévia com as licitações de agora (a de verdade usa as do momento da postagem). Salvei as opções acima.</div><img src="${url}" class="img-fluid rounded border" style="max-width:420px"><pre class="small mt-2 mb-0" style="white-space:pre-wrap">${esc(decodeURIComponent(resp.headers.get('X-Legenda') || ''))}</pre>`; }
+    catch (er) { $('#dRes').innerHTML = erro(er.message); } b.disabled = false;
+  });
+  $('#dAgora').addEventListener('click', () => {
+    $('#dRes').innerHTML = `<div class="alert alert-warning py-2 small mb-0">Publicar o painel de hoje <b>agora</b> nas redes marcadas? <button type="button" class="btn btn-sm btn-primary ms-2" id="dSim">Sim, postar</button> <button type="button" class="btn btn-sm btn-ghost" id="dNao">Cancelar</button></div>`;
+    $('#dNao').onclick = () => { $('#dRes').innerHTML = ''; };
+    $('#dSim').onclick = async () => { $('#dRes').innerHTML = loading(40); try { await api('/api/marketing/painel-diario', { method: 'PUT', body: { ...dados(), ativo: c.ativo } }); const x = await api('/api/marketing/painel-diario/agora', { method: 'POST', body: {} }); $('#dRes').innerHTML = x.feito ? '<div class="alert alert-success py-2 small mb-0"><i class="bi bi-check-circle-fill"></i> Publicado.</div>' : erro(x.erro || 'Não publicou'); } catch (er) { $('#dRes').innerHTML = erro(er.message); } };
   });
 }
 

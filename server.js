@@ -32,6 +32,7 @@ const crm = await import('./lib/crm.js');
 const agenda = await import('./lib/agenda.js');
 const painel = await import('./lib/painel.js');
 const marketing = await import('./lib/marketing.js');
+const painelDiario = await import('./lib/painel-diario.js');
 const importacao = await import('./lib/importacao.js');
 const caronas = await import('./lib/caronas.js');
 const radarAuto = await import('./lib/radar-auto.js');
@@ -531,6 +532,10 @@ app.get('/api/caronas/estado', ...admin((req, res) => res.json(caronas.estado())
 app.post('/api/caronas/varrer', ...admin((req, res) => { caronas.varrer({ forcar: req.body?.forcar === true }).catch((e) => console.error('[caronas]', e.message)); res.status(202).json(caronas.estado()); }));
 app.get('/api/caronas/detalhe', ...admin(async (req, res) => res.json(await caronas.detalhe(String(req.query.id || ''), { esferaAderente: String(req.query.esfera || '') }))));
 app.get('/api/caronas/pedido', ...admin(async (req, res) => res.json({ texto: await caronas.pedido(String(req.query.id || ''), { orgao: String(req.query.orgao || '').slice(0, 150) || undefined, cnpj: String(req.query.cnpj || '').slice(0, 30) || undefined, responsavel: String(req.query.responsavel || '').slice(0, 150) || undefined, itens: String(req.query.itens || '').split(',').map(Number).filter(Boolean) }) })));
+app.get('/api/marketing/painel-diario', ...admin((req, res) => res.json(painelDiario.resumo())));
+app.put('/api/marketing/painel-diario', ...admin((req, res) => res.json(painelDiario.salvar(req.body || {}, `${req.protocol}://${req.get('host')}`))));
+app.get('/api/marketing/painel-diario/previa.jpg', ...admin(async (req, res) => { const r = await painelDiario.executar({ simular: true }); res.set('Content-Type', 'image/jpeg').set('X-Legenda', encodeURIComponent(r.legenda)).send(r.buffer); }));
+app.post('/api/marketing/painel-diario/agora', ...admin(async (req, res) => res.json(await painelDiario.conferir({ forcar: true, base: `${req.protocol}://${req.get('host')}` }))));
 app.get('/api/marketing/ramos', ...admin((req, res) => res.json(marketing.ramos())));
 app.get('/api/marketing/cidades', ...admin((req, res) => res.json(marketing.cidadesAbertas({ uf: String(req.query.uf || ''), q: String(req.query.q || '') }))));
 app.get('/api/marketing/dados', ...admin((req, res) => res.json(marketing.dados({ ramo: req.query.ramo, q: String(req.query.q || '').slice(0, 80), uf: String(req.query.uf || ''), cidade: String(req.query.cidade || ''), dias: req.query.dias, em: String(req.query.em || ''), painel: req.query.painel === '1' }))));
@@ -699,6 +704,7 @@ app.listen(PORT, () => {
   const seguro = (fn) => () => fn().catch((e) => console.error(e));
   setInterval(seguro(lances.enviarLembretes), 5 * 60_000);
   // Posts agendados das campanhas de marketing (Instagram/Facebook): confere a cada minuto
+  setInterval(() => painelDiario.conferir().catch((e) => console.error('[painel-diario]', e.message)), 60_000);
   setInterval(() => marketing.publicarAgendados().then((r) => r.feitos && console.log('[marketing] publicados', r.feitos)).catch((e) => console.error('[marketing]', e.message)), 60_000);
   setTimeout(seguro(documentos.avisarVencimentos), 60_000);
   // Indexação de itens: começa 2 min após subir e é retomada a cada 30 min (não roda junto com a carga principal)
