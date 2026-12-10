@@ -2672,10 +2672,8 @@ function desenharMercado(r, params) {
 
     <div class="row g-3" id="mQuem">${tabela('Quem compra', r.compradores, 'Órgão')}${tabela('Quem vende (vencedores)', r.fornecedores, 'Fornecedor')}</div>
 
-    <h2 class="section-title" id="mUf">Por estado</h2>
-    <div class="panel p-3"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.5rem 1.5rem">${r.porUf.map((x) => `
-      <div class="small"><div class="d-flex justify-content-between"><b style="color:var(--ink)">${esc(x.uf)}</b><span class="text-muted">${x.compras} · mediana ${fmtR(x.mediana)}</span></div>
-      <div class="uf-tile p-0 border-0 bg-transparent"><div class="bar mt-1"><span style="width:${(x.compras / maxUf) * 100}%"></span></div></div></div>`).join('')}</div></div>
+    <h2 class="section-title" id="mUf">Por estado <span class="small text-muted fw-normal">onde o governo paga mais e menos</span></h2>
+    <div class="panel p-3" id="mUfBox"></div>
 
     <h2 class="section-title" id="mReg">Preços pagos <span class="small text-muted fw-normal">os ${Math.min(r.registros.length, 300)} mais recentes</span></h2>
     <div class="panel table-responsive"><table class="table table-sm small align-middle mb-0">
@@ -2688,6 +2686,25 @@ function desenharMercado(r, params) {
         <td class="pe-3">${x.lid ? `<a class="btn btn-sm btn-outline-primary text-nowrap" href="#licitacao?id=${encodeURIComponent(x.lid)}"><i class="bi bi-search"></i> Detalhes</a>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <p class="small text-muted mt-3">Fonte: resultados publicados no PNCP. Unidades de medida diferentes (caixa, pacote, resma) são separadas; a mediana é o valor mais confiável quando há preços fora do padrão.</p>`;
 
+  { // gráfico por estado: mapa em quadrados (cada quadrado é um estado) + ranking
+    const POS = { RR: [0, 3], AP: [0, 4], AM: [1, 2], PA: [1, 3], MA: [1, 4], CE: [1, 5], RN: [1, 6], AC: [2, 1], RO: [2, 2], TO: [2, 3], PI: [2, 4], PE: [2, 5], PB: [2, 6], MT: [3, 3], GO: [3, 4], BA: [3, 5], AL: [3, 6], MS: [4, 3], DF: [4, 4], MG: [4, 5], SE: [4, 6], SP: [5, 4], RJ: [5, 5], ES: [5, 6], PR: [6, 4], SC: [7, 4], RS: [8, 4] };
+    const box = $('#mUfBox'), dados = Object.fromEntries(r.porUf.filter((x) => x.mediana > 0).map((x) => [x.uf, x]));
+    const nac = u0 ? u0.mediana : null, vals = Object.values(dados).map((x) => x.mediana);
+    let modo = 'preco';
+    const desenhar = () => {
+      const preco = modo === 'preco', ref = (x) => (preco ? x.mediana : x.compras), lista = Object.values(dados).sort((x, y) => (preco ? ref(x) - ref(y) : ref(y) - ref(x)));
+      const mn = Math.min(...lista.map(ref)), mx = Math.max(...lista.map(ref)), t = (v) => (mx > mn ? (v - mn) / (mx - mn) : 0.5);
+      const cor = (x) => { const k = t(ref(x)); return preco ? `rgba(${Math.round(25 + 205 * k)},${Math.round(135 - 70 * k)},${Math.round(84 - 30 * k)},0.85)` : `rgba(13,110,100,${0.18 + 0.72 * k})`; };
+      const fm = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1).replace('.', ',')}mi` : v >= 1e3 ? `${Math.round(v / 1e3)}mil` : String(Math.round(v)));
+      const dif = (x) => (nac ? ((x.mediana / nac) - 1) * 100 : null);
+      box.innerHTML = `<div class="d-flex flex-wrap align-items-center gap-2 mb-3"><div class="btn-group btn-group-sm" role="group"><button type="button" class="btn ${preco ? 'btn-primary' : 'btn-outline-primary'}" data-m="preco">Preço mediano</button><button type="button" class="btn ${preco ? 'btn-outline-primary' : 'btn-primary'}" data-m="compras">Nº de compras</button></div>
+        <span class="small text-muted">${preco ? 'Verde = onde o governo paga menos · vermelho = onde paga mais. Quanto maior o preço, melhor para quem vende.' : 'Quanto mais escuro, mais compras do produto no estado.'}</span></div>
+        <div class="row g-4"><div class="col-lg-5"><div style="display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:46px;gap:5px;max-width:380px;margin:auto">${Object.entries(POS).map(([uf, [lin, col]]) => { const x = dados[uf]; return `<div title="${esc(uf)}${x ? `: ${x.compras} compra(s), mediana ${fmtR(x.mediana)}` : ': sem compras na amostra'}" style="grid-row:${lin + 1};grid-column:${col};border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;background:${x ? cor(x) : 'var(--line,#e9ecef)'};color:${x ? '#fff' : '#9aa3ad'};font-size:.72rem;font-weight:700"><span>${uf}</span>${x ? `<span style="font-weight:500;font-size:.62rem">${preco ? fm(x.mediana) : x.compras}</span>` : ''}</div>`; }).join('')}</div></div>
+        <div class="col-lg-7"><div style="display:grid;gap:.45rem">${lista.map((x) => { const d = dif(x); return `<div class="small"><div class="d-flex justify-content-between"><b style="color:var(--ink)">${esc(x.uf)}</b><span class="text-muted">${preco ? `${fmtR(x.mediana)}${d != null ? ` · <span class="${d > 3 ? 'text-success' : d < -3 ? 'text-danger' : ''}">${d > 0 ? '+' : ''}${d.toFixed(0)}% vs. geral</span>` : ''} · ${x.compras} compra(s)` : `${x.compras} compra(s) · mediana ${fmtR(x.mediana)}`}</span></div><div class="mt-1" style="height:6px;background:var(--line,#e9ecef);border-radius:99px;overflow:hidden"><span style="display:block;height:100%;width:${Math.max(3, (ref(x) / mx) * 100)}%;background:var(--brand);border-radius:99px"></span></div></div>`; }).join('')}</div></div></div>`;
+      box.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => { modo = b.dataset.m; desenhar(); }));
+    };
+    if (vals.length) desenhar(); else box.innerHTML = '<div class="small text-muted">Sem dados por estado nesta amostra.</div>';
+  }
   $('#mercAtalhos')?.addEventListener('click', (e) => { const b = e.target.closest('[data-ir]'); if (b) document.getElementById(b.dataset.ir)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   const linhasReg = [...document.querySelectorAll('#mReg ~ .panel tbody tr')];
   if (linhasReg.length > 25) { linhasReg.slice(25).forEach((tr) => { tr.style.display = 'none'; }); const mais = document.createElement('button'); mais.className = 'btn btn-sm btn-ghost mt-2'; mais.textContent = `Mostrar as ${linhasReg.length - 25} restantes`; mais.onclick = () => { linhasReg.forEach((tr) => { tr.style.display = ''; }); mais.remove(); }; linhasReg[0].closest('.panel').after(mais); }
