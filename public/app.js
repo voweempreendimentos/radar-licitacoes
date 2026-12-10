@@ -1160,20 +1160,23 @@ async function pgMarketing(params) {
   };
   $('#mktVideo').addEventListener('click', () => animar(true));
   $('#mktPlay').addEventListener('click', () => animar(false));
+  // Postar direto: confirmação na própria página (sem caixa do navegador, que alguns navegadores/automações bloqueiam) e resultado sempre visível
+  const caixaPost = document.createElement('div'); caixaPost.id = 'mktPostRes'; caixaPost.className = 'w-100 d-none'; $('#mktInfo').parentElement.appendChild(caixaPost);
+  const aviso = (cls, html) => { caixaPost.className = `alert alert-${cls} small py-2 mb-0 mt-2 w-100`; caixaPost.innerHTML = html; caixaPost.scrollIntoView({ block: 'nearest' }); };
   const postar = async (ig, fb) => {
-    const nome = ig && fb ? 'Instagram e Facebook' : ig ? 'o Instagram' : 'o Facebook';
-    if (!confirm(`Publicar esta imagem agora em ${nome}?`)) return;
-    const bt = [$('#mktPostIg'), $('#mktPostFb')]; bt.forEach((b) => { b.disabled = true; }); const info = $('#mktInfo'); info.textContent = 'Publicando…';
+    const bt = [$('#mktPostIg'), $('#mktPostFb')]; bt.forEach((b) => { b.disabled = true; });
+    aviso('info', '<span class="spinner-border spinner-border-sm"></span> Publicando… (pode levar alguns segundos)');
     try {
       mktDesenhar(cv, o); const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.92));
-      const r = await fetch(`/api/marketing/postar?formato=${o.formato === 'story' ? 'story' : 'feed'}&instagram=${ig ? 1 : 0}&facebook=${fb ? 1 : 0}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Radar-Upload': '1', 'X-Legenda': encodeURIComponent($('#mktLegenda')?.value || '') }, body: blob });
-      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro || j.error || j.message || 'Não foi possível publicar');
-      info.innerHTML = ['Publicado!', j.instagram?.link && `<a href="${esc(j.instagram.link)}" target="_blank" rel="noopener">Instagram</a>`, j.facebook?.link && `<a href="${esc(j.facebook.link)}" target="_blank" rel="noopener">Facebook</a>`, j.facebookAviso].filter(Boolean).join(' · ');
-      toast('Publicado!');
-    } catch (e) { info.textContent = ''; toast(e.message); } finally { bt.forEach((b) => { b.disabled = false; }); }
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 90000);
+      const r = await fetch(`/api/marketing/postar?formato=${o.formato === 'story' ? 'story' : 'feed'}&instagram=${ig ? 1 : 0}&facebook=${fb ? 1 : 0}`, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'image/jpeg', 'X-Radar-Upload': '1', 'X-Legenda': encodeURIComponent($('#mktLegenda')?.value || '') }, body: blob }).finally(() => clearTimeout(to));
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro || j.error || j.message || `Não foi possível publicar (erro ${r.status})`);
+      aviso('success', `<i class="bi bi-check-circle"></i> <b>Publicado!</b> ${[j.instagram && (j.instagram.link ? `<a href="${esc(j.instagram.link)}" target="_blank" rel="noopener">Ver no Instagram</a>` : 'Instagram (story publicado)'), j.facebook?.link && `<a href="${esc(j.facebook.link)}" target="_blank" rel="noopener">Ver no Facebook</a>`, j.facebookAviso && esc(j.facebookAviso)].filter(Boolean).join(' · ')}`);
+    } catch (e) { aviso('danger', `<i class="bi bi-x-circle"></i> <b>Não publicou:</b> ${esc(e.name === 'AbortError' ? 'demorou demais; confira no Instagram se saiu antes de tentar de novo' : e.message)}`); } finally { bt.forEach((b) => { b.disabled = false; }); }
   };
-  $('#mktPostIg').addEventListener('click', () => postar(true, false));
-  $('#mktPostFb').addEventListener('click', () => postar(false, true));
+  const pedir = (ig, fb) => { const nome = ig && fb ? 'Instagram e Facebook' : ig ? 'o Instagram' : 'o Facebook'; aviso('warning', `Publicar esta imagem agora em <b>${nome}</b>? <button type="button" class="btn btn-sm btn-primary ms-2" id="mktPostSim">Sim, publicar</button> <button type="button" class="btn btn-sm btn-ghost" id="mktPostNao">Cancelar</button>`); $('#mktPostSim').addEventListener('click', () => postar(ig, fb)); $('#mktPostNao').addEventListener('click', () => { caixaPost.className = 'd-none'; }); };
+  $('#mktPostIg').addEventListener('click', () => pedir(true, false));
+  $('#mktPostFb').addEventListener('click', () => pedir(false, true));
   $('#mktShare')?.addEventListener('click', async () => { const file = await arquivo(); if (navigator.canShare({ files: [file] })) navigator.share({ files: [file], text: $('#mktLegenda').value }).catch(() => {}); else toast('Este aparelho não compartilha imagens; use "Baixar imagem".'); });
   $('#mktCopiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#mktLegenda').value); toast('Legenda copiada'); } catch { $('#mktLegenda').select(); document.execCommand('copy'); } });
   mostrarCampos();
