@@ -74,7 +74,7 @@ app.use((req, res, next) => {
 // Proteção simples contra CSRF: requisições que alteram dados precisam ser JSON
 // (o envio de arquivos usa um cabeçalho próprio, que outro site não consegue mandar sem permissão)
 app.use((req, res, next) => {
-  const upload = req.method === 'POST' && (['/api/documentos', '/api/orcamentos/ler-planilha', '/api/orcamentos/ler-edital', '/api/sinapi/importar'].includes(req.path) || /^\/api\/orcamentos\/\d+\/pacote$/.test(req.path) || /^\/api\/clientes\/\d+\/(documentos|documentos\/auto|declaracoes)$/.test(req.path) || /^\/api\/marketing\/campanhas\/\d+\/posts\/\d+\/midia$/.test(req.path)) && req.get('X-Radar-Upload') === '1';
+  const upload = req.method === 'POST' && (['/api/documentos', '/api/orcamentos/ler-planilha', '/api/orcamentos/ler-edital', '/api/sinapi/importar', '/api/marketing/postar'].includes(req.path) || /^\/api\/orcamentos\/\d+\/pacote$/.test(req.path) || /^\/api\/clientes\/\d+\/(documentos|documentos\/auto|declaracoes)$/.test(req.path) || /^\/api\/marketing\/campanhas\/\d+\/posts\/\d+\/midia$/.test(req.path)) && req.get('X-Radar-Upload') === '1';
   if (['POST', 'PUT', 'PATCH'].includes(req.method) && !upload && !req.is('application/json')) {
     return res.status(415).json({ erro: 'Envie JSON' });
   }
@@ -540,6 +540,7 @@ app.get('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketin
 app.put('/api/marketing/campanhas/:id/posts/:i', ...admin((req, res) => res.json(marketing.marcarPost(req.usuario.id, req.params.id, req.params.i, req.body?.publicado))));
 app.get('/api/marketing/meta', ...admin(async (req, res) => res.json(await meta.status())));
 app.post('/api/marketing/campanhas/:id/posts/:i/midia', express.raw({ type: ['image/jpeg', 'video/mp4', 'video/webm'], limit: '60mb' }), ...admin(async (req, res) => res.json(await marketing.guardarMidia(req.usuario.id, req.params.id, req.params.i, { buffer: Buffer.isBuffer(req.body) ? req.body : null, tipoConteudo: String(req.get('Content-Type') || '').split(';')[0], base: `${req.protocol}://${req.get('host')}` }))));
+app.post('/api/marketing/postar', express.raw({ type: 'image/jpeg', limit: '12mb' }), ...admin(async (req, res) => res.json(await marketing.postarAgora({ buffer: Buffer.isBuffer(req.body) ? req.body : null, base: `${req.protocol}://${req.get('host')}`, legenda: decodeURIComponent(String(req.get('X-Legenda') || '')), formato: req.query.formato === 'story' ? 'story' : 'feed', instagram: req.query.instagram === '1', facebook: req.query.facebook === '1' }))));
 app.put('/api/marketing/campanhas/:id/posts/:i/agendar', ...admin((req, res) => res.json(marketing.agendarPost(req.usuario.id, req.params.id, req.params.i, req.body || {}))));
 app.post('/api/marketing/publicar-agora', ...admin(async (req, res) => res.json(await marketing.publicarAgendados())));
 app.delete('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketing.excluirCampanha(req.usuario.id, req.params.id))));
