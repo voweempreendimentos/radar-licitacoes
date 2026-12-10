@@ -2639,7 +2639,7 @@ function desenharMercado(r, params) {
       <div class="text-muted" style="font-size:.7rem">${m.mes.slice(5)}/${m.mes.slice(2, 4)}</div></div>`).join('')}</div></div>` : '';
 
   $('#resMerc').innerHTML = `
-    <div class="result-count"><span><b>${fmtNum(a.precosPagos)}</b> preços pagos em <b>${fmtNum(a.licitacoesAnalisadas)}</b> licitações encerradas${r.uf ? ` em ${esc(r.uf)}` : ''}</span>
+    <div class="result-count"><span><b>${fmtNum(a.precosPagos)}</b> preços pagos em <b>${fmtNum(a.licitacoesAnalisadas)}</b> licitações encerradas${r.uf ? ` em ${esc(r.uf)}` : ''}</span>${a.servicosOcultos ? `<span class="badge text-bg-light ms-2" title="Aluguel, preço por hora e serviços não entram: não são venda de produto. Para ver, busque por exemplo &quot;locação de ${esc(r.termo || '')}&quot;.">${fmtNum(a.servicosOcultos)} de aluguel/serviço ocultados</span>` : ''}
       ${a.fonte === 'base' ? `<span class="chip"><i class="bi bi-database-check"></i> nossa base · ${fmtDia(a.desde)} a ${fmtDia(a.ate)}</span>
         <a class="btn btn-sm btn-ghost" href="#mercado?${new URLSearchParams({ aba: 'produto', termo: r.termo, uf: r.uf || '', amostra: params.amostra || 40, atualizar: '1' })}" title="Consultar o PNCP agora (leva até 2 minutos)"><i class="bi bi-arrow-clockwise"></i> Atualizar com o PNCP</a>`
         : `<span class="chip">${fmtNum(a.encerradasNoPncp)} licitações com "${esc(r.termo)}" no PNCP</span>`}
