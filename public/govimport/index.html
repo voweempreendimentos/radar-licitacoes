@@ -253,11 +253,10 @@ footer .logo{color:#fff;font-size:28px}footer .logo span{color:var(--gold)}
   </div>
   <form id="f">
     <input name="nome" placeholder="Seu nome" required autocomplete="name">
-    <input name="empresa" placeholder="Empresa (e CNPJ, se quiser)" required autocomplete="organization">
-    <input name="produtos" placeholder="O que a sua empresa vende ao governo?">
-    <input name="tel" placeholder="Seu WhatsApp (com DDD)" inputmode="tel" autocomplete="tel">
+    <input name="tel" placeholder="Seu WhatsApp (com DDD)" inputmode="tel" autocomplete="tel" required minlength="14">
+    <input name="produtos" placeholder="O que a sua empresa vende? (opcional)">
     <button class="btn btn-gold" type="submit">Enviar pelo WhatsApp</button>
-    <div class="nota" id="av">Ao enviar, abrimos o WhatsApp com a sua mensagem pronta.</div>
+    <div class="nota" id="av">Só nome e WhatsApp. Ao enviar, abrimos o WhatsApp com a sua mensagem pronta.</div>
   </form>
 </div></section>
 
@@ -296,7 +295,7 @@ document.querySelector('[name=tel]').addEventListener('input', (e) => { const d 
 document.getElementById('f').addEventListener('submit', (e) => {
   e.preventDefault();
   const d = Object.fromEntries(new FormData(e.target));
-  const msg = `Olá! Quero o diagnóstico gratuito da GovImport.\nNome: ${d.nome}\nEmpresa: ${d.empresa}\nVendo ao governo: ${d.produtos || '—'}\nWhatsApp: ${d.tel || '—'}`;
+  const msg = `Olá! Quero o diagnóstico gratuito da GovImport.\nNome: ${d.nome}${d.produtos ? `\nMinha empresa vende: ${d.produtos}` : ''}\nWhatsApp: ${d.tel}`;
   location.href = `https://wa.me/${WHATS}?text=${encodeURIComponent(msg)}`;
 });
 </script>
