@@ -3827,7 +3827,8 @@ const STATUS_TRAB = { orcado: ['Orçado', 'secondary'], andamento: ['Em andament
 const linkWhatsCliente = (tel) => { const t = celularWhats(tel); return t ? `https://wa.me/55${t}` : null; };
 const formCliente = (c = {}) => `<form class="row g-2" data-form-cliente>
     <div class="col-md-6"><label class="form-label small text-muted mb-1">Nome da empresa *</label><input class="form-control form-control-sm" name="nome" required value="${esc(c.nome || '')}"></div>
-    <div class="col-md-3"><label class="form-label small text-muted mb-1">CNPJ</label><input class="form-control form-control-sm" name="cnpj" value="${esc(c.cnpj ? fmtDoc(c.cnpj) : '')}"></div>
+    <div class="col-md-3"><label class="form-label small text-muted mb-1">CNPJ</label><input class="form-control form-control-sm" name="cnpj" value="${esc(c.cnpj ? fmtDoc(c.cnpj) : '')}" inputmode="numeric" placeholder="Digite para buscar na Receita"></div>
+    <div class="col-12 small d-none" data-cnpj-info></div>
     <div class="col-md-3"><label class="form-label small text-muted mb-1">Status</label><select class="form-select form-select-sm" name="status">${Object.entries(STATUS_CLI).map(([k, [t]]) => `<option value="${k}" ${k === (c.status || 'ativo') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="col-md-4"><label class="form-label small text-muted mb-1">Contato (nome)</label><input class="form-control form-control-sm" name="contatoNome" value="${esc(c.contatoNome || '')}"></div>
     <div class="col-md-4"><label class="form-label small text-muted mb-1">Telefone / WhatsApp</label><input class="form-control form-control-sm" name="telefone" value="${esc(c.telefone ? fmtTel(c.telefone) : '')}"></div>
@@ -3842,6 +3843,24 @@ const formCliente = (c = {}) => `<form class="row g-2" data-form-cliente>
     <div class="col-12"><label class="form-label small text-muted mb-1">Anotações</label><textarea class="form-control form-control-sm" rows="2" name="notas">${esc(c.notas || '')}</textarea></div>
     <div class="col-12 d-flex align-items-center gap-2"><button class="btn btn-sm btn-primary">${c.id ? 'Salvar' : 'Cadastrar cliente'}</button><span class="small" data-msg-cliente></span></div></form>`;
 const dadosForm = (f) => Object.fromEntries(new FormData(f));
+/** Ao digitar um CNPJ de 14 números na ficha do cliente: busca na Receita, preenche o que está vazio e mostra os CNAEs (só sugestão, tudo editável) */
+document.addEventListener('input', async (e) => {
+  const inp = e.target; if (!inp?.matches?.('[data-form-cliente] [name=cnpj]')) return;
+  const num = inp.value.replace(/\D/g, ''), form = inp.form, box = form.querySelector('[data-cnpj-info]');
+  if (num.length !== 14) { box.classList.add('d-none'); return; }
+  if (inp.dataset.busca === num) return; inp.dataset.busca = num;
+  box.className = 'col-12 small text-muted'; box.textContent = 'Buscando o CNPJ na Receita…';
+  try {
+    const r = await api(`/api/clientes/cnpj/${num}`);
+    if (inp.value.replace(/\D/g, '') !== num) return;
+    if (r.naoEncontrado) { box.className = 'col-12 small text-warning'; box.textContent = 'CNPJ não encontrado na Receita. Preencha os dados à mão.'; return; }
+    const poe = (nome, v) => { const el = form.elements[nome]; if (el && v && !el.value.trim()) el.value = v; };
+    poe('nome', r.fantasia || r.razao); poe('email', r.email); poe('telefone', r.telefone ? fmtTel(r.telefone) : ''); poe('cidade', r.cidade ? r.cidade.toLowerCase().replace(/(^|\s)(\p{L})/gu, (x, a, b) => a + b.toUpperCase()) : ''); poe('uf', r.uf);
+    poe('palavras', r.palavras.join(', ')); poe('ufs', r.uf);
+    const lista = r.cnaes.map((x) => `<li><span class="text-muted">${esc(x.codigo)}</span> ${esc(x.descricao)}${x.principal ? ' <span class="badge text-bg-secondary">principal</span>' : ''}</li>`).join('');
+    box.className = 'col-12 small'; box.innerHTML = `<div class="border rounded-3 p-2 bg-white"><b>${esc(r.razao)}</b>${r.situacao ? ` · ${esc(r.situacao)}` : ''}<div class="text-muted">Preenchi só o que estava vazio. Confira "O que o cliente vende": é uma sugestão pelos CNAEs e você pode editar.</div>${lista ? `<details class="mt-1"><summary>CNAEs da empresa (${r.cnaes.length})</summary><ul class="mb-0 ps-3">${lista}</ul></details>` : ''}</div>`;
+  } catch (er) { box.className = 'col-12 small text-danger'; box.textContent = `${er.message}. Preencha os dados à mão.`; inp.dataset.busca = ''; }
+});
 
 /* ---------- Funil de vendas (CRM) ---------- */
 const abasClientes = (ativa) => USUARIO?.admin ? `<div class="seg-tipo mb-3" role="group">

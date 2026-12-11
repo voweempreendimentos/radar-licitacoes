@@ -483,6 +483,7 @@ app.post('/api/clientes/:id/radar/email', auth.exigirLogin, async (req, res) => 
 } catch (e) { res.status(e.status || 400).json({ erro: e.message }); } });
 app.get('/radar/:token', (req, res) => { const h = radarAuto.paginaPublica(req.params.token, radarmsg.limpaObjeto); if (!h) return res.status(404).send('Radar não encontrado'); res.set('Cache-Control', 'no-store').type('html').send(h); });
 app.get('/api/clientes/:id/radar', ...meu((req, res) => res.json(alertas.radarDoCliente(req.usuario.id, req.params.id))));
+app.get('/api/clientes/cnpj/:cnpj', auth.exigirLogin, async (req, res) => { try { res.json(await clientes.consultarCnpj(req.params.cnpj)); } catch (e) { res.status(e.status || 502).json({ erro: e.message }); } });
 app.get('/api/clientes/:id', ...meu((req, res) => res.json(clientes.obter(req.usuario.id, req.params.id))));
 app.put('/api/clientes/:id', ...meu((req, res) => res.json(clientes.atualizar(req.usuario.id, req.params.id, req.body || {}))));
 app.delete('/api/clientes/:id', ...meu((req, res) => { clientes.remover(req.usuario.id, req.params.id); res.status(204).end(); }));
