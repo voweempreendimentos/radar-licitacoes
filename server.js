@@ -641,6 +641,7 @@ app.get('/api/prospeccao/:id/analise', ...admin(async (req, res) => {
 app.get('/api/prospeccao/:id/oferecer', ...admin(async (req, res) => res.json(await prospeccao.oQueOferecer(req.params.id, { forcar: req.query.forcar === '1' }))));
 app.get('/api/prospeccao/:id/radar-teste', ...admin(async (req, res) => res.json(await prospeccao.radarTeste(req.params.id, `${req.protocol}://${req.get('host')}`))));
 app.get('/api/prospeccao/:id/raiox', ...admin(async (req, res) => res.json(await prospeccao.raioxEmpresa(req.params.id, { forcar: req.query.forcar === '1' }))));
+app.get('/api/prospeccao/:id/pregao', auth.exigirLogin, async (req, res) => { try { res.json(await prospeccao.pregaoDoLead(req.params.id)); } catch (e) { res.status(e.status || 502).json({ erro: e.message }); } });
 app.post('/api/prospeccao/:id/raiox/reequilibrio', ...admin(async (req, res) => res.json(await prospeccao.raioxParaReequilibrio(req.params.id, req.body?.controle))));
 app.get('/api/prospeccao/:id/proposta', ...admin(async (req, res) => {
   const { buffer, nome, faltando } = await prospeccao.propostaServico(req.params.id, auth.usuarioPublico(req.usuario).empresa || {});
