@@ -3343,6 +3343,30 @@ async function pgProspeccao(params) {
       <div data-painel></div></div>`;
   };
 
+  // Resumo para a empresa: o que aconteceu de verdade no pregão, em texto pronto para o WhatsApp
+  const resumoPregao = (l, r) => {
+    const lic = l.licitacao || {}, c = l.contato || {}, nome = c.fantasia || l.empresa || 'sua empresa';
+    const todos = r.itens.flatMap((it) => it.resultados.map((x) => ({ ...x, item: it.numero })));
+    const minha = todos.filter((x) => x.cnpj === r.meuCnpj), venc = todos.filter((x) => x.classificacao === 1 && x.cnpj !== r.meuCnpj);
+    const L = [`Olá! Sou da GovImport. Conferi o que aconteceu no pregão ${[r.modalidade, r.numero && `nº ${r.numero}`].filter(Boolean).join(' ')} de ${r.orgao || lic.orgao || 'o órgão'}${lic.municipio ? ` (${lic.municipio}/${lic.uf})` : ''}, de que a ${nome} participou.`];
+    L.push(`Objeto: ${String(r.objeto || lic.objeto || '').replace(/^\[[^\]]+\]\s*-\s*/, '').slice(0, 160)}`);
+    if (r.valorEstimado) L.push(`Valor estimado pelo órgão: ${fmtR(r.valorEstimado)}${r.valorHomologado ? ` · homologado: ${fmtR(r.valorHomologado)}` : ''}.`);
+    if (l.tipo === 'vencedor' || minha.some((x) => x.classificacao === 1)) {
+      const m = minha[0];
+      L.push(`✅ A ${nome} ficou em 1º lugar${m?.valorTotal ? ` com ${fmtR(m.valorTotal)}` : l.valorHomologado ? ` com ${fmtR(l.valorHomologado)}` : ''}${m?.desconto ? ` (${String(m.desconto).replace('.', ',')}% de desconto)` : ''}${(m?.data || l.dataResultado) ? `, resultado em ${fmtDia(m?.data || l.dataResultado)}` : ''}.`);
+      L.push(l.contratoAssinado ? 'O contrato já foi assinado.' : 'O contrato ainda não consta como assinado: vale conferir o prazo do órgão para a assinatura e a proposta readequada, se pedida.');
+    } else {
+      L.push(`❌ A ${nome} não ficou em 1º lugar${l.tipo === 'inabilitada' ? ' (foi inabilitada)' : l.tipo === 'desclassificada' ? ' (foi desclassificada)' : ''}.`);
+      if (l.motivo) L.push(`Motivo registrado na ata: ${String(l.motivo).slice(0, 300)}`);
+      if (l.lance) L.push(`O lance da empresa foi de ${fmtR(l.lance)}${l.lancePosicao ? ` (${l.lancePosicao}º${l.lanceParticipantes ? ` de ${l.lanceParticipantes}` : ''} no lance)` : ''}.`);
+      if (venc[0]) L.push(`Quem venceu: ${venc[0].empresa}${venc[0].valorTotal ? ` com ${fmtR(venc[0].valorTotal)}` : ''}${venc[0].desconto ? ` (${String(venc[0].desconto).replace('.', ',')}% de desconto)` : ''}.`);
+      if (minha[0]?.classificacao > 1) L.push(`Na classificação final do PNCP, a empresa ficou em ${minha[0].classificacao}º lugar.`);
+    }
+    const rec = r.historico.filter((h) => /recurso|impugna|suspens|revog|anul|cancel/i.test(h.o_que)).slice(0, 3);
+    if (rec.length) L.push(`Movimentações no PNCP: ${rec.map((h) => `${h.o_que} (${h.data.slice(0, 10).split('-').reverse().join('/')})`).join('; ')}.`);
+    L.push(`Dá para ver tudo, com edital, ata e resultado, aqui: ${r.pncp}`, '', 'Se quiser, explico o que dá para fazer a partir daqui.');
+    return L.join('\n');
+  };
   // Pregão: links diretos para a licitação (PNCP, portal da disputa) e todos os documentos publicados
   const abrirPregao = async (card, id) => {
     const painel = card.querySelector('[data-painel]');
@@ -3350,16 +3374,23 @@ async function pgProspeccao(params) {
     painel.dataset.tipo = 'pregao'; painel.innerHTML = '<div class="small text-muted mt-2">Buscando o pregão no PNCP…</div>';
     try {
       const r = await api(`/api/prospeccao/${id}/pregao`);
+      const lead = dados.leads.find((x) => String(x.id) === String(id));
       if (!r.ok) { painel.innerHTML = `<div class="small text-warning mt-2">${esc(r.motivo)}</div>`; return; }
       const meta = [r.modalidade, r.numero && `nº ${r.numero}`, r.situacao, r.processo && `processo ${r.processo}`].filter(Boolean).map(esc).join(' · ');
       const vals = [r.valorEstimado && `estimado ${fmtR(r.valorEstimado)}`, r.valorHomologado && `homologado ${fmtR(r.valorHomologado)}`, r.abertura && `propostas a partir de ${fmtDia(r.abertura)}`, r.encerramento && `até ${fmtDia(r.encerramento)}`].filter(Boolean).join(' · ');
       painel.innerHTML = `<div class="mt-2 p-2 rounded-3 border bg-white small"><div class="fw-semibold" style="color:var(--ink)">${esc(r.orgao)}</div><div class="text-muted">${meta}</div>${vals ? `<div class="text-muted">${vals}</div>` : ''}
         <div class="d-flex flex-wrap gap-2 my-2"><a class="btn btn-sm btn-primary" href="${esc(r.pncp)}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Abrir o pregão no PNCP</a>${r.portal ? `<a class="btn btn-sm btn-success" href="${esc(r.portal)}" target="_blank" rel="noopener"><i class="bi bi-hammer"></i> Portal da disputa</a>` : '<span class="text-muted align-self-center">o órgão não informou o portal da disputa: veja no edital</span>'}</div>
+        <details class="mb-2" open><summary class="fw-semibold" style="cursor:pointer">Resumo para a empresa</summary>
+          <textarea class="form-control form-control-sm my-1" rows="9" data-resumo>${esc(lead ? resumoPregao(lead, r) : '')}</textarea>
+          <div class="d-flex flex-wrap gap-2"><button class="btn btn-sm btn-success" data-resumo-zap><i class="bi bi-whatsapp"></i> Enviar no WhatsApp</button><button class="btn btn-sm btn-ghost" data-resumo-copiar><i class="bi bi-clipboard"></i> Copiar</button></div></details>
         ${r.itens.length ? `<details class="mb-2"><summary class="fw-semibold" style="cursor:pointer">Itens e resultado da disputa (${r.totalItens})</summary>${r.itens.map((it) => `<div class="border-top py-1"><b>Item ${it.numero}</b> · ${esc(String(it.descricao).slice(0, 110))}${String(it.descricao).length > 110 ? '…' : ''}
           <div class="text-muted">${[it.quantidade && `${esc(it.quantidade)} ${esc(it.unidade)}`, it.valorTotal && `estimado ${fmtR(it.valorTotal)}`, it.situacao].filter(Boolean).join(' · ')}</div>
           ${it.resultados.map((x) => `<div class="${x.cnpj === r.meuCnpj ? 'fw-semibold text-success' : ''}"><i class="bi bi-trophy"></i> ${esc(x.empresa)}${x.cnpj === r.meuCnpj ? ' (esta empresa)' : ''} · ${x.valorTotal ? fmtR(x.valorTotal) : ''}${x.desconto ? ` · ${String(x.desconto).replace('.', ',')}% de desconto` : ''}${x.classificacao > 1 ? ` · ${x.classificacao}º` : ''}${x.data ? ` · ${fmtDia(x.data)}` : ''}</div>`).join('') || '<div class="text-muted">sem resultado publicado</div>'}</div>`).join('')}${r.totalItens > r.itens.length ? `<div class="text-muted">…e mais ${r.totalItens - r.itens.length} itens: veja no PNCP.</div>` : ''}</details>` : ''}
         ${r.historico.length ? `<details class="mb-2"><summary class="fw-semibold" style="cursor:pointer">O que aconteceu (histórico)</summary><ul class="mb-0 ps-3">${r.historico.map((h) => `<li><span class="text-muted">${esc(h.data)}</span> ${esc(h.acao)} · ${esc(h.o_que)}${h.item ? ` (item ${h.item})` : ''}${h.justificativa ? ` — <i>${esc(h.justificativa)}</i>` : ''}</li>`).join('')}</ul></details>` : ''}
         ${r.documentos.length ? `<div class="fw-semibold">Documentos (${r.documentos.length})</div><ul class="mb-0 ps-3">${r.documentos.map((d) => `<li><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.titulo)}</a> <span class="text-muted">${esc(d.tipo)}${d.data ? ` · ${fmtDia(d.data)}` : ''}</span></li>`).join('')}</ul>` : '<div class="text-muted">Nenhum documento publicado no PNCP.</div>'}</div>`;
+      const ta = painel.querySelector('[data-resumo]'), cel = (lead?.contato?.celulares || [])[0] || '';
+      painel.querySelector('[data-resumo-copiar]').onclick = async () => { await navigator.clipboard.writeText(ta.value); toast('Resumo copiado'); };
+      painel.querySelector('[data-resumo-zap]').onclick = () => { const num = radarNumero(cel) || radarNumero(prompt('WhatsApp da empresa (DDD + número):') || ''); if (!num) { toast('Sem WhatsApp válido'); return; } abrirWhats(linkWhats(num, ta.value, modoWhats()), modoWhats()); };
     } catch (er) { painel.innerHTML = `<div class="small text-danger mt-2">${esc(er.message)}</div>`; }
   };
 
