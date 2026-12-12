@@ -545,9 +545,22 @@ app.get('/api/marketing/campanhas', ...admin((req, res) => res.json(marketing.li
 app.post('/api/marketing/campanhas', ...admin((req, res) => res.json(marketing.criarCampanha(req.usuario.id, req.body || {}))));
 app.get('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketing.obterCampanha(req.usuario.id, req.params.id))));
 app.put('/api/marketing/campanhas/:id/posts/:i', ...admin((req, res) => res.json(marketing.marcarPost(req.usuario.id, req.params.id, req.params.i, req.body?.publicado))));
+const tiktok = await import('./lib/tiktok.js');
+const tiktokRetorno = (req) => `${baseUrl(req)}/api/tiktok/callback`;
+app.get('/api/tiktok/estado', ...admin(async (req, res) => res.json({ ...(await tiktok.status()), retorno: tiktokRetorno(req), prefixoMidia: `${baseUrl(req)}/midia/`, verificacao: tiktok.verificacao()?.nome || null })));
+app.get('/api/tiktok/conectar', ...admin((req, res) => res.redirect(tiktok.urlConectar(tiktokRetorno(req)))));
+app.get('/api/tiktok/callback', auth.exigirAdmin, async (req, res) => {
+  try {
+    if (req.query.error) throw new Error(`O TikTok não autorizou: ${req.query.error_description || req.query.error}`);
+    await tiktok.concluirConexao({ code: req.query.code, state: req.query.state, redirectUri: tiktokRetorno(req) });
+    res.redirect('/#marketing?tiktok=ok');
+  } catch (e) { res.status(400).send(`<meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">Não conectou o TikTok: ${String(e.message).replace(/[<>&]/g, '')}<br><br><a href="/#marketing">Voltar</a></p>`); }
+});
+app.post('/api/tiktok/desconectar', ...admin((req, res) => { tiktok.desconectar(); res.json({ ok: true }); }));
+app.get(/^\/(tiktok[\w.-]+\.txt)$/, (req, res) => { const v = tiktok.verificacao(); if (v && req.params[0] === v.nome) return res.type('text/plain').send(v.conteudo); res.status(404).end(); });
 app.get('/api/marketing/meta', ...admin(async (req, res) => res.json(await meta.status())));
 app.post('/api/marketing/campanhas/:id/posts/:i/midia', express.raw({ type: ['image/jpeg', 'video/mp4', 'video/webm'], limit: '60mb' }), ...admin(async (req, res) => res.json(await marketing.guardarMidia(req.usuario.id, req.params.id, req.params.i, { buffer: Buffer.isBuffer(req.body) ? req.body : null, tipoConteudo: String(req.get('Content-Type') || '').split(';')[0], base: `${req.protocol}://${req.get('host')}` }))));
-app.post('/api/marketing/postar', express.raw({ type: 'image/jpeg', limit: '12mb' }), ...admin(async (req, res) => res.json(await marketing.postarAgora({ buffer: Buffer.isBuffer(req.body) ? req.body : null, base: `${req.protocol}://${req.get('host')}`, legenda: decodeURIComponent(String(req.get('X-Legenda') || '')), formato: req.query.formato === 'story' ? 'story' : 'feed', instagram: req.query.instagram === '1', facebook: req.query.facebook === '1' }))));
+app.post('/api/marketing/postar', express.raw({ type: 'image/jpeg', limit: '12mb' }), ...admin(async (req, res) => res.json(await marketing.postarAgora({ buffer: Buffer.isBuffer(req.body) ? req.body : null, base: `${req.protocol}://${req.get('host')}`, legenda: decodeURIComponent(String(req.get('X-Legenda') || '')), formato: req.query.formato === 'story' ? 'story' : 'feed', instagram: req.query.instagram === '1', facebook: req.query.facebook === '1', tiktok: req.query.tiktok === '1' }))));
 app.put('/api/marketing/campanhas/:id/posts/:i/agendar', ...admin((req, res) => res.json(marketing.agendarPost(req.usuario.id, req.params.id, req.params.i, req.body || {}))));
 app.post('/api/marketing/publicar-agora', ...admin(async (req, res) => res.json(await marketing.publicarAgendados())));
 app.delete('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketing.excluirCampanha(req.usuario.id, req.params.id))));

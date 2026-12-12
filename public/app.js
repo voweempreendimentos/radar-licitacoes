@@ -522,7 +522,7 @@ const MKT_MODELOS = {
 };
 const MKT_ESTATICOS = ['reajuste', 'passos', 'tudo', 'risco'];
 const MKT_UFS = { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' };
-const MKT_FORMATOS = { feed: [1080, 1350, 'Feed (4:5)'], quadrado: [1080, 1080, 'Quadrado'], story: [1080, 1920, 'Story / status'] };
+const MKT_FORMATOS = { feed: [1080, 1350, 'Feed (4:5)'], quadrado: [1080, 1080, 'Quadrado'], story: [1080, 1920, 'Story / status'], tiktok: [1080, 1920, 'TikTok (9:16)'] };
 const MKT_TEMAS = {
   verde: { fundo: ['#0f766e', '#064e3b'], texto: '#ffffff', suave: 'rgba(255,255,255,.78)', destaque: '#fbbf24', cartao: 'rgba(255,255,255,.10)', tag: '#fbbf24', tagTexto: '#1f2937' },
   escuro: { fundo: ['#0b1220', '#111c33'], texto: '#ffffff', suave: 'rgba(255,255,255,.72)', destaque: '#34d399', cartao: 'rgba(255,255,255,.07)', tag: '#34d399', tagTexto: '#052e1c' },
@@ -644,7 +644,7 @@ function mktDesenhar(cv, o, t) {
     const ini = 0.4 + seq++ * 0.5, p = t == null ? 1 : Math.min(1, Math.max(0, (t - ini) / 0.6)), e = 1 - (1 - p) ** 3;
     ctx.save(); ctx.globalAlpha = p; ctx.translate(0, (1 - e) * 40); fn(e); ctx.restore();
   };
-  const story = o.formato === 'story';
+  const story = o.formato === 'story' || o.formato === 'tiktok';
   let y = story ? 200 : P + 10;
   const fonte = (peso, tam) => { ctx.font = `${peso} ${tam}px ${F}`; };
   const D0 = o.dados || {};
@@ -833,7 +833,7 @@ const MKT_CORES_PAINEL = {
   claroLaranja: { nome: 'Claro (branco e laranja)', a: ['#f97316', '#c2410c', '#7c2d12'], rgb: '194,65,12', bg: ['#fffaf5', '#feeedd', '#fbd9b8'], card: '255,255,255', ink: '#ffffff', hero: ['#fde3c8', '#f9c796'], txt: '#3a1604', tr: '58,22,4', claro: true },
 };
 function mktPainel(cv, o, t) {
-  const [W, H] = MKT_FORMATOS[o.formato], ctx = cv.getContext('2d'), F = 'Inter, system-ui, Arial, sans-serif', P = 56, LW = W - 2 * P, story = o.formato === 'story';
+  const [W, H] = MKT_FORMATOS[o.formato], ctx = cv.getContext('2d'), F = 'Inter, system-ui, Arial, sans-serif', P = 56, LW = W - 2 * P, story = o.formato === 'story' || o.formato === 'tiktok';
   const C = MKT_CORES_PAINEL[o.corPainel] || MKT_CORES_PAINEL.ouro, OURO = C.a, D = o.dados || {};
   const fonte = (peso, tam, it) => { ctx.font = `${it ? 'italic ' : ''}${peso} ${tam}px ${F}`; };
   const dourado = (x0, y0, x1, y1) => { const g = ctx.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, OURO[0]); g.addColorStop(0.45, OURO[1]); g.addColorStop(1, OURO[2]); return g; };
@@ -1074,6 +1074,7 @@ async function pgMarketing(params) {
         <button class="btn btn-ghost" id="mktPlay"><i class="bi bi-play-circle"></i> Ver animação</button>
         <button class="btn btn-ghost" id="mktPostIg"><i class="bi bi-instagram"></i> Postar no Instagram</button>
         <button class="btn btn-ghost" id="mktPostFb"><i class="bi bi-facebook"></i> Postar no Facebook</button>
+        <button class="btn btn-ghost" id="mktPostTt"><i class="bi bi-tiktok"></i> Postar no TikTok</button>
         <button class="btn btn-ghost" id="mktDiarioBtn"><i class="bi bi-calendar-check"></i> Postagem diária automática</button>
         ${navigator.canShare ? '<button class="btn btn-success" id="mktShare"><i class="bi bi-share"></i> Compartilhar imagem</button>' : ''}
         <span class="small text-muted align-self-center" id="mktInfo"></span></div>
@@ -1179,20 +1180,27 @@ async function pgMarketing(params) {
   // Postar direto: confirmação na própria página (sem caixa do navegador, que alguns navegadores/automações bloqueiam) e resultado sempre visível
   const caixaPost = document.createElement('div'); caixaPost.id = 'mktPostRes'; caixaPost.className = 'w-100 d-none'; $('#mktInfo').parentElement.appendChild(caixaPost);
   const aviso = (cls, html) => { caixaPost.className = `alert alert-${cls} small py-2 mb-0 mt-2 w-100`; caixaPost.innerHTML = html; caixaPost.scrollIntoView({ block: 'nearest' }); };
-  const postar = async (ig, fb) => {
-    const bt = [$('#mktPostIg'), $('#mktPostFb')]; bt.forEach((b) => { b.disabled = true; });
+  const postar = async (ig, fb, tt) => {
+    const bt = [$('#mktPostIg'), $('#mktPostFb'), $('#mktPostTt')]; bt.forEach((b) => { b.disabled = true; });
     aviso('info', '<span class="spinner-border spinner-border-sm"></span> Publicando… (pode levar alguns segundos)');
     try {
       mktDesenhar(cv, o); const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.92));
       const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 90000);
-      const r = await fetch(`/api/marketing/postar?formato=${o.formato === 'story' ? 'story' : 'feed'}&instagram=${ig ? 1 : 0}&facebook=${fb ? 1 : 0}`, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'image/jpeg', 'X-Radar-Upload': '1', 'X-Legenda': encodeURIComponent($('#mktLegenda')?.value || '') }, body: blob }).finally(() => clearTimeout(to));
+      const r = await fetch(`/api/marketing/postar?formato=${o.formato === 'story' || o.formato === 'tiktok' ? 'story' : 'feed'}&instagram=${ig ? 1 : 0}&facebook=${fb ? 1 : 0}&tiktok=${tt ? 1 : 0}`, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'image/jpeg', 'X-Radar-Upload': '1', 'X-Legenda': encodeURIComponent($('#mktLegenda')?.value || '') }, body: blob }).finally(() => clearTimeout(to));
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro || j.error || j.message || `Não foi possível publicar (erro ${r.status})`);
-      aviso('success', `<i class="bi bi-check-circle"></i> <b>Publicado!</b> ${[j.instagram && (j.instagram.link ? `<a href="${esc(j.instagram.link)}" target="_blank" rel="noopener">Ver no Instagram</a>` : 'Instagram (story publicado)'), j.facebook?.link && `<a href="${esc(j.facebook.link)}" target="_blank" rel="noopener">Ver no Facebook</a>`, j.facebookAviso && esc(j.facebookAviso)].filter(Boolean).join(' · ')}`);
+      aviso('success', `<i class="bi bi-check-circle"></i> <b>Publicado!</b> ${[j.instagram && (j.instagram.link ? `<a href="${esc(j.instagram.link)}" target="_blank" rel="noopener">Ver no Instagram</a>` : 'Instagram (story publicado)'), j.facebook?.link && `<a href="${esc(j.facebook.link)}" target="_blank" rel="noopener">Ver no Facebook</a>`, j.facebookAviso && esc(j.facebookAviso), j.tiktok && (j.tiktok.publicado ? 'TikTok (publicado)' : 'TikTok (enviado, processando)') + (j.tiktok.aviso ? ` — ${esc(j.tiktok.aviso)}` : ''), j.tiktokErro && `<span class="text-danger">TikTok não saiu: ${esc(j.tiktokErro)}</span>`].filter(Boolean).join(' · ')}`);
     } catch (e) { aviso('danger', `<i class="bi bi-x-circle"></i> <b>Não publicou:</b> ${esc(e.name === 'AbortError' ? 'demorou demais; confira no Instagram se saiu antes de tentar de novo' : e.message)}`); } finally { bt.forEach((b) => { b.disabled = false; }); }
   };
-  const pedir = (ig, fb) => { const nome = ig && fb ? 'Instagram e Facebook' : ig ? 'o Instagram' : 'o Facebook'; aviso('warning', `Publicar esta imagem agora em <b>${nome}</b>? <button type="button" class="btn btn-sm btn-primary ms-2" id="mktPostSim">Sim, publicar</button> <button type="button" class="btn btn-sm btn-ghost" id="mktPostNao">Cancelar</button>`); $('#mktPostSim').addEventListener('click', () => postar(ig, fb)); $('#mktPostNao').addEventListener('click', () => { caixaPost.className = 'd-none'; }); };
-  $('#mktPostIg').addEventListener('click', () => pedir(true, false));
-  $('#mktPostFb').addEventListener('click', () => pedir(false, true));
+  const pedir = (ig, fb, tt) => { const nome = tt ? 'o TikTok' : ig && fb ? 'Instagram e Facebook' : ig ? 'o Instagram' : 'o Facebook'; aviso('warning', `Publicar esta imagem agora em <b>${nome}</b>? <button type="button" class="btn btn-sm btn-primary ms-2" id="mktPostSim">Sim, publicar</button> <button type="button" class="btn btn-sm btn-ghost" id="mktPostNao">Cancelar</button>`); $('#mktPostSim').addEventListener('click', () => postar(ig, fb, tt)); $('#mktPostNao').addEventListener('click', () => { caixaPost.className = 'd-none'; }); };
+  $('#mktPostIg').addEventListener('click', () => pedir(true, false, false));
+  $('#mktPostFb').addEventListener('click', () => pedir(false, true, false));
+  $('#mktPostTt').addEventListener('click', async () => {
+    const st = await api('/api/tiktok/estado').catch(() => null);
+    if (!st?.configurado) { aviso('warning', `O TikTok ainda não está ligado: crie o app em <b>developers.tiktok.com</b> (produto <i>Content Posting API</i>) e ponha <code>TIKTOK_CLIENT_KEY</code> e <code>TIKTOK_CLIENT_SECRET</code> no Railway. Endereço de retorno (redirect): <code>${esc(st?.retorno || '')}</code> · site a verificar: <code>${esc(st?.prefixoMidia || '')}</code>`); return; }
+    if (!st.conectado) { aviso('warning', 'Conta do TikTok ainda não conectada. <a class="btn btn-sm btn-primary ms-2" href="/api/tiktok/conectar">Conectar TikTok</a>'); return; }
+    if (o.formato !== 'tiktok' && o.formato !== 'story') { aviso('warning', 'O TikTok pede imagem vertical: troque o formato para <b>TikTok (9:16)</b>.'); return; }
+    pedir(false, false, true);
+  });
   $('#mktDiarioBtn').addEventListener('click', () => mktDiario());
   $('#mktShare')?.addEventListener('click', async () => { const file = await arquivo(); if (navigator.canShare({ files: [file] })) navigator.share({ files: [file], text: $('#mktLegenda').value }).catch(() => {}); else toast('Este aparelho não compartilha imagens; use "Baixar imagem".'); });
   $('#mktCopiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#mktLegenda').value); toast('Legenda copiada'); } catch { $('#mktLegenda').select(); document.execCommand('copy'); } });
@@ -5851,7 +5859,7 @@ async function mktDiario() {
     <div class="col-12 small text-muted">Todo dia, na hora escolhida, o servidor monta o painel com as licitações abertas daquele momento e publica sozinho. Não precisa deixar o navegador aberto. Só aparece o contato abaixo (não o celular do seu perfil).</div>
     ${r.metaOk ? '' : '<div class="col-12"><div class="alert alert-warning py-2 small mb-0">A publicação automática ainda não está ligada neste servidor (falta META_TOKEN no Railway).</div></div>'}
     <div class="col-6 col-md-2"><label class="small text-muted">Hora (Brasília)</label><input class="form-control form-control-sm" type="time" name="hora" value="${esc(c.hora)}" required></div>
-    <div class="col-6 col-md-2"><label class="small text-muted">Formato</label><select class="form-select form-select-sm" name="formato">${[['feed', 'Feed (4:5)'], ['quadrado', 'Quadrado'], ['story', 'Story']].map(([k, t]) => `<option value="${k}" ${k === c.formato ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="col-6 col-md-2"><label class="small text-muted">Formato</label><select class="form-select form-select-sm" name="formato">${[['feed', 'Feed (4:5)'], ['quadrado', 'Quadrado'], ['story', 'Story'], ['tiktok', 'TikTok (9:16)']].map(([k, t]) => `<option value="${k}" ${k === c.formato ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="col-12 col-md-4"><label class="small text-muted">Cor do painel</label><select class="form-select form-select-sm" name="corPainel">${r.cores.map((k) => `<option value="${k}" ${k === c.corPainel ? 'selected' : ''}>${esc(nomes[k] || k)}</option>`).join('')}</select>
       <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="dRot" name="rotacionar" ${c.rotacionar ? 'checked' : ''}><label class="form-check-label small" for="dRot">Trocar de cor a cada dia</label></div></div>
     <div class="col-12 col-md-4"><label class="small text-muted">Publicar em</label><div class="d-flex gap-3 pt-1"><div class="form-check"><input class="form-check-input" type="checkbox" id="dIg" name="instagram" ${c.instagram ? 'checked' : ''}><label class="form-check-label" for="dIg">Instagram</label></div><div class="form-check"><input class="form-check-input" type="checkbox" id="dFb" name="facebook" ${c.facebook ? 'checked' : ''}><label class="form-check-label" for="dFb">Facebook</label></div></div>
