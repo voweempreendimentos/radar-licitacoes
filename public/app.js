@@ -3485,6 +3485,48 @@ async function pgProspeccao(params) {
     </div>`;
   };
 
+  /** Roteiro para quem vai ligar: contexto, abertura, motivo, perguntas, oferta, objeções e próximo passo */
+  const roteiroLigacao = (lead, m) => {
+    const lic = lead.licitacao || {}, c = lead.contato || {}, nome = c.fantasia || lead.empresa || 'a empresa';
+    const sv = dados.servicos?.[lead.servico] || null, objeto = String(lic.objeto || '').replace(/^\[[^\]]+\]\s*-\s*/, '').slice(0, 110);
+    const onde = [lic.orgao, lic.municipio && `${lic.municipio}/${lic.uf}`].filter(Boolean).join(' · ');
+    const t = lead.tipo, venceu = t === 'vencedor', reeq = t === 'reequilibrio', emp = t === 'empresa';
+    const ctx = [`Empresa: ${lead.empresa}${c.cidade ? ` (${c.cidade}/${c.uf})` : ''}`,
+      venceu ? `Venceu: ${objeto} — ${onde}${lead.valorHomologado ? ` — ${fmtR(lead.valorHomologado)}` : ''}${lead.desconto ? ` (${String(lead.desconto).replace('.', ',')}% de desconto)` : ''}. ${lead.contratoAssinado ? 'Contrato assinado.' : 'Contrato ainda pendente.'}`
+        : reeq ? `Contrato público: ${lead.reeq?.contrato?.objeto ? String(lead.reeq.contrato.objeto).slice(0, 110) : objeto} — ${onde}`
+        : emp ? `Empresa ainda sem venda ao governo${lic.objeto ? ` — ramo: ${objeto}` : ''}`
+        : `${t === 'inabilitada' ? 'Foi inabilitada' : 'Foi desclassificada'} em: ${objeto} — ${onde}`,
+      !venceu && !reeq && !emp && lead.motivo ? `Motivo (ata): ${String(lead.motivo).slice(0, 220)}` : '',
+      sv ? `Oferecer: ${sv.nome}` : ''].filter(Boolean);
+    const motivo = venceu ? `ver se já conseguiram protocolar a proposta readequada e o contrato de ${objeto || 'essa licitação'}. Estamos ajudando empresas que acabaram de vencer a não perder prazo nessa fase.`
+      : reeq ? 'avisar que vimos o contrato de vocês com o órgão e, pelo que está publicado, pode haver um reajuste a receber. Queria entender se já pediram.'
+      : emp ? 'apresentar a GovImport: achamos as licitações abertas do ramo de vocês e cuidamos da proposta, da documentação e do pregão.'
+      : `falar da licitação de ${objeto || 'que vocês participaram'}: vi que a empresa ${t === 'inabilitada' ? 'foi inabilitada' : 'foi desclassificada'} e acho que dá para evitar isso nas próximas.`;
+    const gancho = sv?.gancho || sv?.texto || '';
+    const perguntas = venceu ? ['Já assinaram o contrato com o órgão? Quando foi/será?', 'Já enviaram a proposta readequada? Pediram algum ajuste a vocês?', 'Quem na empresa cuida das propostas e da documentação?']
+      : reeq ? ['O contrato tem mais de 12 meses? O órgão já deu algum reajuste ou aditivo?', 'Quem cuida do contrato aí (sócio ou financeiro)?', 'Posso mandar a análise por WhatsApp?']
+      : emp ? ['Vocês já venderam para prefeitura, estado ou federal?', 'O que a empresa vende hoje?', 'Alguém aí já tentou participar de pregão?']
+      : ['Como foi a participação no pregão? Quem preparou os documentos/proposta?', 'Isso já aconteceu em outras licitações?', 'Vocês participam de muitas por mês?'];
+    const objecoes = [['"Não tenho interesse"', 'Sem problema. Só pergunto: hoje vocês já vendem para o governo ou querem começar? (se não, agradeça e ofereça mandar uma mensagem curta para consultar depois)'],
+      ['"Manda por WhatsApp"', 'Claro, mando agora. Qual o melhor número? Já aviso: é uma mensagem curta, com o que vimos da empresa de vocês.'],
+      ['"Quanto custa?"', 'Verificar não tem custo. Cobramos só se o trabalho der resultado, e o valor é combinado antes (não prometa preço sem alinhar).'],
+      ['"Vou pensar / falar com o sócio"', 'Combinado. Deixo as informações no WhatsApp, e posso ligar de novo em [dia] para saber a decisão. Qual o melhor horário?']];
+    const abertura = `Bom dia/Boa tarde! Falo com ${c.contatoNome || 'o responsável'} da ${nome}? Aqui é [seu nome], da GovImport, assessoria em licitações. Tem 1 minutinho?`;
+    const fecho = 'Então combinamos assim: eu te mando agora no WhatsApp o resumo e você me confirma até [dia]. Pode ser? (anote o combinado e marque o status depois)';
+    const tels = [...new Set([...(c.celulares || []), ...(c.fixos || []), m?.telefone, ...(m?.fixos || [])].filter(Boolean).map((x) => String(x).replace(/\D/g, '')))];
+    return { ctx, abertura, motivo, gancho, perguntas, objecoes, fecho, tels, texto: [`ROTEIRO DE LIGAÇÃO — ${lead.empresa}`, '', ...ctx, '', `1) ABERTURA\n${abertura}`, `2) MOTIVO\n${motivo}`, gancho && `3) POR QUE IMPORTA\n${gancho}`, `PERGUNTAS\n- ${perguntas.join('\n- ')}`, `SE DISSER…\n${objecoes.map(([a, b]) => `${a}: ${b}`).join('\n')}`, `FECHAMENTO\n${fecho}`].filter(Boolean).join('\n\n') };
+  };
+  const roteiroHtml = (r) => `<div class="small">
+      <div class="p-2 rounded-3 mb-2" style="background:var(--bg)"><div class="fw-semibold mb-1">Antes de ligar</div>${r.ctx.map((x) => `<div>${esc(x)}</div>`).join('')}</div>
+      ${r.tels.length ? `<div class="d-flex flex-wrap gap-2 mb-2">${r.tels.map((t) => `<a class="btn btn-sm btn-success" href="tel:+55${esc(String(t).replace(/\D/g, ''))}"><i class="bi bi-telephone"></i> Ligar ${esc(fmtTel(t))}</a>`).join('')}</div>` : '<div class="text-warning mb-2">Sem telefone no cadastro: procure no Google ou no site da empresa.</div>'}
+      <ol class="ps-3 mb-2">
+        <li class="mb-2"><b>Abertura</b> (até 15 s)<div class="p-2 rounded-2 border bg-white mt-1">${esc(r.abertura)}</div></li>
+        <li class="mb-2"><b>Motivo da ligação</b><div class="p-2 rounded-2 border bg-white mt-1">Estou ligando para ${esc(r.motivo)}</div></li>
+        ${r.gancho ? `<li class="mb-2"><b>Por que importa</b><div class="p-2 rounded-2 border bg-white mt-1">${esc(r.gancho)}</div></li>` : ''}
+        <li class="mb-2"><b>Perguntas</b> (ouça mais do que fale)<ul class="mb-0">${r.perguntas.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></li>
+        <li class="mb-2"><b>Se a pessoa disser…</b>${r.objecoes.map(([a, b]) => `<div class="mt-1"><span class="text-muted">${esc(a)}</span> → ${esc(b)}</div>`).join('')}</li>
+        <li><b>Fechamento</b><div class="p-2 rounded-2 border bg-white mt-1">${esc(r.fecho)}</div></li></ol>
+      <div class="d-flex flex-wrap gap-2"><button class="btn btn-sm btn-ghost" data-acao="copiar-roteiro"><i class="bi bi-clipboard"></i> Copiar roteiro</button><button class="btn btn-sm btn-primary" data-acao="ir-msg"><i class="bi bi-chat-text"></i> Depois da ligação: enviar a mensagem</button></div></div>`;
   const abrirMensagem = async (card, id) => {
     const painel = card.querySelector('[data-painel]');
     if (painel.innerHTML && painel.dataset.tipo !== 'raiox') { painel.innerHTML = ''; return; }
@@ -3493,7 +3535,9 @@ async function pgProspeccao(params) {
     const m = await api(`/api/prospeccao/${id}/mensagem`);
     if (m.leadId && String(m.leadId) !== String(id)) { toast('Esta empresa estava repetida nesta licitação (CNPJ errado na ata): juntei os dois cards num só.'); window.dispatchEvent(new HashChangeEvent('hashchange')); return; }
     const lead = dados.leads.find((x) => String(x.id) === String(id));
-    painel.innerHTML = `${lead && lead.tipo !== 'vencedor' && lead.tipo !== 'reequilibrio' ? `<div class="d-flex flex-wrap align-items-center gap-2 mt-2 small"><span class="text-muted">Serviço oferecido nesta mensagem:</span>
+    const rot = lead ? roteiroLigacao(lead, m) : null;
+    painel.innerHTML = `<div class="seg-tipo mt-2" role="group" data-abas-contato><a href="#" class="ativo" data-aba="msg"><i class="bi bi-chat-text"></i> Mensagem</a><a href="#" data-aba="lig"><i class="bi bi-telephone"></i> Ligação</a></div>
+      <div data-painel-lig class="d-none mt-2">${rot ? roteiroHtml(rot) : ''}</div><div data-painel-msg>${lead && lead.tipo !== 'vencedor' && lead.tipo !== 'reequilibrio' ? `<div class="d-flex flex-wrap align-items-center gap-2 mt-2 small"><span class="text-muted">Serviço oferecido nesta mensagem:</span>
         <select class="form-select form-select-sm" style="width:auto" data-acao="servico">${Object.entries(dados.servicos).filter(([k]) => k !== 'readequada').map(([k, sv]) => `<option value="${k}" ${k === lead.servico ? 'selected' : ''}>${esc(sv.nome)}${k === lead.servicoSugerido ? ' (sugerido)' : ''}</option>`).join('')}</select></div>` : ''}
       <div class="row g-3 mt-1">
       <div class="col-lg-6"><div class="small fw-semibold mb-1"><i class="bi bi-whatsapp text-success"></i> WhatsApp</div>
@@ -3513,7 +3557,14 @@ async function pgProspeccao(params) {
           <button class="btn btn-sm ${dados.emailConfigurado ? 'btn-ghost' : 'btn-outline-primary'}" data-acao="gmail" title="Abre o Gmail com o destinatário, o assunto e o texto prontos: é só apertar Enviar (funciona mesmo sem o envio automático do sistema)"><i class="bi bi-envelope-at"></i> Abrir no Gmail</button>
           <button class="btn btn-sm btn-ghost" data-acao="copiar" data-alvo="texto"><i class="bi bi-clipboard"></i> Copiar</button>
           <span class="small text-muted align-self-center">${dados.enviadosHoje}/${dados.limiteDia} hoje</span></div></div>
-      <div class="col-12" data-msg></div></div>`;
+      <div class="col-12" data-msg></div></div></div>`;
+    const abas = painel.querySelector('[data-abas-contato]');
+    abas.onclick = (ev) => { const a = ev.target.closest('[data-aba]'); if (!a) return; ev.preventDefault(); abas.querySelectorAll('a').forEach((x) => x.classList.toggle('ativo', x === a)); painel.querySelector('[data-painel-lig]').classList.toggle('d-none', a.dataset.aba !== 'lig'); painel.querySelector('[data-painel-msg]').classList.toggle('d-none', a.dataset.aba !== 'msg'); };
+    painel.querySelector('[data-painel-lig]').onclick = async (ev) => {
+      const b = ev.target.closest('[data-acao]'); if (!b) return;
+      if (b.dataset.acao === 'copiar-roteiro') { await navigator.clipboard.writeText(rot.texto); toast('Roteiro copiado'); }
+      if (b.dataset.acao === 'ir-msg') abas.querySelector('[data-aba="msg"]').click();
+    };
   };
 
   $('#listaLeads').addEventListener('change', async (e) => {
