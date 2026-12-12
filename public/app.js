@@ -2433,9 +2433,10 @@ async function pgMercado(params) {
   const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
   $('#corpo').innerHTML = `<form class="filters" id="fMerc">
       <div class="row g-2">
-        <div class="col-lg-6"><input class="form-control" name="termo" required maxlength="120" value="${esc(params.termo || '')}" placeholder="Produto ou serviço (ex.: papel A4, cartucho HP 664, merenda)"></div>
+        <div class="col-lg-4"><input class="form-control" name="termo" required maxlength="120" value="${esc(params.termo || '')}" placeholder="Produto ou serviço (ex.: papel A4, cartucho HP 664, merenda)"></div>
         <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(ufMap, params.uf, 'Todo o Brasil')}</select></div>
-        <div class="col-6 col-lg-2"><select class="form-select" name="amostra" title="Quantas licitações encerradas analisar">${opts({ 40: '40 licitações', 80: '80 licitações', 150: '150 licitações' }, params.amostra || '40', '').replace('<option value=""></option>', '')}</select></div>
+        <div class="col-6 col-lg-2"><select class="form-select" name="ano" title="Analisar todas as compras de um ano (usa o histórico de preços da nossa base)">${(() => { const a = new Date().getFullYear(), sel = (/^(\d{4})-01-01$/.exec(params.de || '') || [])[1] === (/^(\d{4})-12-31$/.exec(params.ate || '') || [])[1] ? (/^(\d{4})-01-01$/.exec(params.de || '') || [])[1] : ''; return `<option value="">Últimas licitações</option>${Array.from({ length: 2 }, (_, i) => a - i).map((y) => `<option value="${y}" ${String(y) === sel ? 'selected' : ''}>Ano de ${y}${y === a ? ' (até hoje)' : ''}</option>`).join('')}`; })()}</select></div>
+        <div class="col-6 col-lg-2"><select class="form-select" name="amostra" title="Quantas licitações encerradas analisar (sem ano escolhido)">${opts({ 40: '40 licitações', 80: '80 licitações', 150: '150 licitações' }, params.amostra || '40', '').replace('<option value=""></option>', '')}</select></div>
         <div class="col-lg-2 d-grid"><button class="btn btn-primary"><i class="bi bi-graph-up"></i> Analisar</button></div>
       </div>
       <details class="mt-2" ${params.municipio || params.orgao || params.vencedor || params.de || params.ate ? 'open' : ''}><summary class="small text-muted" style="cursor:pointer"><i class="bi bi-funnel"></i> Mais filtros (cidade, órgão, vencedor, datas)</summary>
@@ -2445,7 +2446,7 @@ async function pgMercado(params) {
           <div class="col-12 col-lg-3"><input class="form-control form-control-sm" name="vencedor" placeholder="Quem venceu (fornecedor)" value="${esc(params.vencedor || '')}"></div>
           <div class="col-6 col-lg-3"><div class="input-group input-group-sm"><span class="input-group-text">De</span><input type="date" class="form-control" name="de" value="${esc(params.de || '')}"></div></div>
           <div class="col-6 col-lg-3"><div class="input-group input-group-sm"><span class="input-group-text">Até</span><input type="date" class="form-control" name="ate" value="${esc(params.ate || '')}"></div></div>
-          <div class="col-12 col-lg-9 small text-muted align-self-center">Com filtros, a análise usa o histórico de preços pagos da nossa base (últimos meses), na hora.</div>
+          <div class="col-12 col-lg-9 small text-muted align-self-center">Com ano ou filtros, a análise usa o histórico de preços pagos da nossa base, na hora, e considera todas as compras do período (não só 40 licitações). A base guarda os últimos 24 meses.</div>
         </div></details>
       <div class="small text-muted mt-2">Mostra preço pago, quem compra, quem vence, nível de concorrência e itens desertos. Para tirar produtos parecidos, use o sinal de menos: <code>papel A4 -verge -fotográfico</code>.</div>
     </form>
@@ -2458,10 +2459,14 @@ async function pgMercado(params) {
     selCidade.disabled = false;
   };
   selUf.addEventListener('change', () => carregarCidades(selUf.value, ''));
+  $('#fMerc select[name="ano"]').addEventListener('change', (e) => { const y = e.target.value; $('#fMerc input[name="de"]').value = y ? `${y}-01-01` : ''; $('#fMerc input[name="ate"]').value = y ? `${y}-12-31` : ''; });
   if (params.uf) carregarCidades(params.uf, params.municipio || '');
   $('#fMerc').addEventListener('submit', (e) => {
     e.preventDefault();
-    location.hash = 'mercado?' + new URLSearchParams({ aba: 'produto', ...Object.fromEntries(new FormData(e.target)) });
+    const f = Object.fromEntries(new FormData(e.target));
+    if (f.ano) { f.de = `${f.ano}-01-01`; f.ate = `${f.ano}-12-31`; }
+    delete f.ano;
+    location.hash = 'mercado?' + new URLSearchParams({ aba: 'produto', ...f });
   });
   if (!params.termo) return;
   const r = await rodarMercado({ tipo: 'produto', termo: params.termo, uf: params.uf || '', amostra: params.amostra || 40, atualizar: !!params.atualizar, municipio: params.municipio || '', orgao: params.orgao || '', vencedor: params.vencedor || '', de: params.de || '', ate: params.ate || '' });
