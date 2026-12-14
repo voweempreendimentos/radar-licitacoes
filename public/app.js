@@ -522,6 +522,7 @@ const MKT_MODELOS = {
 };
 const MKT_ESTATICOS = ['reajuste', 'passos', 'tudo', 'risco'];
 const MKT_UFS = { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' };
+const MKT_CONTATO_PADRAO = '554835190231'; // contato fixo das peças (não usar o celular do perfil)
 const MKT_FORMATOS = { feed: [1080, 1350, 'Feed (4:5)'], quadrado: [1080, 1080, 'Quadrado'], story: [1080, 1920, 'Story / status'], tiktok: [1080, 1920, 'TikTok (9:16)'] };
 const MKT_TEMAS = {
   verde: { fundo: ['#0f766e', '#064e3b'], texto: '#ffffff', suave: 'rgba(255,255,255,.78)', destaque: '#fbbf24', cartao: 'rgba(255,255,255,.10)', tag: '#fbbf24', tagTexto: '#1f2937' },
@@ -1033,7 +1034,7 @@ async function pgMarketing(params) {
   if (camp && post) Object.assign(salvo, { modelo: post.modelo, formato: post.formato, tema: camp.config.tema, ramo: camp.config.ramo, q: camp.config.q, uf: camp.config.uf, marca: camp.config.marca || salvo.marca, contato: camp.config.contato || salvo.contato });
   if (post?.licId) params.id = post.licId;
   const o = { modelo: (post && post.modelo) || params.modelo || salvo.modelo || 'semana', formato: salvo.formato || 'feed', tema: salvo.tema || 'verde', ramo: salvo.ramo ?? '', q: salvo.q || '', uf: salvo.uf ?? (USUARIO.empresa?.cidade ? '' : ''),
-    dias: salvo.dias || 7, densidade: salvo.densidade || 'normal', marca: salvo.marca || USUARIO.empresa?.razao || '', contato: salvo.contato || USUARIO.empresa?.telefone || '', titulo: '',
+    dias: salvo.dias || 7, densidade: salvo.densidade || 'normal', marca: salvo.marca || USUARIO.empresa?.razao || '', contato: (salvo.contato && String(salvo.contato).replace(/\D/g, '') !== String(USUARIO.empresa?.telefone || '').replace(/\D/g, '')) ? salvo.contato : MKT_CONTATO_PADRAO, titulo: '',
     chamadas: salvo.chamadas || {}, setorTitulo: salvo.setorTitulo || '', corPainel: salvo.corPainel || 'ouro', cidade: salvo.cidade || '', cab1: salvo.cab1, cab2: salvo.cab2, selo: salvo.selo || '', botao: salvo.botao || '', rodape: salvo.rodape, dados: null, lic: null, licId: params.id || '' };
   $('#corpo').innerHTML = `<div class="row g-4">
     <div class="col-lg-5"><form class="panel p-3" id="fMkt">
