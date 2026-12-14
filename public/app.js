@@ -669,7 +669,7 @@ function mktDesenhar(cv, o, t) {
   const cabe = (t, peso, tam, larg = LW, min = 40) => { let z = tam; fonte(peso, z); while (z > min && ctx.measureText(t).width > larg) { z -= 4; fonte(peso, z); } return z; };
   const texto = (t, x, yy, cor) => { ctx.fillStyle = cor; ctx.fillText(t, x, yy); };
   const tag = (t) => entra(() => { fonte(700, 30); const w = ctx.measureText(t).width + 48; ctx.fillStyle = T.tag; mktRet(ctx, P, y, w, 58, 29); ctx.fill(); texto(t, P + 24, y + 40, T.tagTexto); y += 58 + 48; });
-  const bloco = (t, peso, tam, cor, max, entre = 1.18) => entra(() => { fonte(peso, tam); for (const l of mktLinhas(ctx, t, LW, max)) { y += tam; texto(l, P, y, cor); y += tam * (entre - 1); } });
+  const bloco = (t, peso, tam, cor, max, entre = 1.18) => entra(() => { fonte(peso, tam); for (const l of mktLinhas(ctx, mktSemRamos(t), LW, max)) { y += tam; texto(l, P, y, cor); y += tam * (entre - 1); } });
   // rodapé (fixo embaixo): chamada + marca
   const yb = H - (story ? 230 : P);
   // logo da GovImport embaixo, à direita, numa placa branca (legível em qualquer tema); a chamada fica mais estreita para não encostar nela
@@ -976,6 +976,7 @@ async function mktAnimar(cv, o, { gravar = false, aoProgredir } = {}) {
 }
 const mktBaixarArquivo = (file) => { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000); };
 
+const mktSemRamos = (t) => String(t).replace(/\s+(?:para|de)\s+todos os ramos/gi, '').replace(/\s+([.,:;!?])/g, '$1').replace(/,([.:;!?])/g, '$1').replace(/ {2,}/g, ' ');
 function mktLegenda(o) {
   const D = o.dados || {}, onde = D.uf ? `em ${D.uf}` : 'no Brasil';
   const tagRamo = String(D.rotulo || '').split(/\s+e\s+|,\s*/)[0].normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '');
@@ -996,7 +997,7 @@ function mktLegenda(o) {
     risco: '🛡️ Só cobramos se a sua empresa vencer.\n\nPreparamos a sua empresa, disputamos junto e você só paga quando vencer a primeira licitação. Se o órgão pedir qualquer correção, ajustamos sem custo.\n\nChame a gente e comece sem risco.',
     reajuste: '📄 Sua empresa tem contrato com o governo há mais de 1 ano?\n\nPode haver um reajuste parado — e esse pedido tem prazo. Muita empresa nem sabe que pode pedir.\n\nAnalisamos o seu contrato e, se houver direito, cuidamos de todo o pedido junto ao órgão. ' + o.chamada,
   }[o.modelo];
-  return `${corpo}\n\n${contato}${contato ? '\n\n' : ''}${tags}\n\nFonte: Portal Nacional de Contratações Públicas (PNCP).`;
+  return mktSemRamos(`${corpo}\n\n${contato}${contato ? '\n\n' : ''}${tags}\n\nFonte: Portal Nacional de Contratações Públicas (PNCP).`);
 }
 
 const mktAbas = (ativa) => `<ul class="nav nav-pills mb-3 gap-1"><li class="nav-item"><a class="nav-link ${ativa === 'peca' ? 'active' : ''}" href="#marketing"><i class="bi bi-image"></i> Criar peça</a></li><li class="nav-item"><a class="nav-link ${ativa === 'campanhas' ? 'active' : ''}" href="#marketing?aba=campanhas"><i class="bi bi-calendar-week"></i> Campanhas</a></li></ul>`;
