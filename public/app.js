@@ -902,10 +902,10 @@ function mktPainel(cv, o, t) {
   y += alturaHero + 14;
   // 3) licitações (as maiores com valor), que cabem no espaço
   const comLogo = o.logo !== false && MKT_LOGO.complete && MKT_LOGO.naturalWidth, lgW = 112, lgPad = 8, lgH = comLogo ? Math.round(lgW * MKT_LOGO.naturalHeight / MKT_LOGO.naturalWidth) : 0;
-  const hFoot = 84, hCta = 170, yFoot = H - 34 - hFoot, yCta = yFoot - 18 - hCta, hBanda = 118, rowH0 = story ? 108 : 86, gap = 12;
+  const hFoot = 84, hCta = 170, yFoot = H - 34 - hFoot, yCta = yFoot - 18 - hCta, hBanda = 118, rowH0 = story ? 138 : 116, gap = 12;
   const espaco = yCta - 22 - (y + hBanda + 18), n = Math.max(0, Math.min(story ? 9 : 7, Math.floor((espaco + gap) / (rowH0 + gap))));
   const lista = (D.exemplos || []).filter((x) => x.valor > 0).slice(0, n);
-  const rowH = lista.length ? Math.max(rowH0, Math.min(story ? 140 : 108, Math.floor((espaco + gap) / lista.length) - gap)) : rowH0; // poucas licitações: as linhas crescem e ocupam o espaço
+  const rowH = lista.length ? Math.max(rowH0, Math.min(story ? 170 : 140, Math.floor((espaco + gap) / lista.length) - gap)) : rowH0; // poucas licitações: as linhas crescem e ocupam o espaço
   const nAtivas = Number(D.total) || lista.length, soma = D.total ? (Number(D.valorTotal) || 0) : lista.reduce((a, x) => a + (Number(x.valor) || 0), 0), reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   entra((e) => {
     ctx.save(); ctx.shadowColor = `rgba(${C.rgb},.55)`; ctx.shadowBlur = 30; ctx.fillStyle = dourado(P, y, W - P, y + hBanda); mktRet(ctx, P, y, LW, hBanda, 36); ctx.fill(); ctx.restore();
@@ -920,13 +920,17 @@ function mktPainel(cv, o, t) {
   for (const x of lista) {
     entra(() => {
       ctx.save(); ctx.fillStyle = `rgba(${C.card},.88)`; mktRet(ctx, P, y, LW, rowH, 30); ctx.fill(); ctx.shadowColor = `rgba(${C.rgb},.6)`; ctx.shadowBlur = 20; ctx.strokeStyle = dourado(P, y, W - P, y + rowH); ctx.lineWidth = 3.5; ctx.stroke(); ctx.restore();
-      pino(P + 48, y + rowH / 2 - 4, 26, `${C.a[1]}`);
+      const icn = mktIcone(x.objeto);
+      if (icn) { ctx.save(); ctx.fillStyle = `${C.a[1]}`; ctx.font = `${story ? 52 : 46}px bootstrap-icons`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(icn, P + 52, y + rowH / 2); ctx.restore(); } else pino(P + 48, y + rowH / 2 - 4, 26, `${C.a[1]}`);
       const v = reais(x.valor), wv = Math.min(LW * 0.4, 330); fonte(800, 34); const zv = cabe(v, 800, 34, wv - 36, 18);
       const wPill = Math.min(wv, ctx.measureText(v).width + 44); ctx.fillStyle = dourado(W - P - wPill - 20, y, W - P - 20, y + rowH); mktRet(ctx, W - P - wPill - 20, y + rowH / 2 - 30, wPill, 60, 30); ctx.fill(); txt(v, W - P - 20 - wPill / 2, y + rowH / 2 + zv * 0.35, `${C.ink}`, 'center');
-      const xt = P + 94, lt = W - P - wPill - 20 - 24 - xt; const cid = `${mktCidade(x).replace('/', ' – ')}`; const zc = cabe(cid, 800, story ? 40 : 36, lt, 22); txt(cid, xt, y + rowH / 2 - 6, C.txt);
-      fonte(500, story ? 26 : 23); const ic = mktIcone(x.objeto), dx = ic ? 40 : 0;
-      if (ic) { ctx.save(); ctx.fillStyle = `${C.a[1]}`; ctx.font = `${story ? 30 : 27}px bootstrap-icons`; ctx.textBaseline = 'middle'; ctx.fillText(ic, xt, y + rowH / 2 + 19); ctx.restore(); }
-      txt(mktLinhas(ctx, mktCurto(x.objeto, 80), lt - dx, 1)[0] || '', xt + dx, y + rowH / 2 + 26 + (zc > 36 ? 2 : 0), `rgba(${C.tr},.78)`);
+      // destaque = a licitação (o que será contratado); embaixo, onde e até quando
+      const xt = P + 104, lt = W - P - wPill - 20 - 24 - xt, tam = story ? 33 : 30;
+      fonte(800, tam); const linhas = mktLinhas(ctx, mktCurto(x.objeto, 120), lt, 2);
+      const prazo = x.encerramento ? `propostas até ${mktDia(x.encerramento)}` : '', sub = D.cidade ? prazo.replace(/^./, (c) => c.toUpperCase()) : [mktCidade(x).replace('/', ' – '), prazo].filter(Boolean).join('  ·  ');
+      const alt = linhas.length * tam * 1.14 + 36, y0 = y + (rowH - alt) / 2 + tam;
+      linhas.forEach((l, k) => txt(l, xt, y0 + k * tam * 1.14, C.txt));
+      fonte(600, story ? 26 : 23); const sl = mktLinhas(ctx, sub, lt, 1)[0] || ''; txt(sl, xt, y0 + (linhas.length - 1) * tam * 1.14 + 34, `rgba(${C.tr},.8)`);
     });
     y += rowH + gap;
   }
