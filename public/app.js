@@ -870,7 +870,7 @@ function mktPainel(cv, o, t) {
   });
   y += 124;
   // 2) selo "NOVAS LICITAÇÕES" + título do ramo; com foto, a foto fica à direita; sem foto, o título usa a largura toda e o resto do espaço é das licitações
-  const rot = String(o.setorTitulo || D.rotulo || o.q || 'Licitações').toUpperCase(), palavras = rot.split(/\s+/), lim = fotoAtiva ? xHero - P - 20 : LW, maxLin = fotoAtiva ? (story ? 6 : 5) : 2;
+  const rot = String(o.setorTitulo || (D.rotulo === 'todos os ramos' ? '' : D.rotulo) || o.q || 'Licitações abertas').toUpperCase(), palavras = rot.split(/\s+/), lim = fotoAtiva ? xHero - P - 20 : LW, maxLin = fotoAtiva ? (story ? 6 : 5) : 2;
   let tam = fotoAtiva ? (story ? 84 : 64) : (story ? 76 : 62); fonte(800, tam, true);
   while (tam > 34 && (palavras.some((w2) => ctx.measureText(w2).width > lim) || mktLinhas(ctx, rot, lim, 9).length > maxLin)) { tam -= 2; fonte(800, tam, true); }
   const ls = mktLinhas(ctx, rot, lim, maxLin), bloco = 90 + 26 + ls.length * tam * 0.98;
@@ -985,7 +985,7 @@ function mktLegenda(o) {
   const x = o.lic || {};
   const lp = (D.exemplos || []).filter((e) => e.valor > 0).slice(0, 5);
   const corpo = {
-    painel: `⚖️ NOVAS LICITAÇÕES — ${String(o.setorTitulo || D.rotulo || o.q || '').toUpperCase()}${D.uf ? ` (${D.uf})` : ''}\n\n${lp.map((e) => `📍 ${mktCidade(e)} — ${mktCurto(e.objeto, 70)}\n💰 R$ ${Number(e.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`).join('\n\n')}\n\nPrecisa de ajuda para vencer essas licitações? Me chame agora!`,
+    painel: `⚖️ NOVAS LICITAÇÕES${(o.setorTitulo || o.q || (D.rotulo !== 'todos os ramos' && D.rotulo)) ? ' — ' : ''}${String(o.setorTitulo || (D.rotulo === 'todos os ramos' ? '' : D.rotulo) || o.q || '').toUpperCase()}${D.uf ? ` (${D.uf})` : ''}\n\n${lp.map((e) => `📍 ${mktCidade(e)} — ${mktCurto(e.objeto, 70)}\n💰 R$ ${Number(e.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`).join('\n\n')}\n\nPrecisa de ajuda para vencer essas licitações? Me chame agora!`,
     semana: `📢 ${fmtNum(D.total)} licitações abertas agora para ${D.rotulo} ${onde}${D.valorTotal ? `, somando ${mktValor(D.valorTotal)}` : ''}.\n\nAlgumas delas:\n${ex}\n\nSua empresa pode estar disputando essas vendas. ${o.chamada}`,
     destaque: `📢 Licitação aberta${x.valor ? ` de ${mktValor(x.valor)}` : ''}: ${mktCurto(x.objeto, 200)}\n\n📍 ${mktCidade(x)}${x.valor ? `\n💰 Valor estimado: ${mktValor(x.valor)}` : ''}${x.encerramento ? `\n📅 Propostas até ${fmtData(x.encerramento)}` : ''}\n\n${o.chamada}`,
     fechando: `⏳ Ainda dá tempo! ${D.valorFechando ? `${mktValor(D.valorFechando)} em ${fmtNum(D.fechamSemana)} licitações` : 'Licitações'} de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias:\n${(D.fechando || []).slice(0, 4).map((y) => `• ${y.valor ? `💰 ${mktValor(y.valor)} — ` : ''}${mktCurto(y.objeto, 80)} (${mktCidade(y)}, até ${mktDia(y.encerramento)})`).join('\n')}\n\n${o.chamada}`,
