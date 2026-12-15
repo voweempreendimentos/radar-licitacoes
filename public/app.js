@@ -686,9 +686,9 @@ function mktDesenhar(cv, o, t) {
     ctx.fillStyle = T.destaque; ctx.fillRect(P, yy - 30, 90, 8);
     fonte(800, 44); for (const l of cta) { yy += 50; texto(l, P, yy, T.texto); yy += 4; }
     fonte(600, 30); yy += 50;
-    let linhaMarca = [o.marca, o.contato].filter(Boolean).join('  ·  '); const maxMarca = comLogo ? LW - lgW - lgPad * 2 - 30 : LW;
+    let linhaMarca = [o.marca, mktFone(o.contato)].filter(Boolean).join('  ·  '); const maxMarca = comLogo ? LW - lgW - lgPad * 2 - 30 : LW;
     if (ctx.measureText(linhaMarca).width > maxMarca) { // não deixa a marca encostar na logo: encurta a marca, o contato fica inteiro
-      const ct = o.contato ? `  ·  ${o.contato}` : ''; let m = String(o.marca || '');
+      const ct = o.contato ? `  ·  ${mktFone(o.contato)}` : ''; let m = String(o.marca || '');
       while (m.length > 4 && ctx.measureText(`${m}…${ct}`).width > maxMarca) m = m.slice(0, -1);
       linhaMarca = `${m.trim()}…${ct}`;
     }
@@ -696,12 +696,13 @@ function mktDesenhar(cv, o, t) {
   });
   // cartão: valor grande no topo (o que chama atenção), o que é em seguida, cidade e prazo embaixo
   // quantas licitações cabem: normal (cartões grandes), compacto (cartões menores) ou lista (uma linha por licitação)
-  const dens = o.densidade || 'normal';
+  const dens0 = o.densidade || 'normal', dens = dens0;
   const icone = (x, cx, cy, r) => {
     ctx.save(); ctx.globalAlpha = 0.18; ctx.fillStyle = T.destaque; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     ctx.save(); ctx.fillStyle = T.destaque; ctx.font = `${Math.round(r * 1.05)}px bootstrap-icons`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(mktIcone(x.objeto), cx, cy + 3); ctx.restore();
   };
-  const cartoes = (lista, meta) => {
+  const cartoes = (lista, meta, forca) => {
+    const dens = forca || dens0;
     if (dens === 'lista') {
       // tabela: valor à esquerda (coluna fixa), o que é + cidade/prazo à direita
       const cv1 = 330, h = 82;
@@ -738,6 +739,29 @@ function mktDesenhar(cv, o, t) {
       y += h + (c ? 12 : 18);
     }
   };
+  // "Últimos dias": linha do tempo, uma linha por licitação com a data de fechamento em destaque à esquerda
+  const MES3 = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+  const agenda = (lista) => {
+    const ord = lista.filter((x) => x.encerramento).sort((a, b) => String(a.encerramento).localeCompare(String(b.encerramento)));
+    const h = dens === 'compacto' ? 104 : story ? 150 : 124, bw = story ? 122 : 108;
+    for (const x of ord) {
+      if (y + h > limite + 40) break;
+      entra(() => {
+        ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 22); ctx.fill();
+        const [dd, mm] = mktDia(x.encerramento).split('/'), bh = h - 28;
+        ctx.fillStyle = T.destaque; mktRet(ctx, P + 14, y + 14, bw, bh, 16); ctx.fill();
+        ctx.textAlign = 'center'; fonte(800, story ? 58 : 50); texto(dd, P + 14 + bw / 2, y + 14 + bh * 0.58, T.tagTexto); fonte(800, 24); texto(MES3[(Number(mm) || 1) - 1] || '', P + 14 + bw / 2, y + 14 + bh * 0.88, T.tagTexto); ctx.textAlign = 'left';
+        const v = mktValor(x.valor); let wv = 0;
+        if (v) { fonte(800, story ? 34 : 30); wv = ctx.measureText(v).width; ctx.textAlign = 'right'; texto(v, P + LW - 24, y + h / 2 + 11, T.destaque); ctx.textAlign = 'left'; }
+        const xt = P + 14 + bw + 24, lt = P + LW - 24 - wv - 20 - xt, tam = story ? 30 : 27;
+        fonte(700, tam); const ln = mktLinhas(ctx, mktCurto(x.objeto, 110), lt, 2);
+        const alt = ln.length * (tam + 6) + 30, y0 = y + (h - alt) / 2 + tam;
+        ln.forEach((l, k) => texto(l, xt, y0 + k * (tam + 6), T.texto));
+        fonte(500, 22); texto(mktCidade(x), xt, y0 + (ln.length - 1) * (tam + 6) + 30, T.suave);
+      });
+      y += h + 12;
+    }
+  };
   const D = o.dados || {}, onde = D.uf ? `em ${D.uf}` : 'no Brasil';
   if (o.modelo === 'semana') {
     tag(o.titulo || 'OPORTUNIDADES ABERTAS');
@@ -762,16 +786,22 @@ function mktDesenhar(cv, o, t) {
       entra((e) => { const z = cabe(final, 800, dens === 'normal' ? (story ? 150 : 124) : (story ? 120 : 96)); y += z * 0.92; texto(`R$ ${(D.valorFechando * e / pv.d).toLocaleString('pt-BR', { minimumFractionDigits: pv.casas, maximumFractionDigits: pv.casas })}${pv.u ? ` ${pv.u}` : ''}`, P, y, T.destaque); y += 22; });
       bloco(`em ${fmtNum(D.fechamSemana)} licitações de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias. Ainda dá tempo:`, 700, dens === 'normal' ? 40 : 32, T.texto, 3);
     } else bloco(`Ainda dá tempo: licitações de ${D.rotulo} ${onde} que fecham nos próximos ${D.dias} dias`, 800, 52, T.texto, 4);
-    y += dens === 'normal' ? 30 : 18; cartoes(D.fechando || [], (x) => [`propostas até ${mktDia(x.encerramento)}`, mktCidade(x)].filter(Boolean).join('  ·  '));
+    y += dens === 'normal' ? 30 : 18; agenda(D.fechando || []);
   } else if (o.modelo === 'numeros') {
     tag(o.titulo || 'O GOVERNO ESTÁ COMPRANDO');
-    bloco(`Agora, ${onde}, para ${D.rotulo}:`, 700, 46, T.suave, 2);
-    y += 30;
-    // cada número conta do zero até o valor real
-    const num = (fmt, rot) => { entra((e) => { fonte(800, story ? 150 : 120); y += story ? 150 : 120; texto(fmt(e), P, y, T.destaque); y += 14; fonte(600, 40); for (const l of mktLinhas(ctx, rot, LW, 2)) { y += 40; texto(l, P, y, T.texto); y += 7; } }); y += story ? 50 : 30; };
-    num((e) => fmtNum(Math.round((D.total || 0) * e)), 'licitações abertas');
-    if (D.valorTotal) { const pv = mktPartes(D.valorTotal); num((e) => `R$ ${(D.valorTotal * e / pv.d).toLocaleString('pt-BR', { minimumFractionDigits: pv.casas, maximumFractionDigits: pv.casas })}`, `${pv.u ? `${pv.u} de reais` : 'reais'} em disputa`); }
-    if (D.cidades && y + 200 < limite) num((e) => fmtNum(Math.round(D.cidades * e)), 'cidades comprando');
+    bloco(`Agora, ${onde}, para ${D.rotulo}:`, 700, 42, T.suave, 2);
+    y += 22;
+    // painel de indicadores: um número grande e dois menores; cada um conta do zero até o valor real
+    const pv = D.valorTotal ? mktPartes(D.valorTotal) : null, gw = (LW - 18) / 2, hT = story ? 230 : 176, hS = story ? 200 : 150;
+    const tile = (x, yy, w, h, fmt, rot, tamN) => { ctx.fillStyle = T.cartao; mktRet(ctx, x, yy, w, h, 26); ctx.fill(); ctx.fillStyle = T.destaque; mktRet(ctx, x, yy, 10, h, 5); ctx.fill(); const n = fmt(1); const z = cabe(n, 800, tamN, w - 60, 30); texto(fmt(tile.e), x + 34, yy + h * 0.60, T.destaque); fonte(600, 28); texto(rot, x + 34, yy + h - 24, T.texto); };
+    entra((e) => { tile.e = e; tile(P, y, LW, hT, (k) => fmtNum(Math.round((D.total || 0) * k)), 'licitações abertas', story ? 120 : 104); y += hT + 18; });
+    if (pv || D.cidades) entra((e) => {
+      tile.e = e; let x = P;
+      if (pv) { tile(x, y, D.cidades ? gw : LW, hS, (k) => `R$ ${(D.valorTotal * k / pv.d).toLocaleString('pt-BR', { minimumFractionDigits: pv.casas, maximumFractionDigits: pv.casas })}`, `${pv.u ? `${pv.u} ` : 'reais '}em disputa`, story ? 64 : 54); x += gw + 18; }
+      if (D.cidades) tile(pv ? x : P, y, pv ? gw : LW, hS, (k) => fmtNum(Math.round(D.cidades * k)), 'cidades comprando', story ? 84 : 70);
+      y += hS + 22;
+    });
+    if ((D.exemplos || []).length) { bloco('As maiores agora', 800, 34, T.suave, 1); y += 8; cartoes((D.exemplos || []).slice(0, 4), (x) => [mktCidade(x), x.encerramento ? `propostas até ${mktDia(x.encerramento)}` : ''].filter(Boolean).join('  ·  '), 'lista'); }
   } else if (o.modelo === 'reajuste') {
     tag(o.titulo || 'CONTRATO PÚBLICO');
     bloco('Sua empresa tem contrato com o governo há mais de 1 ano?', 800, story ? 84 : 72, T.texto, 4, 1.12);
