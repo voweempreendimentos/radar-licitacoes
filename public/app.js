@@ -830,11 +830,27 @@ function mktDesenhar(cv, o, t) {
   } else if (o.modelo === 'destaque') {
     const x = o.lic || {};
     tag(o.titulo || 'LICITAÇÃO ABERTA');
-    if (x.valor) entra(() => { fonte(600, 32); texto('VALOR ESTIMADO', P, y + 30, T.suave); const v = mktValor(x.valor), z = cabe(v, 800, story ? 140 : 120); y += 40 + z; texto(v, P, y, T.destaque); y += 50; });
-    bloco(mktCurto(x.objeto, 200), 800, story ? 60 : 52, T.texto, story ? (foto ? 4 : 6) : (foto ? 2 : 4), 1.16);
-    y += 40;
-    const linha = (rot, val) => { if (!val || y + 128 > limite + 70) return; entra(() => { fonte(600, 30); texto(rot.toUpperCase(), P, y + 30, T.suave); fonte(800, 50); texto(val, P, y + 90, T.texto); y += 128; }); };
-    linha('Onde', mktCidade(x)); linha('Propostas até', x.encerramento ? fmtData(x.encerramento) : '');
+    // 1) o que está sendo contratado, em letra grande
+    bloco(mktCurto(x.objeto, 200), 800, story ? 62 : 54, T.texto, story ? (foto ? 5 : 7) : (foto ? 3 : 4), 1.14);
+    y += 26;
+    // 2) valor estimado em cartão na cor de destaque
+    if (x.valor) entra(() => {
+      const v = mktValor(x.valor), hh = story ? 250 : 200;
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 24; ctx.fillStyle = T.destaque; mktRet(ctx, P, y, LW, hh, 34); ctx.fill(); ctx.restore();
+      fonte(700, 28); texto('VALOR ESTIMADO', P + 36, y + 52, T.tagTexto); const z = cabe(v, 800, story ? 120 : 100, LW - 72, 50); texto(v, P + 36, y + hh - 40, T.tagTexto); y += hh + 18;
+    });
+    // 3) onde, quando e quem compra, em pastilhas
+    const infos = [['ONDE', mktCidade(x)], ['PROPOSTAS ATÉ', x.encerramento ? fmtData(x.encerramento) : '']].filter((q) => q[1]);
+    if (infos.length) entra(() => {
+      const w = (LW - (infos.length - 1) * 14) / infos.length, h = story ? 150 : 128;
+      infos.forEach(([r, v], k) => { const xx = P + k * (w + 14); ctx.fillStyle = T.cartao; mktRet(ctx, xx, y, w, h, 24); ctx.fill(); ctx.fillStyle = T.destaque; mktRet(ctx, xx, y, 10, h, 5); ctx.fill(); fonte(600, 22); texto(r, xx + 30, y + 40, T.suave); const z = cabe(v, 800, story ? 44 : 38, w - 54, 22); texto(v, xx + 30, y + h - 34, T.texto); });
+      y += h + 14;
+    });
+    const org = String(x.orgao || '').trim(), mod = String(x.modalidade || '').trim();
+    if ((org || mod) && y + 110 < limite + 40) entra(() => {
+      const tc = (t) => String(t).toLowerCase().replace(/(^|\s)(\p{L})/gu, (m, a1, b) => a1 + b.toUpperCase()).replace(/\b(De|Da|Do|Das|Dos|E)\b/g, (w) => w.toLowerCase()); const t2 = [org && mktCurto(tc(org), 70), mod].filter(Boolean).join('  ·  '); fonte(600, 28); const ls = mktLinhas(ctx, t2, LW - 60, 2), h = ls.length * 36 + 34;
+      ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 22); ctx.fill(); fonte(600, 28); ls.forEach((l, k) => texto(l, P + 30, y + 17 + 28 + k * 36, T.suave)); y += h + 14;
+    });
   } else if (o.modelo === 'fechando') {
     tag(o.titulo || 'ÚLTIMOS DIAS');
     if (D.valorFechando) {
