@@ -827,6 +827,13 @@ const MKT_CORES_PAINEL = {
   roxo: { nome: 'Roxo e rosa', a: ['#fbcfe8', '#f472b6', '#be185d'], rgb: '244,114,182', bg: ['#3b1a6e', '#27104d', '#120626'], card: '32,14,66', ink: '#2a0a3f', hero: ['#5b2aa0', '#1f0b45'], txt: '#ffffff', tr: '255,255,255' },
   ciano: { nome: 'Azul e ciano', a: ['#a5f3fc', '#22d3ee', '#0e7490'], rgb: '34,211,238', bg: ['#0a3a66', '#072a4d', '#021426'], card: '6,32,60', ink: '#062a40', hero: ['#0e5a96', '#05213f'], txt: '#ffffff', tr: '255,255,255' },
   laranja: { nome: 'Grafite e laranja', a: ['#fed7aa', '#fb923c', '#c2410c'], rgb: '251,146,60', bg: ['#2b2f3a', '#1b1e27', '#0b0d12'], card: '20,22,30', ink: '#2a1204', hero: ['#3b4150', '#12141b'], txt: '#ffffff', tr: '255,255,255' },
+  onix: { nome: 'Preto e dourado', a: ['#fff1b8', '#e6b422', '#8a6508'], rgb: '230,180,34', bg: ['#1c1c1f', '#101012', '#050506'], card: '22,22,25', ink: '#141414', hero: ['#2c2c31', '#0c0c0e'], txt: '#ffffff', tr: '255,255,255' },
+  rubi: { nome: 'Vermelho e branco', a: ['#ffffff', '#fecaca', '#f87171'], rgb: '248,113,113', bg: ['#8f1423', '#5e0b17', '#2a0408'], card: '60,8,16', ink: '#5e0b17', hero: ['#b3192d', '#3a060e'], txt: '#ffffff', tr: '255,255,255' },
+  turquesa: { nome: 'Petróleo e menta', a: ['#d1fae5', '#5eead4', '#0d9488'], rgb: '94,234,212', bg: ['#0f4c5c', '#0a343f', '#041b22'], card: '6,40,50', ink: '#052e2b', hero: ['#14707f', '#06242c'], txt: '#ffffff', tr: '255,255,255' },
+  lima: { nome: 'Grafite e verde-limão', a: ['#ecfccb', '#a3e635', '#4d7c0f'], rgb: '163,230,53', bg: ['#26292e', '#181a1e', '#0a0b0d'], card: '20,22,26', ink: '#1a2e05', hero: ['#363b43', '#101215'], txt: '#ffffff', tr: '255,255,255' },
+  marinhoLaranja: { nome: 'Marinho e laranja', a: ['#ffedd5', '#fb923c', '#ea580c'], rgb: '251,146,60', bg: ['#0f2a55', '#0a1d3d', '#040d1f'], card: '8,22,50', ink: '#2a1204', hero: ['#183c78', '#071530'], txt: '#ffffff', tr: '255,255,255' },
+  claroCiano: { nome: 'Claro (branco e azul-céu)', a: ['#38bdf8', '#0284c7', '#0c4a6e'], rgb: '2,132,199', bg: ['#f5fbff', '#e0f2fe', '#bae6fd'], card: '255,255,255', ink: '#ffffff', hero: ['#d3eefc', '#a9dcf7'], txt: '#082f49', tr: '8,47,73', claro: true },
+  claroOuro: { nome: 'Claro (creme e dourado)', a: ['#d4a017', '#a8780a', '#6b4a04'], rgb: '168,120,10', bg: ['#fffdf6', '#fbf3da', '#f3e2ae'], card: '255,255,255', ink: '#ffffff', hero: ['#f8ecc4', '#eed98c'], txt: '#3a2a02', tr: '58,42,2', claro: true },
   claro: { nome: 'Claro (branco e azul)', a: ['#3b82f6', '#2563eb', '#1e3a8a'], rgb: '37,99,235', bg: ['#f7f9fe', '#e8eefa', '#cfdcf3'], card: '255,255,255', ink: '#ffffff', hero: ['#dbe7fb', '#b9cdf0'], txt: '#0b1b3a', tr: '11,27,58', claro: true },
   claroVerde: { nome: 'Claro (branco e verde)', a: ['#22a06b', '#15803d', '#14532d'], rgb: '21,128,61', bg: ['#f6fbf8', '#e4f3ea', '#c8e6d4'], card: '255,255,255', ink: '#ffffff', hero: ['#d5eedf', '#b2dcc3'], txt: '#0b2e1c', tr: '11,46,28', claro: true },
   claroRosa: { nome: 'Claro (branco e rosa)', a: ['#ec4899', '#be185d', '#831843'], rgb: '190,24,93', bg: ['#fff8fb', '#fde8f1', '#f8cfe1'], card: '255,255,255', ink: '#ffffff', hero: ['#fbdcea', '#f4bad5'], txt: '#3d0a22', tr: '61,10,34', claro: true },
@@ -902,10 +909,12 @@ function mktPainel(cv, o, t) {
   y += alturaHero + 14;
   // 3) licitações (as maiores com valor), que cabem no espaço
   const comLogo = o.logo !== false && MKT_LOGO.complete && MKT_LOGO.naturalWidth, lgW = 112, lgPad = 8, lgH = comLogo ? Math.round(lgW * MKT_LOGO.naturalHeight / MKT_LOGO.naturalWidth) : 0;
-  const hFoot = 84, hCta = 170, yFoot = H - 34 - hFoot, yCta = yFoot - 18 - hCta, hBanda = 118, rowH0 = story ? 138 : 116, gap = 12;
-  const espaco = yCta - 22 - (y + hBanda + 18), n = Math.max(0, Math.min(story ? 9 : 7, Math.floor((espaco + gap) / (rowH0 + gap))));
-  const lista = (D.exemplos || []).filter((x) => x.valor > 0).slice(0, n);
-  const rowH = lista.length ? Math.max(rowH0, Math.min(story ? 170 : 140, Math.floor((espaco + gap) / lista.length) - gap)) : rowH0; // poucas licitações: as linhas crescem e ocupam o espaço
+  const hFoot = 84, hCta = 170, yFoot = H - 34 - hFoot, yCta = yFoot - 18 - hCta, hBanda = 118, rowH0 = story ? 138 : 116, gap = 12, estilo = ['destaque', 'ranking'].includes(o.estilo) ? o.estilo : 'cartoes';
+  const espaco = yCta - 22 - (y + hBanda + 18), hHero = story ? 420 : o.formato === 'quadrado' ? 340 : 372, rowC = story ? 108 : 94;
+  const base = (D.exemplos || []).filter((x) => x.valor > 0);
+  let lista, rowH;
+  if (estilo === 'destaque') { const n2 = Math.max(0, Math.min(story ? 6 : 4, Math.floor((espaco - hHero - gap + gap) / (rowC + gap)))); lista = base.slice(0, base[0] ? 1 + n2 : 0); rowH = rowC; }
+  else { const n = Math.max(0, Math.min(story ? 9 : 7, Math.floor((espaco + gap) / (rowH0 + gap)))); lista = base.slice(0, n); rowH = lista.length ? Math.max(rowH0, Math.min(story ? 170 : 140, Math.floor((espaco + gap) / lista.length) - gap)) : rowH0; }
   const nAtivas = Number(D.total) || lista.length, soma = D.total ? (Number(D.valorTotal) || 0) : lista.reduce((a, x) => a + (Number(x.valor) || 0), 0), reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   entra((e) => {
     ctx.save(); ctx.shadowColor = `rgba(${C.rgb},.55)`; ctx.shadowBlur = 30; ctx.fillStyle = dourado(P, y, W - P, y + hBanda); mktRet(ctx, P, y, LW, hBanda, 36); ctx.fill(); ctx.restore();
@@ -917,8 +926,31 @@ function mktPainel(cv, o, t) {
     const vt = reais(soma * (t == null ? 1 : e)); const pw = LW - (xd - P) - 28; ctx.fillStyle = `${C.ink}`; mktRet(ctx, xd + 28 + 182, y + 56, pw - 182 - 6, 46, 23); ctx.fill(); const zv = cabe(vt, 800, 30, pw - 182 - 36, 16); txt(vt, xd + 28 + 182 + (pw - 182 - 6) / 2, y + 56 + 23 + zv * 0.35, C.claro ? C.a[1] : C.a[0], 'center');
   });
   y += hBanda + 18;
-  for (const x of lista) {
+  const prazoDe = (x) => (x.encerramento ? `propostas até ${mktDia(x.encerramento)}` : '');
+  const subDe = (x) => (D.cidade ? prazoDe(x).replace(/^./, (c) => c.toUpperCase()) : [mktCidade(x).replace('/', ' – '), prazoDe(x)].filter(Boolean).join('  ·  '));
+  for (const [idx, x] of lista.entries()) {
+    const hero = estilo === 'destaque' && idx === 0, hh = hero ? Math.max(hHero, Math.min(Math.round(hHero * 1.3), espaco - (lista.length - 1) * (rowC + gap))) : rowH, compacto = estilo === 'destaque' && !hero;
     entra(() => {
+      if (hero) { // licitação principal em grande, com valor em destaque
+        ctx.save(); ctx.shadowColor = `rgba(${C.rgb},.6)`; ctx.shadowBlur = 26; const gh = ctx.createLinearGradient(P, y, W - P, y + hh); gh.addColorStop(0, `${C.hero[0]}`); gh.addColorStop(1, `${C.hero[1]}`); ctx.fillStyle = gh; mktRet(ctx, P, y, LW, hh, 36); ctx.fill(); ctx.strokeStyle = dourado(P, y, W - P, y + hh); ctx.lineWidth = 4; ctx.stroke(); ctx.restore();
+        const tg = 'MAIOR OPORTUNIDADE'; fonte(800, 26, true); const wt = ctx.measureText(tg).width + 48; ctx.fillStyle = dourado(P + 30, y + 26, P + 30 + wt, y + 70); mktRet(ctx, P + 30, y + 26, wt, 44, 22); ctx.fill(); txt(tg, P + 54, y + 57, `${C.ink}`);
+        const ich = mktIcone(x.objeto); if (ich) { ctx.save(); ctx.fillStyle = dourado(W - P - 160, y, W - P, y + 130); ctx.font = `${story ? 96 : 84}px bootstrap-icons`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(ich, W - P - 34, y + 62); ctx.restore(); }
+        const tam = story ? 52 : 46; fonte(800, tam); const ln = mktLinhas(ctx, mktCurto(x.objeto, 150), LW - 70, story ? 3 : 2);
+        ln.forEach((l, k) => txt(l, P + 34, y + 124 + tam * 0.8 + k * tam * 1.15, C.txt));
+        const v = reais(x.valor); const zv = cabe(v, 800, story ? 72 : 64, LW - 70, 36); fonte(800, zv); txt(v, P + 34, y + hh - 62, dourado(P, y, P + 500, y + hh));
+        fonte(600, story ? 28 : 25); txt(subDe(x), P + 34, y + hh - 22, `rgba(${C.tr},.85)`);
+        return;
+      }
+      if (estilo === 'ranking') { // lista numerada, sem caixas: número grande, objeto e valor em dourado
+        const v = reais(x.valor); const zv = cabe(v, 800, story ? 38 : 34, LW * 0.36, 20); const wv = ctx.measureText(v).width;
+        fonte(800, story ? 92 : 80, true); txt(String(idx + 1), P + 6, y + hh / 2 + (story ? 32 : 28), dourado(P, y, P + 90, y + hh));
+        fonte(800, zv); txt(v, W - P - 6, y + hh / 2 + zv * 0.35, dourado(W - P - wv, y, W - P, y + hh), 'right');
+        const xt = P + 110, lt = W - P - wv - 28 - xt, tam = story ? 34 : 30; fonte(800, tam); const ln = mktLinhas(ctx, mktCurto(x.objeto, 120), lt, 2);
+        const alt = ln.length * tam * 1.14 + 36, y0 = y + (hh - alt) / 2 + tam; ln.forEach((l, k) => txt(l, xt, y0 + k * tam * 1.14, C.txt));
+        fonte(600, story ? 26 : 23); txt(mktLinhas(ctx, subDe(x), lt, 1)[0] || '', xt, y0 + (ln.length - 1) * tam * 1.14 + 34, `rgba(${C.tr},.8)`);
+        ctx.fillStyle = `rgba(${C.rgb},.35)`; ctx.fillRect(P, y + hh + gap / 2 - 1, LW, 2);
+        return;
+      }
       ctx.save(); ctx.fillStyle = `rgba(${C.card},.88)`; mktRet(ctx, P, y, LW, rowH, 30); ctx.fill(); ctx.shadowColor = `rgba(${C.rgb},.6)`; ctx.shadowBlur = 20; ctx.strokeStyle = dourado(P, y, W - P, y + rowH); ctx.lineWidth = 3.5; ctx.stroke(); ctx.restore();
       const icn = mktIcone(x.objeto);
       if (icn) { ctx.save(); ctx.fillStyle = `${C.a[1]}`; ctx.font = `${story ? 52 : 46}px bootstrap-icons`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(icn, P + 52, y + rowH / 2); ctx.restore(); } else pino(P + 48, y + rowH / 2 - 4, 26, `${C.a[1]}`);
@@ -926,13 +958,13 @@ function mktPainel(cv, o, t) {
       const wPill = Math.min(wv, ctx.measureText(v).width + 44); ctx.fillStyle = dourado(W - P - wPill - 20, y, W - P - 20, y + rowH); mktRet(ctx, W - P - wPill - 20, y + rowH / 2 - 30, wPill, 60, 30); ctx.fill(); txt(v, W - P - 20 - wPill / 2, y + rowH / 2 + zv * 0.35, `${C.ink}`, 'center');
       // destaque = a licitação (o que será contratado); embaixo, onde e até quando
       const xt = P + 104, lt = W - P - wPill - 20 - 24 - xt, tam = story ? 33 : 30;
-      fonte(800, tam); const linhas = mktLinhas(ctx, mktCurto(x.objeto, 120), lt, 2);
+      fonte(800, tam); const linhas = mktLinhas(ctx, mktCurto(x.objeto, 120), lt, compacto ? 1 : 2);
       const prazo = x.encerramento ? `propostas até ${mktDia(x.encerramento)}` : '', sub = D.cidade ? prazo.replace(/^./, (c) => c.toUpperCase()) : [mktCidade(x).replace('/', ' – '), prazo].filter(Boolean).join('  ·  ');
       const alt = linhas.length * tam * 1.14 + 36, y0 = y + (rowH - alt) / 2 + tam;
       linhas.forEach((l, k) => txt(l, xt, y0 + k * tam * 1.14, C.txt));
       fonte(600, story ? 26 : 23); const sl = mktLinhas(ctx, sub, lt, 1)[0] || ''; txt(sl, xt, y0 + (linhas.length - 1) * tam * 1.14 + 34, `rgba(${C.tr},.8)`);
     });
-    y += rowH + gap;
+    y += hh + gap;
   }
   if (!lista.length) entra(() => { fonte(700, 34); txt('Nenhuma licitação com valor estimado nesta busca.', P, y + 60, `rgba(${C.tr},.75)`); });
   // 4) chamada para ação
@@ -1040,12 +1072,14 @@ async function pgMarketing(params) {
   if (post?.licId) params.id = post.licId;
   const o = { modelo: (post && post.modelo) || params.modelo || salvo.modelo || 'semana', formato: salvo.formato || 'feed', tema: salvo.tema || 'verde', ramo: salvo.ramo ?? '', q: salvo.q || '', uf: salvo.uf ?? (USUARIO.empresa?.cidade ? '' : ''),
     dias: salvo.dias || 7, densidade: salvo.densidade || 'normal', marca: salvo.marca || USUARIO.empresa?.razao || '', contato: (salvo.contato && String(salvo.contato).replace(/\D/g, '') !== String(USUARIO.empresa?.telefone || '').replace(/\D/g, '')) ? salvo.contato : MKT_CONTATO_PADRAO, titulo: '',
-    chamadas: salvo.chamadas || {}, setorTitulo: salvo.setorTitulo || '', corPainel: salvo.corPainel || 'ouro', cidade: salvo.cidade || '', cab1: salvo.cab1, cab2: salvo.cab2, selo: salvo.selo || '', botao: salvo.botao || '', rodape: salvo.rodape, dados: null, lic: null, licId: params.id || '' };
+    chamadas: salvo.chamadas || {}, setorTitulo: salvo.setorTitulo || '', corPainel: salvo.corPainel || 'ouro', estilo: salvo.estilo || 'cartoes', cidade: salvo.cidade || '', cab1: salvo.cab1, cab2: salvo.cab2, selo: salvo.selo || '', botao: salvo.botao || '', rodape: salvo.rodape, dados: null, lic: null, licId: params.id || '' };
   $('#corpo').innerHTML = `<div class="row g-4">
     <div class="col-lg-5"><form class="panel p-3" id="fMkt">
       <div class="small fw-semibold mb-1">Setor <span class="text-muted fw-normal">— toque e a arte mostra as cidades e valores abertos</span></div>
       <div class="d-flex flex-wrap gap-1 mb-3" id="mktSetores">${MKT_SETORES.map((x, i) => `<button type="button" class="btn btn-sm ${o.setorTitulo === x.titulo ? 'btn-primary' : 'btn-ghost'}" data-setor="${i}">${esc(x.n)}</button>`).join('')}</div>
-      <div data-so="painel"><div class="small fw-semibold mb-1">Cor do painel</div>
+      <div data-so="painel"><div class="small fw-semibold mb-1">Estilo da lista</div>
+      <div class="btn-group btn-group-sm mb-3 w-100" id="mktEstilos">${[['cartoes', 'Cartões'], ['destaque', 'Destaque + lista'], ['ranking', 'Ranking']].map(([k, t]) => `<button type="button" class="btn ${k === (o.estilo || 'cartoes') ? 'btn-primary' : 'btn-ghost'}" data-estilo="${k}">${t}</button>`).join('')}</div>
+      <div class="small fw-semibold mb-1">Cor do painel</div>
       <div class="d-flex flex-wrap gap-2 mb-3" id="mktCores">${Object.entries(MKT_CORES_PAINEL).map(([k, c]) => `<button type="button" class="mkt-tema ${k === o.corPainel ? 'ativo' : ''}" data-cor="${k}" style="background:linear-gradient(135deg,${c.bg[0]},${c.bg[2]})" title="${c.nome}"><span style="background:${c.a[1]}"></span></button>`).join('')}</div></div>
       <div class="small fw-semibold mb-2">Modelo</div>
       <div class="mkt-modelos mb-3">${Object.entries(MKT_MODELOS).map(([k, [i, t, d]]) => `<button type="button" class="mkt-modelo ${k === o.modelo ? 'ativo' : ''}" data-modelo="${k}"><i class="bi ${i}"></i><b>${t}</b><small>${d}</small></button>`).join('')}</div>
@@ -1125,7 +1159,7 @@ async function pgMarketing(params) {
   acertarChamada();
   const mostrarCampos = () => f.querySelectorAll('[data-so]').forEach((el) => el.classList.toggle('d-none', !el.dataset.so.split(' ').includes(o.modelo) || (o.modelo === 'destaque' && el.querySelector('[name="dias"]'))));
   const desenhar = () => { mktDesenhar(cv, o); $('#mktLegenda').value = mktLegenda(o); };
-  const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, densidade: o.densidade, marca: o.marca, contato: o.contato, chamadas: o.chamadas, setorTitulo: o.setorTitulo, cidade: o.cidade || '', corPainel: o.corPainel, cab1: o.cab1, cab2: o.cab2, selo: o.selo, botao: o.botao, rodape: o.rodape })); } catch { /* sem armazenamento */ } };
+  const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, densidade: o.densidade, marca: o.marca, contato: o.contato, chamadas: o.chamadas, setorTitulo: o.setorTitulo, cidade: o.cidade || '', corPainel: o.corPainel, estilo: o.estilo, cab1: o.cab1, cab2: o.cab2, selo: o.selo, botao: o.botao, rodape: o.rodape })); } catch { /* sem armazenamento */ } };
   let pedido = 0;
   const buscar = async () => {
     const n = ++pedido; $('#mktInfo').innerHTML = '<span class="spinner-border spinner-border-sm"></span> Contando as licitações…';
@@ -1152,6 +1186,7 @@ async function pgMarketing(params) {
     const m = e.target.closest('[data-modelo]'), t = e.target.closest('[data-tema]');
     if (m) { const eraPainel = o.modelo === 'painel'; o.modelo = m.dataset.modelo; f.querySelectorAll('[data-modelo]').forEach((b) => b.classList.toggle('ativo', b === m)); mostrarCampos(); acertarChamada(); salvar(); if (eraPainel !== (o.modelo === 'painel')) buscar(); else desenhar(); }
     const cr = e.target.closest('[data-cor]');
+    const es = e.target.closest('[data-estilo]'); if (es) { o.estilo = es.dataset.estilo; f.querySelectorAll('[data-estilo]').forEach((b) => { b.classList.toggle('btn-primary', b === es); b.classList.toggle('btn-ghost', b !== es); }); salvar(); desenhar(); return; }
     if (cr) { o.corPainel = cr.dataset.cor; f.querySelectorAll('[data-cor]').forEach((b) => b.classList.toggle('ativo', b === cr)); salvar(); desenhar(); return; }
     if (t) { o.tema = t.dataset.tema; f.querySelectorAll('[data-tema]').forEach((b) => b.classList.toggle('ativo', b === t)); salvar(); desenhar(); }
   });
@@ -5857,7 +5892,7 @@ async function mktDiario() {
   if (!box) { box = document.createElement('div'); box.id = 'mktDiario'; box.className = 'panel p-3 mt-3'; $('#mktCopiar').parentElement.appendChild(box); }
   box.innerHTML = loading(60); box.scrollIntoView({ behavior: 'smooth', block: 'start' });
   let r, ramos = []; try { [r, ramos] = await Promise.all([api('/api/marketing/painel-diario'), api('/api/marketing/ramos').catch(() => [])]); } catch (e) { box.innerHTML = erro(e.message); return; }
-  const c = r.config, e = r.estado || {}, nomes = { ouro: 'Ouro e azul', verde: 'Verde e dourado', vinho: 'Vinho e dourado', roxo: 'Roxo e rosa', ciano: 'Azul e ciano', laranja: 'Grafite e laranja', claro: 'Claro azul', claroVerde: 'Claro verde', claroRosa: 'Claro rosa', claroRoxo: 'Claro roxo', claroLaranja: 'Claro laranja' };
+  const c = r.config, e = r.estado || {}, nomes = Object.fromEntries(Object.entries(MKT_CORES_PAINEL).map(([k, v]) => [k, v.nome])), nomes0 = { ouro: 'Ouro e azul', verde: 'Verde e dourado', vinho: 'Vinho e dourado', roxo: 'Roxo e rosa', ciano: 'Azul e ciano', laranja: 'Grafite e laranja', claro: 'Claro azul', claroVerde: 'Claro verde', claroRosa: 'Claro rosa', claroRoxo: 'Claro roxo', claroLaranja: 'Claro laranja' };
   const ult = e.dia ? (e.ok ? `<span class="text-success"><i class="bi bi-check-circle-fill"></i> Último post: ${esc(e.dia.split('-').reverse().join('/'))} às ${esc(String(e.em || '').slice(11, 16))}${e.cor ? ` (cor ${esc(nomes[e.cor] || e.cor)})` : ''}</span>` : `<span class="text-danger"><i class="bi bi-x-circle-fill"></i> ${esc(e.dia.split('-').reverse().join('/'))}: não publicou (${esc(e.erro || 'erro')}) · tentativa ${e.tentativas || 1} de 3</span>`) : '<span class="text-muted">Ainda não publicou nenhum.</span>';
   box.innerHTML = `<form id="mktDiarioForm" class="row g-2">
     <div class="col-12 d-flex flex-wrap align-items-center gap-3"><div class="fw-semibold fs-6"><i class="bi bi-calendar-check"></i> Postagem diária do painel</div>
@@ -5867,7 +5902,8 @@ async function mktDiario() {
     <div class="col-6 col-md-2"><label class="small text-muted">Hora (Brasília)</label><input class="form-control form-control-sm" type="time" name="hora" value="${esc(c.hora)}" required></div>
     <div class="col-6 col-md-2"><label class="small text-muted">Formato</label><select class="form-select form-select-sm" name="formato">${[['feed', 'Feed (4:5)'], ['quadrado', 'Quadrado'], ['story', 'Story'], ['tiktok', 'TikTok (9:16)']].map(([k, t]) => `<option value="${k}" ${k === c.formato ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="col-12 col-md-4"><label class="small text-muted">Cor do painel</label><select class="form-select form-select-sm" name="corPainel">${r.cores.map((k) => `<option value="${k}" ${k === c.corPainel ? 'selected' : ''}>${esc(nomes[k] || k)}</option>`).join('')}</select>
-      <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="dRot" name="rotacionar" ${c.rotacionar ? 'checked' : ''}><label class="form-check-label small" for="dRot">Trocar de cor a cada dia</label></div></div>
+      <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="dRot" name="rotacionar" ${c.rotacionar ? 'checked' : ''}><label class="form-check-label small" for="dRot">Trocar de cor e de estilo a cada dia</label></div></div>
+    <div class="col-12 col-md-4"><label class="small text-muted">Estilo da lista</label><select class="form-select form-select-sm" name="estilo">${[['cartoes', 'Cartões'], ['destaque', 'Destaque + lista'], ['ranking', 'Ranking']].map(([k, t]) => `<option value="${k}" ${k === (c.estilo || 'cartoes') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="col-12 col-md-4"><label class="small text-muted">Publicar em</label><div class="d-flex gap-3 pt-1"><div class="form-check"><input class="form-check-input" type="checkbox" id="dIg" name="instagram" ${c.instagram ? 'checked' : ''}><label class="form-check-label" for="dIg">Instagram</label></div><div class="form-check"><input class="form-check-input" type="checkbox" id="dFb" name="facebook" ${c.facebook ? 'checked' : ''}><label class="form-check-label" for="dFb">Facebook</label></div></div>
       <div class="form-check"><input class="form-check-input" type="checkbox" id="dUt" name="diasUteis" ${c.diasUteis ? 'checked' : ''}><label class="form-check-label small" for="dUt">Só de segunda a sexta</label></div></div>
     <div class="col-6 col-md-3"><label class="small text-muted">Ramo</label><select class="form-select form-select-sm" name="ramo"><option value="">Todos os ramos</option>${ramos.map((x) => `<option value="${x.id}" ${String(x.id) === String(c.ramo) ? 'selected' : ''}>${esc(x.rotulo)}</option>`).join('')}</select></div>
