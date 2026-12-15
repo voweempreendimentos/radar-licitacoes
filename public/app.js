@@ -762,6 +762,53 @@ function mktDesenhar(cv, o, t) {
       y += h + 12;
     }
   };
+  // modelos de oferta: marca de "ok", linha do tempo, grade de itens e escudo
+  const marca = (cx, cy, r) => { ctx.fillStyle = T.destaque; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.save(); ctx.strokeStyle = T.tagTexto; ctx.lineWidth = r * 0.28; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(cx - r * 0.42, cy + r * 0.02); ctx.lineTo(cx - r * 0.1, cy + r * 0.34); ctx.lineTo(cx + r * 0.44, cy - r * 0.32); ctx.stroke(); ctx.restore(); };
+  const linhasCheck = (lista, tam, peso = 700, cor = T.texto) => {
+    for (const txt of lista) {
+      fonte(peso, tam); const ls = mktLinhas(ctx, txt, LW - 150, 4), h = ls.length * (tam + 10) + 46;
+      if (y + h > limite + 40) break;
+      entra(() => { ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 24); ctx.fill(); marca(P + 28 + 32, y + h / 2, 32); fonte(peso, tam); ls.forEach((l, k) => texto(l, P + 28 + 64 + 24, y + 23 + tam + k * (tam + 10) - 2, cor)); });
+      y += h + 16;
+    }
+  };
+  const passos = (lista) => { // linha do tempo: círculos numerados ligados por uma linha
+    const h = story ? 178 : 146, r = 42, cx = P + r + 6;
+    for (const [k, txt] of lista.entries()) {
+      if (y + h > limite + 40) break;
+      entra(() => {
+        const cy = y + h / 2 - 6;
+        if (k < lista.length - 1) { ctx.save(); ctx.fillStyle = T.destaque; ctx.globalAlpha *= 0.45; ctx.fillRect(cx - 3, cy, 6, h); ctx.restore(); }
+        ctx.fillStyle = T.fundo[0]; ctx.beginPath(); ctx.arc(cx, cy, r + 8, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = T.destaque; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        fonte(800, 46); ctx.textAlign = 'center'; texto(String(k + 1), cx, cy + 16, T.tagTexto); ctx.textAlign = 'left';
+        fonte(700, story ? 46 : 41); const ls = mktLinhas(ctx, txt, LW - r * 2 - 60, 3); let yy = cy - (ls.length - 1) * 25 + 15;
+        for (const l of ls) { texto(l, P + r * 2 + 40, yy, T.texto); yy += 52; }
+      });
+      y += h;
+    }
+  };
+  const grade = (lista) => { // 2 colunas de cartões com ok
+    const gw = (LW - 18) / 2, h = story ? 320 : 250, tam = story ? 36 : 31;
+    for (let k = 0; k < lista.length; k += 2) {
+      if (y + h > limite + 40) break;
+      entra(() => {
+        for (const j of [0, 1]) {
+          const txt = lista[k + j]; if (!txt) continue;
+          const x = P + j * (gw + 18); ctx.fillStyle = T.cartao; mktRet(ctx, x, y, gw, h, 28); ctx.fill();
+          marca(x + 24 + 34, y + 24 + 34, 34); fonte(700, tam); mktLinhas(ctx, txt, gw - 48, 4).forEach((l, n) => texto(l, x + 24, y + 24 + 68 + 22 + tam + n * (tam + 8), T.texto));
+        }
+      });
+      y += h + 18;
+    }
+  };
+  const escudo = (x, yy, w) => {
+    const h = w * 1.15; ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 22; ctx.fillStyle = T.destaque; ctx.beginPath();
+    ctx.moveTo(x + w / 2, yy); ctx.bezierCurveTo(x + w * 0.75, yy + h * 0.1, x + w * 0.92, yy + h * 0.12, x + w, yy + h * 0.14); ctx.lineTo(x + w, yy + h * 0.5);
+    ctx.bezierCurveTo(x + w, yy + h * 0.78, x + w * 0.7, yy + h * 0.93, x + w / 2, yy + h); ctx.bezierCurveTo(x + w * 0.3, yy + h * 0.93, x, yy + h * 0.78, x, yy + h * 0.5);
+    ctx.lineTo(x, yy + h * 0.14); ctx.bezierCurveTo(x + w * 0.08, yy + h * 0.12, x + w * 0.25, yy + h * 0.1, x + w / 2, yy); ctx.fill(); ctx.restore();
+    ctx.save(); ctx.strokeStyle = T.tagTexto; ctx.lineWidth = w * 0.09; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(x + w * 0.27, yy + h * 0.5); ctx.lineTo(x + w * 0.45, yy + h * 0.66); ctx.lineTo(x + w * 0.74, yy + h * 0.34); ctx.stroke(); ctx.restore();
+  };
   const D = o.dados || {}, onde = D.uf ? `em ${D.uf}` : 'no Brasil';
   if (o.modelo === 'semana') {
     tag(o.titulo || 'OPORTUNIDADES ABERTAS');
@@ -814,26 +861,15 @@ function mktDesenhar(cv, o, t) {
     if ((D.exemplos || []).length) { bloco('As maiores agora', 800, 34, T.suave, 1); y += 8; cartoes((D.exemplos || []).slice(0, 4), (x) => [mktCidade(x), x.encerramento ? `propostas até ${mktDia(x.encerramento)}` : ''].filter(Boolean).join('  ·  '), 'lista'); }
   } else if (o.modelo === 'reajuste') {
     tag(o.titulo || 'CONTRATO PÚBLICO');
-    bloco('Sua empresa tem contrato com o governo há mais de 1 ano?', 800, story ? 84 : 72, T.texto, 4, 1.12);
-    y += 40; bloco('Pode haver um reajuste parado — e esse pedido tem prazo.', 700, 46, T.destaque, 3);
-    y += 30; bloco('Muita empresa nem sabe que pode pedir. Analisamos o seu contrato e, se houver direito, cuidamos do pedido junto ao órgão.', 500, 36, T.suave, 5, 1.3);
+    bloco('Sua empresa tem contrato com o governo há mais de 1 ano?', 800, story ? 78 : 66, T.texto, 4, 1.12);
+    y += 28;
+    entra(() => { // aviso de prazo em cartão na cor de destaque
+      fonte(800, story ? 52 : 46); const ls = mktLinhas(ctx, 'Pode haver um reajuste parado — e esse pedido tem prazo.', LW - 72, 4), h = ls.length * (story ? 60 : 54) + 56;
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 22; ctx.fillStyle = T.destaque; mktRet(ctx, P, y, LW, h, 32); ctx.fill(); ctx.restore();
+      fonte(800, story ? 52 : 46); ls.forEach((l, k) => texto(l, P + 36, y + 28 + (k + 1) * (story ? 60 : 54) - 10, T.tagTexto)); y += h + 24;
+    });
+    linhasCheck(['Muita empresa nem sabe que pode pedir.', 'Analisamos o seu contrato e, se houver direito, cuidamos do pedido junto ao órgão.'], story ? 36 : 32, 600);
   }
-  // lista numerada em cartões (modelos de oferta)
-  const passos = (lista) => {
-    const h = story ? 150 : 128;
-    for (const [k, txt] of lista.entries()) {
-      if (y + h > limite + 40) break;
-      entra(() => {
-        ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 24); ctx.fill();
-        const r = 38, cx = P + 28 + r, cy = y + h / 2;
-        ctx.fillStyle = T.destaque; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-        fonte(800, 42); ctx.textAlign = 'center'; texto(String(k + 1), cx, cy + 15, T.tagTexto); ctx.textAlign = 'left';
-        fonte(700, story ? 44 : 40); const ls = mktLinhas(ctx, txt, LW - 150 - 24, 2); let yy = cy - (ls.length - 1) * 24 + 14;
-        for (const l of ls) { texto(l, P + 28 + r * 2 + 28, yy, T.texto); yy += 50; }
-      });
-      y += h + 18;
-    }
-  };
   if (o.modelo === 'pergunta') {
     tag(o.titulo || 'VOCÊ SABIA?');
     entra(() => { ctx.save(); ctx.globalAlpha = 0.10; ctx.fillStyle = T.destaque; ctx.font = `800 ${story ? 900 : 640}px ${F}`; ctx.textAlign = 'right'; ctx.fillText('?', W - 20, y + (story ? 760 : 520)); ctx.restore(); });
@@ -849,12 +885,12 @@ function mktDesenhar(cv, o, t) {
   } else if (o.modelo === 'tudo') {
     tag(o.titulo || 'CUIDAMOS DE TUDO');
     bloco('Você só se preocupa em entregar.', 800, story ? 78 : 66, T.texto, 3, 1.12); y += 36;
-    passos(['Cadastro no SICAF e nas plataformas de compras', 'Documentação de habilitação', 'Busca das licitações certas para o seu ramo', 'Proposta e disputa de cada uma']);
+    grade(['Cadastro no SICAF e nas plataformas de compras', 'Documentação de habilitação', 'Busca das licitações certas para o seu ramo', 'Proposta e disputa de cada uma']);
   } else if (o.modelo === 'risco') {
     tag(o.titulo || 'SEM RISCO');
-    bloco('Só cobramos se a sua empresa vencer.', 800, story ? 92 : 78, T.texto, 4, 1.12);
-    y += 36; bloco('Preparamos a sua empresa, disputamos junto e você só paga quando vencer a primeira licitação.', 500, 40, T.suave, 5, 1.3);
-    y += 30; bloco('Se o órgão pedir qualquer correção, ajustamos sem custo.', 700, 42, T.destaque, 3);
+    const ew = story ? 230 : 190;
+    entra(() => { escudo(P, y, ew); fonte(800, story ? 74 : 62); const ls = mktLinhas(ctx, 'Só cobramos se a sua empresa vencer.', LW - ew - 40, 5); ls.forEach((l, k) => texto(l, P + ew + 40, y + 70 + k * (story ? 82 : 70), T.texto)); y += ew * 1.15 + 40; });
+    linhasCheck(['Preparamos a sua empresa, disputamos junto e você só paga quando vencer a primeira licitação.', 'Se o órgão pedir qualquer correção, ajustamos sem custo.'], story ? 38 : 34, 600);
   }
   rodape();
   return seq;
