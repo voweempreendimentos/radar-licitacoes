@@ -765,10 +765,20 @@ function mktDesenhar(cv, o, t) {
   const D = o.dados || {}, onde = D.uf ? `em ${D.uf}` : 'no Brasil';
   if (o.modelo === 'semana') {
     tag(o.titulo || 'OPORTUNIDADES ABERTAS');
-    const big = dens === 'normal' ? (story ? 220 : 190) : (story ? 170 : 130);
-    entra((e) => { fonte(800, big); y += big * 0.85; texto(fmtNum(Math.round((D.total || 0) * e)), P, y, T.destaque); y += 24; });
-    bloco(`licitações abertas para ${D.rotulo} ${onde}`, 700, dens === 'normal' ? 50 : 40, T.texto, dens === 'normal' ? 3 : 2);
-    y += dens === 'normal' ? 18 : 8; bloco([D.valorTotal ? `${mktValor(D.valorTotal)} em disputa` : '', D.fechamSemana ? `${fmtNum(D.fechamSemana)} fecham em ${D.dias} dias` : ''].filter(Boolean).join('  ·  '), 600, 34, T.suave, 2);
+    // cartão-capa na cor de destaque com o total; abaixo, duas pastilhas (valor em disputa e as que fecham logo)
+    const hh = dens === 'normal' ? (story ? 340 : 256) : (story ? 270 : 206);
+    entra((e) => {
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 24; ctx.fillStyle = T.destaque; mktRet(ctx, P, y, LW, hh, 36); ctx.fill(); ctx.restore();
+      const n = fmtNum(D.total || 0), z = cabe(n, 800, story ? 200 : 156, LW - 70, 60); texto(fmtNum(Math.round((D.total || 0) * e)), P + 36, y + 30 + z * 0.88, T.tagTexto);
+      fonte(700, story ? 40 : 34); mktLinhas(ctx, mktSemRamos(`licitações abertas para ${D.rotulo} ${onde}`), LW - 72, 2).forEach((l, k, a) => texto(l, P + 36, y + hh - 28 - (a.length - 1 - k) * (story ? 46 : 40), T.tagTexto));
+      y += hh + 16;
+    });
+    const chips = [D.valorTotal && [mktValor(D.valorTotal), 'em disputa'], D.fechamSemana && [fmtNum(D.fechamSemana), `fecham em ${D.dias} dias`]].filter(Boolean);
+    if (chips.length) entra(() => {
+      const w = (LW - (chips.length - 1) * 14) / chips.length, h = story ? 128 : 112;
+      chips.forEach(([v, r], k) => { const x = P + k * (w + 14); ctx.fillStyle = T.cartao; mktRet(ctx, x, y, w, h, 24); ctx.fill(); cabe(v, 800, story ? 48 : 42, w - 40, 26); texto(v, x + 22, y + h * 0.50, T.destaque); fonte(600, 25); texto(r, x + 22, y + h - 24, T.suave); });
+      y += h + (dens === 'normal' ? 30 : 18);
+    });
     y += dens === 'normal' ? 40 : 24; cartoes(D.exemplos || [], (x) => [mktCidade(x), x.encerramento ? `propostas até ${mktDia(x.encerramento)}` : ''].filter(Boolean).join('  ·  '));
   } else if (o.modelo === 'destaque') {
     const x = o.lic || {};
@@ -826,9 +836,12 @@ function mktDesenhar(cv, o, t) {
   };
   if (o.modelo === 'pergunta') {
     tag(o.titulo || 'VOCÊ SABIA?');
-    bloco(`O governo tem ${fmtNum(D.total || 0)} licitações abertas para ${D.rotulo} ${onde}.`, 800, story ? 84 : 72, T.texto, 5, 1.12);
-    if (D.valorTotal) { y += 30; bloco(`${mktValor(D.valorTotal)} em disputa.`, 800, 64, T.destaque, 2); }
-    y += 30; bloco('A sua empresa está disputando alguma?', 700, 52, T.suave, 3);
+    entra(() => { ctx.save(); ctx.globalAlpha = 0.10; ctx.fillStyle = T.destaque; ctx.font = `800 ${story ? 900 : 640}px ${F}`; ctx.textAlign = 'right'; ctx.fillText('?', W - 20, y + (story ? 760 : 520)); ctx.restore(); });
+    bloco('O governo tem', 700, 46, T.suave, 1);
+    entra((e) => { const n = fmtNum(D.total || 0), z = cabe(n, 800, story ? 230 : 190, LW, 90); y += z * 0.95; texto(fmtNum(Math.round((D.total || 0) * e)), P, y, T.destaque); y += 12; });
+    bloco(mktSemRamos(`licitações abertas para ${D.rotulo} ${onde}`), 800, story ? 66 : 56, T.texto, 3, 1.14);
+    if (D.valorTotal) entra(() => { y += 22; fonte(800, 40); const t2 = `${mktValor(D.valorTotal)} em disputa`, w = ctx.measureText(t2).width + 56; ctx.fillStyle = T.tag; mktRet(ctx, P, y, w, 70, 35); ctx.fill(); texto(t2, P + 28, y + 49, T.tagTexto); y += 70 + 40; });
+    entra(() => { fonte(800, story ? 56 : 50); const ls = mktLinhas(ctx, 'A sua empresa está disputando alguma?', LW - 70, 3), h = ls.length * (story ? 64 : 58) + 50; ctx.fillStyle = T.cartao; mktRet(ctx, P, y, LW, h, 28); ctx.fill(); ctx.fillStyle = T.destaque; mktRet(ctx, P, y, 12, h, 6); ctx.fill(); ls.forEach((l, k) => texto(l, P + 40, y + 24 + (k + 1) * (story ? 64 : 58) - 12, T.texto)); y += h + 20; });
   } else if (o.modelo === 'passos') {
     tag(o.titulo || 'COMO FUNCIONA');
     bloco('Vender para o governo em 3 passos', 800, story ? 78 : 66, T.texto, 3, 1.12); y += 36;
