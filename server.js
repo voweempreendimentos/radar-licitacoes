@@ -220,6 +220,14 @@ app.get('/api/compra/:cnpj/:ano/:seq/arquivos', wrap(async (req, res) => {
   res.json(await pncp.arquivos(req.params.cnpj, req.params.ano, req.params.seq));
 }));
 
+app.get('/api/compra/:cnpj/:ano/:seq/analise-edital', auth.exigirLogin, wrap(async (req, res) => {
+  if (!okId(req.params)) return res.status(400).json({ erro: 'Parâmetros inválidos' });
+  const ae = await import('./lib/analise-edital.js');
+  const valor = Number(req.query.valor) || null;
+  const a = await ae.analisarCompra(req.params.cnpj, req.params.ano, req.params.seq, { forcar: req.query.refazer === '1', valorEstimado: valor });
+  res.json({ ...a, texto: req.query.texto === '1' ? ae.resumoTexto(a, String(req.query.titulo || '').slice(0, 120)) : undefined });
+}));
+
 /* ---------- Conta ---------- */
 app.get('/api/me', (req, res) => res.json(auth.usuarioPublico(req.usuario)));
 app.post('/api/cadastro', auth.limitarTentativas, erro400((req, res) => {

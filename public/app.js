@@ -208,6 +208,38 @@ const buscaFornecedores = (descricao, cidade, uf) => {
     <div class="mt-1 d-flex flex-wrap gap-1">${links.map(([t, u]) => `<a class="btn btn-sm btn-outline-secondary py-0" href="${esc(u)}" ${u.startsWith('http') ? 'target="_blank" rel="noopener"' : ''}>${t}</a>`).join('')}</div>
     <div class="text-muted mt-1">Busca por: <b>${esc(termo)}</b></div></details>`;
 };
+
+/** Análise do edital: lê o edital publicado no PNCP e destaca prazos, garantias, exigências e pontos de atenção */
+async function analisarEdital(it, btn, refazer = false) {
+  const alvo = $('#detAnalise');
+  if (!USUARIO) { alvo.innerHTML = erro('Entre na sua conta para analisar o edital.'); return; }
+  btn.disabled = true;
+  alvo.innerHTML = `<div class="alert alert-light border small mt-3"><span class="spinner-border spinner-border-sm"></span> Baixando e lendo o edital… (pode levar até 1 minuto em editais grandes)</div>`;
+  try {
+    const q = new URLSearchParams({ valor: it.valor || '', titulo: `${it.titulo} — ${it.orgao}`, texto: '1' });
+    if (refazer) q.set('refazer', '1');
+    const a = await api(`/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}/analise-edital?${q}`);
+    const cor = { alto: 'danger', medio: 'warning', baixo: 'secondary' }, rot = { alto: 'Atenção', medio: 'Confira', baixo: 'Nota' };
+    const dica = (t) => (t ? ` title="${esc(t)}"` : '');
+    const bloco = (titulo, lista) => !lista?.length ? '' : `<h6 class="small fw-semibold mt-3 mb-2" style="color:var(--ink)">${titulo}</h6>
+      <div class="row g-2">${lista.map((x) => Array.isArray(x.valor)
+        ? `<div class="col-12"><div class="small text-muted">${esc(x.rotulo)}</div><div>${x.valor.map((d) => `<span class="badge text-bg-light border me-1 mb-1">${esc(d)}</span>`).join('')}</div></div>`
+        : `<div class="col-6 col-md-4"${dica(x.trecho)}><div class="small text-muted">${esc(x.rotulo)}</div><div class="fw-medium" style="color:var(--ink)">${esc(x.valor)}</div></div>`).join('')}</div>`;
+    alvo.innerHTML = `<div class="card mt-3"><div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h6 class="section-title m-0"><i class="bi bi-stars"></i> Análise do edital</h6>
+        <div class="d-flex gap-2"><button class="btn btn-sm btn-outline-success" id="btnAnZap"><i class="bi bi-clipboard"></i> Copiar resumo</button>
+        <button class="btn btn-sm btn-ghost" id="btnAnRefazer"><i class="bi bi-arrow-repeat"></i> Refazer</button></div></div>
+      <div class="small text-muted mb-2">Leitura automática de ${esc((a.arquivos || []).join(', ') || 'edital')}. Passe o mouse sobre um dado para ver o trecho do edital; confira sempre no documento antes de decidir.</div>
+      ${a.alertas?.length ? `<h6 class="small fw-semibold mb-2" style="color:var(--ink)">Pontos de atenção</h6>${a.alertas.map((x) => `<div class="alert alert-${cor[x.nivel]} py-2 small mb-2"${dica(x.trecho)}><strong>${rot[x.nivel]}: ${esc(x.titulo)}.</strong> ${esc(x.detalhe)}</div>`).join('')}` : ''}
+      ${bloco('Resumo', a.resumo)}${bloco('Prazos', a.prazos)}${bloco('Garantias', a.garantias)}${bloco('Participação', a.participacao)}${bloco('Documentos de habilitação', a.habilitacao)}${bloco('Qualificação técnica', a.tecnica)}${bloco('Qualificação econômico-financeira', a.financeira)}
+    </div></div>`;
+    $('#btnAnRefazer').onclick = (e) => { e.currentTarget.disabled = true; analisarEdital(it, btn, true); };
+    $('#btnAnZap').onclick = async (e) => { try { await navigator.clipboard.writeText(a.texto || ''); e.currentTarget.innerHTML = '<i class="bi bi-check2"></i> Copiado'; } catch { prompt('Copie o resumo:', a.texto || ''); } };
+  } catch (e) { alvo.innerHTML = erro(e.message); }
+  btn.disabled = false;
+}
+
 async function abrirDetalhe(it, { resumo = false } = {}) {
   $('#detTitulo').textContent = `${it.titulo} — ${it.orgao}`;
   const info = [
@@ -225,10 +257,12 @@ async function abrirDetalhe(it, { resumo = false } = {}) {
       <button class="btn btn-outline-primary btn-sm" id="btnOrcar"><i class="bi bi-clipboard-data"></i> Montar orçamento (obra)</button>
       <button class="btn btn-outline-primary btn-sm" id="btnProdutos"><i class="bi bi-box-seam"></i> Calcular preço (produtos)</button>
       <button class="btn btn-outline-primary btn-sm" id="btnPrecificar"><i class="bi bi-calculator"></i> Precificar lances</button>
+      <button class="btn btn-outline-primary btn-sm" id="btnAnalise"><i class="bi bi-stars"></i> Analisar edital</button>
       <button class="btn btn-outline-success btn-sm" id="btnZap" disabled><i class="bi bi-whatsapp"></i> Resumo no WhatsApp</button>
     </div>
     <div id="detCliente" class="mt-2"></div>
     <div id="detZap"></div>
+    <div id="detAnalise"></div>
     <h6 class="section-title">Documentos e edital</h6><div id="detArq">${loading(40)}</div>
     <h6 class="section-title">Itens</h6><div id="detItens">${loading(80)}</div>`;
   bootstrap.Modal.getOrCreateInstance('#detalheModal').show();
@@ -236,6 +270,7 @@ async function abrirDetalhe(it, { resumo = false } = {}) {
   $('#btnOrcar').addEventListener('click', (e) => { e.target.disabled = true; criarOrcamentoDeLicitacao(it); });
   $('#btnProdutos').addEventListener('click', (e) => { e.target.disabled = true; criarPrecosDeLicitacao(it); });
   if (USUARIO) montarDetCliente(it);
+  $('#btnAnalise').addEventListener('click', (e) => analisarEdital(it, e.currentTarget));
 
   const base = `/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}`;
   api(`${base}/arquivos`).then((arqs) => {
