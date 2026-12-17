@@ -1709,7 +1709,7 @@ async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine fi
           <select class="form-select" name="emItens" style="max-width:118px" title="Onde procurar"><option value="">no objeto</option><option value="1" ${p.emItens ? 'selected' : ''}>nos itens</option></select></div></div>
         <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(ufMap, p.uf, 'Todos os estados')}</select></div>
         <div class="col-6 col-lg-3"><select class="form-select" name="municipio" disabled><option value="">Todos os municípios</option></select></div>
-        <div class="col-6 col-lg-3"><select class="form-select" name="modalidade">${opts(META.modalidades, p.modalidade, 'Todas as modalidades')}</select></div>
+        <div class="col-6 col-lg-3"><select class="form-select" name="modalidade">${atalho === 'dispensas' ? opts({ 8: 'Só dispensa', 9: 'Só inexigibilidade' }, p.modalidade, 'Dispensa e inexigibilidade') : opts(META.modalidades, p.modalidade, 'Todas as modalidades')}</select></div>
         <div class="col-6 col-lg-2"><select class="form-select" name="status">${opts({ recebendo_proposta: 'Abertas', encerradas: 'Encerradas', todos: 'Todas' }, p.status, 'Abertas').replace('<option value="">Abertas</option>', '')}</select></div>
         <div class="col-6 col-lg-2 so-abertas"><input class="form-control" name="valorMin" type="number" min="0" step="1000" value="${esc(p.valorMin)}" placeholder="Valor mín. R$"></div>
         <div class="col-6 col-lg-2 so-abertas"><input class="form-control" name="valorMax" type="number" min="0" step="1000" value="${esc(p.valorMax)}" placeholder="Valor máx. R$"></div>
@@ -1736,11 +1736,11 @@ async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine fi
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = Object.fromEntries(new FormData(form));
-    location.hash = 'busca?' + new URLSearchParams(Object.entries(fd).filter(([, v]) => v));
+    location.hash = `${atalho === 'dispensas' ? 'dispensas' : 'busca'}?` + new URLSearchParams(Object.entries(fd).filter(([, v]) => v));
   });
   $('#verMercado').href = '#mercado?' + new URLSearchParams({ termo: p.q, uf: p.uf });
   $('#verMercado').classList.toggle('d-none', !p.q);
-  $('#criarAlerta').href = '#alertas?' + new URLSearchParams({ q: p.q, uf: p.uf, modalidade: p.modalidade, valorMin: p.valorMin, valorMax: p.valorMax });
+  $('#criarAlerta').href = '#alertas?' + new URLSearchParams({ q: p.q, uf: p.uf, modalidade: p.modalidade === 'direta' ? '' : p.modalidade, valorMin: p.valorMin, valorMax: p.valorMax });
 
   const viva = paginaViva();
   try {
@@ -1759,6 +1759,10 @@ async function pgBusca(params, titulo = 'Buscar licitações', sub = 'Combine fi
 
 function pgVencendo(params) {
   return pgBusca({ encerraAte: hojeISO(), ordenacao: 'encerramento', ...params }, 'Vencendo hoje', 'Propostas que fecham hoje, em ordem de horário.', 'vencendo');
+}
+
+function pgDispensas(params) {
+  return pgBusca({ ...params, modalidade: params.modalidade || 'direta' }, 'Dispensas e contratação direta', 'Só dispensas e inexigibilidades: compras diretas, sem pregão, com disputa menor. Boas para pequenas empresas.', 'dispensas');
 }
 
 function pgPerto(params) {
@@ -6095,7 +6099,7 @@ async function mktDiario() {
 }
 
 const rotas = {
-  painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, vencendo: pgVencendo,
+  painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, dispensas: pgDispensas, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
   conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, marketing: pgMarketing, importacao: pgImportacao, caronas: pgCaronas, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };

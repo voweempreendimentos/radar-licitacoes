@@ -177,6 +177,12 @@ app.get('/api/busca', wrap(async (req, res) => {
     return res.json(lic.buscarLocal({ q, uf, modalidade, ibge: municipio, ordenacao, pagina, tamPagina: tam, valorMin, valorMax, encerraAte }));
   }
   try {
+    if (modalidade === 'direta') { // dispensa + inexigibilidade: duas consultas juntas
+      const opc = { retries: 4 }, base = { q, uf, municipio, status, ordenacao: ['-data', 'data', 'relevancia'].includes(ordenacao) ? ordenacao : '-data', pagina, tamPagina: tam };
+      const [a, b] = await Promise.all([pncp.buscar({ ...base, modalidade: 8 }, opc), pncp.buscar({ ...base, modalidade: 9 }, opc)]);
+      const items = [...a.items, ...b.items].sort((x, y) => (base.ordenacao === 'data' ? 1 : -1) * String(x.publicacao || '').localeCompare(String(y.publicacao || ''))).slice(0, Number(tam) || 20);
+      return res.json({ ...a, items, total: (a.total || 0) + (b.total || 0), fonte: 'pncp' });
+    }
     const r = await pncp.buscar({ q, uf, modalidade, municipio, status, ordenacao: ['-data', 'data', 'relevancia'].includes(ordenacao) ? ordenacao : '-data', pagina, tamPagina: tam }, { retries: 4 });
     res.json({ ...r, fonte: 'pncp' });
   } catch (err) {
