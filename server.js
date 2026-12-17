@@ -53,6 +53,8 @@ app.get('/.well-known/assetlinks.json', (req, res) => res.json([{ relation: ['de
 app.use(express.static('public'));
 // imagens/vídeos dos posts agendados: endereço público (nome aleatório) para a Meta baixar na hora de publicar
 app.get('/midia/:arquivo', (req, res) => {
+  const v = tiktok.verificacao(); // o TikTok pede o arquivo de verificação dentro de /midia/
+  if (v && req.params.arquivo === v.nome) return res.type('text/plain').send(v.conteudo);
   const c = marketing.caminhoMidia(req.params.arquivo);
   if (!c) return res.status(404).end();
   res.sendFile(c, { maxAge: '1h', headers: { 'Content-Type': c.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg' } }, (e) => { if (e && !res.headersSent) res.status(404).end(); });
