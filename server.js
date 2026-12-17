@@ -411,6 +411,7 @@ app.delete('/api/sinapi/bases', auth.exigirAdmin, (req, res) => {
 
 /* ---------- Análise de mercado ---------- */
 app.post('/api/mercado', auth.exigirLogin, auth.limitarPedidos(30, 60), erroStatus((req, res) => res.status(202).json(mercado.iniciar(req.usuario.id, req.body || {}))));
+app.get('/api/mercado/minhas', auth.exigirLogin, (req, res) => res.json(mercado.minhasGrandes(req.usuario.id)));
 app.get('/api/mercado/mais-comprados', auth.exigirLogin, async (req, res) => {
   try { res.json(await mercado.maisComprados({ uf: String(req.query.uf || ''), ordem: String(req.query.ordem || '') })); }
   catch (e) { res.status(e.status || 500).json({ erro: e.message }); }

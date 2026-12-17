@@ -2618,6 +2618,16 @@ async function pgLance(params) {
 
 /* ---------- Análise de mercado ---------- */
 let mercadoTimer;
+/** Análises grandes rodam no servidor: aqui o usuário vê o andamento e volta ao resultado depois */
+async function mostrarGrandes() {
+  const lista = await api('/api/mercado/minhas').catch(() => []);
+  if (!lista.length || !$('#avisoGrandes') && !view.querySelector('#corpo')) return;
+  let box = $('#avisoGrandes');
+  if (!box) { box = document.createElement('div'); box.id = 'avisoGrandes'; view.querySelector('#corpo').before(box); }
+  const link = (j) => '#mercado?' + new URLSearchParams(Object.fromEntries(Object.entries({ aba: j.params.tipo === 'desertas' ? 'desertas' : 'produto', buscar: '1', termo: j.params.termo, uf: j.params.uf, amostra: j.params.amostra, municipio: j.params.municipio, orgao: j.params.orgao, vencedor: j.params.vencedor, de: j.params.de, ate: j.params.ate }).filter(([, v]) => v)));
+  box.innerHTML = `<div class="alert alert-info small py-2">${lista.map((j) => `<div><i class="bi bi-hourglass-split"></i> <b>${esc(j.params.termo || 'Desertas')}</b> (${fmtNum(j.params.amostra)} licitações): ${j.status === 'pronto' ? `<b>pronta</b> — <a href="${esc(link(j))}">abrir resultado</a>` : `em andamento — ${esc(j.etapa)}${j.licitacoes ? ` (${j.lidas}/${j.licitacoes})` : ''} · <a href="${esc(link(j))}">acompanhar</a>`}</div>`).join('')}</div>`;
+  if (lista.some((j) => j.status === 'rodando')) setTimeout(() => { if (location.hash.startsWith('#mercado') && $('#avisoGrandes')) mostrarGrandes(); }, 8000);
+}
 async function pgMercado(params) {
   clearTimeout(mercadoTimer);
   const aba = ['produto', 'comprados', 'desertas'].includes(params.aba) ? params.aba : 'produto';
@@ -2627,6 +2637,7 @@ async function pgMercado(params) {
         .map(([k, ic, t]) => `<li class="nav-item"><a class="nav-link ${k === aba ? 'active' : ''}" href="#mercado?aba=${k}${params.uf ? `&uf=${esc(params.uf)}` : ''}"><i class="bi ${ic}"></i> ${t}</a></li>`).join('')}
     </ul><div id="corpo"></div>`;
   if (!USUARIO) { $('#corpo').innerHTML = pedirLogin('Entre para fazer análises de mercado.'); return; }
+  mostrarGrandes();
   if (aba === 'comprados') return abaMaisComprados(params);
   if (aba === 'desertas') return abaDesertas(params);
   const ufMap = Object.fromEntries(META.ufs.map((u) => [u, u]));
@@ -2635,7 +2646,7 @@ async function pgMercado(params) {
         <div class="col-lg-4"><input class="form-control" name="termo" required maxlength="120" value="${esc(params.termo || '')}" placeholder="Produto ou serviço (ex.: papel A4, cartucho HP 664, merenda)"></div>
         <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(ufMap, params.uf, 'Todo o Brasil')}</select></div>
         <div class="col-6 col-lg-2"><select class="form-select" name="ano" title="Analisar todas as compras de um ano (usa o histórico de preços da nossa base)">${(() => { const a = new Date().getFullYear(), sel = (/^(\d{4})-01-01$/.exec(params.de || '') || [])[1] === (/^(\d{4})-12-31$/.exec(params.ate || '') || [])[1] ? (/^(\d{4})-01-01$/.exec(params.de || '') || [])[1] : ''; return `<option value="">Últimas licitações</option>${Array.from({ length: 2 }, (_, i) => a - i).map((y) => `<option value="${y}" ${String(y) === sel ? 'selected' : ''}>Ano de ${y}${y === a ? ' (até hoje)' : ''}</option>`).join('')}`; })()}</select></div>
-        <div class="col-6 col-lg-2"><select class="form-select" name="amostra" title="Quantas licitações encerradas analisar (sem ano escolhido)">${opts({ 40: '40 licitações', 80: '80 licitações', 150: '150 licitações', 300: '300 licitações', 500: '500 licitações (mais lento)' }, params.amostra || '40', '').replace('<option value=""></option>', '')}</select></div>
+        <div class="col-6 col-lg-2"><select class="form-select" name="amostra" title="Quantas licitações encerradas analisar (sem ano escolhido)">${opts({ 40: '40 licitações', 80: '80 licitações', 150: '150 licitações', 300: '300 licitações', 500: '500 licitações (mais lento)', 1000: '1.000 (segundo plano)', 2000: '2.000 (segundo plano)' }, params.amostra || '40', '').replace('<option value=""></option>', '')}</select></div>
         <div class="col-lg-2 d-grid"><button class="btn btn-primary"><i class="bi bi-graph-up"></i> Analisar</button></div>
       </div>
       <details class="mt-2" ${params.municipio || params.orgao || params.vencedor || params.de || params.ate ? 'open' : ''}><summary class="small text-muted" style="cursor:pointer"><i class="bi bi-funnel"></i> Mais filtros (cidade, órgão, vencedor, datas)</summary>
@@ -2763,7 +2774,7 @@ async function abaDesertas(params) {
   $('#corpo').innerHTML = `<form class="filters" id="fDes"><div class="row g-2">
       <div class="col-lg-6"><input class="form-control" name="termo" maxlength="120" value="${esc(params.termo || '')}" placeholder="Produto ou serviço (opcional — em branco procura tudo)"></div>
       <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(ufMap, params.uf, 'Todo o Brasil')}</select></div>
-      <div class="col-6 col-lg-2"><select class="form-select" name="amostra">${opts({ 80: '80 licitações', 150: '150 licitações', 300: '300 licitações', 500: '500 licitações (mais lento)' }, params.amostra || '150', '').replace('<option value=""></option>', '')}</select></div>
+      <div class="col-6 col-lg-2"><select class="form-select" name="amostra">${opts({ 80: '80 licitações', 150: '150 licitações', 300: '300 licitações', 500: '500 licitações (mais lento)', 1000: '1.000 (segundo plano)', 2000: '2.000 (segundo plano)' }, params.amostra || '150', '').replace('<option value=""></option>', '')}</select></div>
       <div class="col-lg-2 d-grid"><button class="btn btn-primary"><i class="bi bi-search"></i> Procurar</button></div></div>
       <div class="small text-muted mt-2"><b>Deserta</b>: nenhuma empresa apareceu. <b>Fracassada</b>: ninguém foi aceito (preço alto, documento faltando). O órgão continua precisando e costuma repetir a licitação — e na repetição a concorrência é pequena.</div>
     </form><div id="resMerc">${params.buscar ? '' : vazio('bi-door-open', 'Procure itens que ficaram sem vencedor nas licitações encerradas mais recentes. Leva de 30 segundos a 3 minutos.')}</div>`;
