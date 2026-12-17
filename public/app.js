@@ -238,8 +238,22 @@ async function analisarEdital(it, btn, refazer = false) {
       <div class="small text-muted mb-2">Leitura automática de ${esc((a.arquivos || []).join(', ') || 'edital')}. Passe o mouse sobre um dado para ver o trecho do edital; confira sempre no documento antes de decidir.</div>
       ${a.ia?.texto ? `<div class="border rounded p-3 mb-3 small" style="background:var(--bg-soft,#f8f9fa);color:var(--ink)"><div class="text-muted mb-2"><i class="bi bi-stars"></i> Parecer da IA — confira no edital</div>${mdSimples(a.ia.texto)}</div>` : a.iaDisponivel ? '<div class="small text-muted mb-2">A IA não respondeu desta vez; use “Refazer” para tentar de novo.</div>' : ''}
       ${a.alertas?.length ? `<h6 class="small fw-semibold mb-2" style="color:var(--ink)">Pontos de atenção</h6>${a.alertas.map((x) => `<div class="alert alert-${cor[x.nivel]} py-2 small mb-2"${dica(x.trecho)}><strong>${rot[x.nivel]}: ${esc(x.titulo)}.</strong> ${esc(x.detalhe)}</div>`).join('')}` : ''}
+      ${a.iaDisponivel ? `<div class="mt-3"><h6 class="small fw-semibold mb-2" style="color:var(--ink)"><i class="bi bi-chat-dots"></i> Pergunte sobre o edital</h6>
+        <form id="fPergEdital" class="d-flex gap-2"><input class="form-control form-control-sm" id="qPergEdital" maxlength="600" placeholder="Ex.: precisa de visita técnica? qual a garantia? aceita consórcio?"><button class="btn btn-sm btn-primary text-nowrap">Perguntar</button></form>
+        <div id="rPergEdital" class="mt-2 small"></div></div>` : ''}
       ${bloco('Resumo', a.resumo)}${bloco('Prazos', a.prazos)}${bloco('Garantias', a.garantias)}${bloco('Participação', a.participacao)}${bloco('Documentos de habilitação', a.habilitacao)}${bloco('Qualificação técnica', a.tecnica)}${bloco('Qualificação econômico-financeira', a.financeira)}
     </div></div>`;
+    $('#fPergEdital')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const q = $('#qPergEdital').value.trim(), out = $('#rPergEdital'), bt = ev.currentTarget.querySelector('button');
+      if (q.length < 4) return;
+      bt.disabled = true; out.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Lendo o edital…';
+      try {
+        const r = await api(`/api/compra/${it.orgaoCnpj}/${it.ano}/${it.sequencial}/perguntar-edital`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pergunta: q, titulo: `${it.titulo} — ${it.orgao}` }) });
+        out.innerHTML = `<div class="border rounded p-2" style="color:var(--ink)"><div class="text-muted">${esc(q)}</div>${mdSimples(r.resposta)}</div>`;
+      } catch (e) { out.innerHTML = erro(e.message); }
+      bt.disabled = false;
+    });
     $('#btnAnRefazer').onclick = (e) => { e.currentTarget.disabled = true; analisarEdital(it, btn, true); };
     $('#btnAnZap').onclick = async (e) => { try { await navigator.clipboard.writeText(a.texto || ''); e.currentTarget.innerHTML = '<i class="bi bi-check2"></i> Copiado'; } catch { prompt('Copie o resumo:', a.texto || ''); } };
   } catch (e) { alvo.innerHTML = erro(e.message); }
