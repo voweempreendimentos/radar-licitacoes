@@ -209,12 +209,17 @@ const buscaFornecedores = (descricao, cidade, uf) => {
     <div class="text-muted mt-1">Busca por: <b>${esc(termo)}</b></div></details>`;
 };
 
+/** Markdown mínimo (## títulos, listas com -, **negrito**) com escape de HTML */
+function mdSimples(t) {
+  return esc(t).split('\n').map((l) => /^##\s+/.test(l) ? `<div class="fw-semibold mt-2">${l.replace(/^##\s+/, '')}</div>` : /^\s*[-*]\s+/.test(l) ? `<div class="ms-3">• ${l.replace(/^\s*[-*]\s+/, '')}</div>` : l.trim() ? `<div>${l}</div>` : '').join('').replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+}
+
 /** Análise do edital: lê o edital publicado no PNCP e destaca prazos, garantias, exigências e pontos de atenção */
 async function analisarEdital(it, btn, refazer = false) {
   const alvo = $('#detAnalise');
   if (!USUARIO) { alvo.innerHTML = erro('Entre na sua conta para analisar o edital.'); return; }
   btn.disabled = true;
-  alvo.innerHTML = `<div class="alert alert-light border small mt-3"><span class="spinner-border spinner-border-sm"></span> Baixando e lendo o edital… (pode levar até 1 minuto em editais grandes)</div>`;
+  alvo.innerHTML = `<div class="alert alert-light border small mt-3"><span class="spinner-border spinner-border-sm"></span> Baixando e lendo o edital (com IA, se ligada)… (pode levar até 1 minuto em editais grandes)</div>`;
   try {
     const q = new URLSearchParams({ valor: it.valor || '', titulo: `${it.titulo} — ${it.orgao}`, texto: '1' });
     if (refazer) q.set('refazer', '1');
@@ -231,6 +236,7 @@ async function analisarEdital(it, btn, refazer = false) {
         <div class="d-flex gap-2"><button class="btn btn-sm btn-outline-success" id="btnAnZap"><i class="bi bi-clipboard"></i> Copiar resumo</button>
         <button class="btn btn-sm btn-ghost" id="btnAnRefazer"><i class="bi bi-arrow-repeat"></i> Refazer</button></div></div>
       <div class="small text-muted mb-2">Leitura automática de ${esc((a.arquivos || []).join(', ') || 'edital')}. Passe o mouse sobre um dado para ver o trecho do edital; confira sempre no documento antes de decidir.</div>
+      ${a.ia?.texto ? `<div class="border rounded p-3 mb-3 small" style="background:var(--bg-soft,#f8f9fa);color:var(--ink)"><div class="text-muted mb-2"><i class="bi bi-stars"></i> Parecer da IA — confira no edital</div>${mdSimples(a.ia.texto)}</div>` : a.iaDisponivel ? '<div class="small text-muted mb-2">A IA não respondeu desta vez; use “Refazer” para tentar de novo.</div>' : ''}
       ${a.alertas?.length ? `<h6 class="small fw-semibold mb-2" style="color:var(--ink)">Pontos de atenção</h6>${a.alertas.map((x) => `<div class="alert alert-${cor[x.nivel]} py-2 small mb-2"${dica(x.trecho)}><strong>${rot[x.nivel]}: ${esc(x.titulo)}.</strong> ${esc(x.detalhe)}</div>`).join('')}` : ''}
       ${bloco('Resumo', a.resumo)}${bloco('Prazos', a.prazos)}${bloco('Garantias', a.garantias)}${bloco('Participação', a.participacao)}${bloco('Documentos de habilitação', a.habilitacao)}${bloco('Qualificação técnica', a.tecnica)}${bloco('Qualificação econômico-financeira', a.financeira)}
     </div></div>`;
