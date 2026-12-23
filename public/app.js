@@ -1764,6 +1764,44 @@ function pgDispensas(params) {
   return pgBusca({ ...params, modalidade: params.modalidade || 'direta' }, 'Dispensas e contratação direta', 'Só dispensas e inexigibilidades: compras diretas, sem pregão, com disputa menor. Boas para pequenas empresas.', 'dispensas');
 }
 
+
+/* ---------- Agente de preços: pergunta em linguagem natural, resposta com o que o governo pagou ---------- */
+let agenteHistorico = [];
+function pgAgente() {
+  view.innerHTML = `${cabecalho('Agente de preços', 'Diga o produto ou serviço. O agente pesquisa nas licitações quanto o governo pagou, quem ganhou e com que desconto.')}
+    ${USUARIO ? '' : pedirLogin('Entre para usar o agente.')}
+    <div class="panel p-3 mb-3"><form id="fAgente" class="d-flex gap-2"><input class="form-control" id="qAgente" maxlength="600" autocomplete="off" placeholder="Ex.: quanto o governo paga por papel A4 em SC? / quem vende mais merenda escolar?"><button class="btn btn-primary text-nowrap"><i class="bi bi-search"></i> Pesquisar</button></form>
+      <div class="d-flex flex-wrap gap-2 mt-2">${['papel A4 em Santa Catarina', 'cartucho HP 664', 'uniforme escolar', 'locação de ônibus', 'merenda escolar em SP'].map((t) => `<button type="button" class="btn btn-sm btn-outline-secondary" data-ex="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
+    <div id="chatAgente"></div>`;
+  agenteHistorico = [];
+  const chat = $('#chatAgente'), f = $('#fAgente');
+  const tabela = (d) => !d?.registros?.length ? '' : `<div class="small fw-semibold mt-3 mb-1">Últimos preços pagos</div><div class="table-responsive"><table class="table table-sm small align-middle">
+    <thead><tr class="text-muted"><th>Data</th><th>Órgão</th><th>Item</th><th class="text-end">Qtd</th><th class="text-end">Preço pago</th><th>Vencedor</th><th></th></tr></thead><tbody>${d.registros.map((x) => `<tr><td class="text-nowrap">${esc(fmtDia(x.data))}</td>
+      <td>${esc(x.orgao)}<div class="text-muted">${esc(x.cidade || '')}/${esc(x.uf || '')}</div></td><td>${esc(String(x.descricao).slice(0, 110))}</td><td class="text-end">${fmtNum(x.quantidade)} ${esc(String(x.unidade || '').toLowerCase())}</td>
+      <td class="text-end fw-semibold text-nowrap">${fmtR(x.valorPago)}${x.valorEstimado ? `<div class="text-muted fw-normal">est. ${fmtR(x.valorEstimado)}</div>` : ''}</td><td>${esc(x.vencedor || '')}</td>
+      <td class="text-nowrap">${x.licitacaoId ? `<a href="#licitacao?id=${encodeURIComponent(x.licitacaoId)}" target="_blank" rel="noopener">Itens e edital</a>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  const resumo = (d) => !d ? '' : `<div class="row g-2 mt-1">${(d.precosPorUnidade || []).map((u) => `<div class="col-12 col-md-6"><div class="border rounded p-2 small"><div class="fw-semibold">Por ${esc(String(u.unidade || 'unidade').toLowerCase())} · ${fmtNum(u.compras)} compras</div>
+      <div>Mediana <b>${fmtR(u.mediana)}</b> · faixa ${fmtR(u.minimo)} a ${fmtR(u.maximo)}</div><div class="text-muted">Média sem extremos ${fmtR(u.mediaSemExtremos)}${u.descontoMedioSobreEstimado != null ? ` · desconto médio ${fmtNum(u.descontoMedioSobreEstimado)}%` : ''}</div></div></div>`).join('')}</div>
+    ${d.principaisVencedores?.length ? `<div class="small mt-2"><span class="fw-semibold">Quem mais ganha:</span> ${d.principaisVencedores.slice(0, 5).map((v) => `${esc(v.nome)} (${v.compras})`).join(' · ')}</div>` : ''}
+    <div class="small text-muted mt-1">Fonte: ${esc(d.fonte)}${d.amostra?.licitacoesAnalisadas ? ` · ${fmtNum(d.amostra.licitacoesAnalisadas)} licitações` : ''}. Para gráficos e filtros, abra em <a href="#mercado?${new URLSearchParams({ termo: d.termo, uf: d.uf && d.uf !== 'Brasil' ? d.uf : '' })}">Análise de mercado</a>.</div>`;
+  const bolha = (cls, html) => { const el = document.createElement('div'); el.className = `panel p-3 mb-3 ${cls}`; el.innerHTML = html; chat.append(el); el.scrollIntoView({ block: 'nearest' }); return el; };
+  async function perguntar(texto) {
+    if (!USUARIO) return;
+    bolha('', `<div class="small text-muted mb-1">Você</div><div style="color:var(--ink)">${esc(texto)}</div>`);
+    const esp = bolha('', '<span class="spinner-border spinner-border-sm"></span> Pesquisando nas licitações… (pode levar até 1 ou 2 minutos)');
+    f.querySelector('button').disabled = true;
+    try {
+      const r = await api('/api/agente/precos', { method: 'POST', body: { mensagem: texto, historico: agenteHistorico } });
+      agenteHistorico.push({ role: 'user', content: texto }, { role: 'assistant', content: r.resposta || `Pesquisei ${r.dados?.termo || texto}.` });
+      esp.innerHTML = `<div class="small text-muted mb-1"><i class="bi bi-robot"></i> Agente</div><div class="small" style="color:var(--ink)">${r.resposta ? mdSimples(r.resposta) : ''}</div>${resumo(r.dados)}${tabela(r.dados)}
+        ${r.semIA ? '<div class="alert alert-light border small mt-2 mb-0">A IA ainda não foi ligada (falta a chave no servidor), então mostrei só os números da pesquisa. Com a IA, o agente explica e responde perguntas de acompanhamento.</div>' : ''}`;
+    } catch (e) { esp.innerHTML = erro(e.message); }
+    f.querySelector('button').disabled = false;
+  }
+  f.addEventListener('submit', (e) => { e.preventDefault(); const t = $('#qAgente').value.trim(); if (t.length < 3) return; $('#qAgente').value = ''; perguntar(t); });
+  view.querySelectorAll('[data-ex]').forEach((b) => { b.onclick = () => perguntar(b.dataset.ex); });
+}
+
 function pgPerto(params) {
   const p = { raio: '50', q: '', pagina: '1', ...params };
   view.innerHTML = `${cabecalho('Perto de você', 'Licitações abertas nos municípios ao seu redor. Sua localização não é salva.')}${atalhosBusca('perto')}
@@ -6043,7 +6081,7 @@ async function mktDiario() {
 }
 
 const rotas = {
-  painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, dispensas: pgDispensas, vencendo: pgVencendo,
+  painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, dispensas: pgDispensas, agente: pgAgente, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
   conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, marketing: pgMarketing, importacao: pgImportacao, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };

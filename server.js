@@ -416,6 +416,12 @@ app.delete('/api/sinapi/bases', auth.exigirAdmin, (req, res) => {
 
 /* ---------- Análise de mercado ---------- */
 app.post('/api/mercado', auth.exigirLogin, auth.limitarPedidos(30, 60), erroStatus((req, res) => res.status(202).json(mercado.iniciar(req.usuario.id, req.body || {}))));
+app.post('/api/agente/precos', auth.exigirLogin, auth.limitarPedidos(20, 60), wrap(async (req, res) => {
+  const ag = await import('./lib/agente-precos.js');
+  const h = Array.isArray(req.body?.historico) ? req.body.historico.slice(-8).map((m) => ({ role: m?.role === 'assistant' ? 'assistant' : 'user', content: String(m?.content || '').slice(0, 4000) })) : [];
+  try { res.json({ ...(await ag.conversar(req.usuario.id, req.body?.mensagem, h)), iaDisponivel: ag.iaConfigurada() }); }
+  catch (e) { res.status(e.status || 500).json({ erro: e.message }); }
+}));
 app.get('/api/mercado/minhas', auth.exigirLogin, (req, res) => res.json(mercado.minhasGrandes(req.usuario.id)));
 app.get('/api/mercado/mais-comprados', auth.exigirLogin, async (req, res) => {
   try { res.json(await mercado.maisComprados({ uf: String(req.query.uf || ''), ordem: String(req.query.ordem || '') })); }
