@@ -422,6 +422,14 @@ app.post('/api/agente/precos', auth.exigirLogin, auth.limitarPedidos(20, 60), wr
   try { res.json({ ...(await ag.conversar(req.usuario.id, req.body?.mensagem, h)), iaDisponivel: ag.iaConfigurada() }); }
   catch (e) { res.status(e.status || 500).json({ erro: e.message }); }
 }));
+app.post('/api/agentes/equipe', auth.exigirLogin, auth.limitarPedidos(10, 60), wrap(async (req, res) => {
+  const eq = await import('./lib/agentes-equipe.js');
+  try { res.status(202).json(eq.iniciar(req.usuario.id, req.body || {})); } catch (e) { res.status(e.status || 500).json({ erro: e.message }); }
+}));
+app.get('/api/agentes/equipe/:id', auth.exigirLogin, wrap(async (req, res) => {
+  const eq = await import('./lib/agentes-equipe.js');
+  try { res.json(eq.consultar(req.usuario.id, req.params.id)); } catch (e) { res.status(e.status || 500).json({ erro: e.message }); }
+}));
 app.get('/api/mercado/minhas', auth.exigirLogin, (req, res) => res.json(mercado.minhasGrandes(req.usuario.id)));
 app.get('/api/mercado/mais-comprados', auth.exigirLogin, async (req, res) => {
   try { res.json(await mercado.maisComprados({ uf: String(req.query.uf || ''), ordem: String(req.query.ordem || '') })); }

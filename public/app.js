@@ -1802,6 +1802,63 @@ function pgAgente() {
   view.querySelectorAll('[data-ex]').forEach((b) => { b.onclick = () => perguntar(b.dataset.ex); });
 }
 
+/* ---------- Equipe de agentes: preços + margem e demanda + marketing, com um juiz que confere tudo ---------- */
+function pgEquipe() {
+  view.innerHTML = `${cabecalho('Equipe de agentes', 'Diga o produto ou serviço. O agente de preços pesquisa, o de margem e demanda avalia, o de marketing monta a campanha e o juiz confere se todos trabalharam certo.')}
+    ${USUARIO ? '' : pedirLogin('Entre para usar a equipe de agentes.')}
+    <div class="panel p-3 mb-3"><form id="fEquipe" class="row g-2">
+      <div class="col-lg-6"><input class="form-control" name="pedido" required maxlength="300" placeholder="Produto ou serviço (ex.: papel A4, uniforme escolar, merenda)"></div>
+      <div class="col-6 col-lg-2"><select class="form-select" name="uf">${opts(Object.fromEntries(META.ufs.map((u) => [u, u])), '', 'Brasil todo')}</select></div>
+      <div class="col-6 col-lg-2"><input class="form-control" name="custo" inputmode="decimal" placeholder="Seu custo (R$/un)" title="Opcional: com o custo, o agente calcula sua margem"></div>
+      <div class="col-lg-2 d-grid"><button class="btn btn-primary"><i class="bi bi-play-fill"></i> Rodar equipe</button></div></form>
+      <div class="small text-muted mt-2">Leva de 2 a 6 minutos. Sem o custo, o agente mostra as faixas de preço e o custo máximo para cada margem.</div></div>
+    <div id="resEquipe"></div>`;
+  const out = $('#resEquipe'), f = $('#fEquipe');
+  const COR = { 'APROVADO': 'success', 'APROVADO COM RESSALVAS': 'warning', 'REPROVADO': 'danger' };
+  const nota = (n) => (Number.isFinite(Number(n)) ? `${Number(n).toFixed(1).replace('.', ',')}/10` : '—');
+  const desenhar = (r) => {
+    const j = r.juiz || {}, c = r.calculos || {}, cor = COR[j.veredito] || 'secondary';
+    const ag = (k, nome, ic) => { const a = j.agentes?.[k]; return a ? `<div class="col-md-6"><div class="border rounded p-2 small h-100"><div class="fw-semibold"><i class="bi ${ic}"></i> ${nome}: <span class="text-${a.aprovado ? 'success' : 'danger'}">${a.aprovado ? 'trabalhou certo' : 'precisa corrigir'}</span> · ${nota(a.nota)}</div><div class="text-muted">${esc(a.resumo || '')}</div></div></div>` : ''; };
+    const kpi = (t, v) => v == null ? '' : `<div class="col-6 col-md-3"><div class="small text-muted">${t}</div><div class="fw-semibold" style="color:var(--ink)">${v}</div></div>`;
+    const fp = c.faixaDePreco, mg = c.margem, dm = c.demanda || {};
+    const numeros = `<div class="panel p-3 mb-3"><div class="fw-semibold mb-2"><i class="bi bi-calculator"></i> Números (calculados pelo sistema, sem IA)</div><div class="row g-2">
+      ${kpi('Compras na amostra', dm.comprasNaAmostra != null ? fmtNum(dm.comprasNaAmostra) : null)}${kpi('Compradores distintos', dm.compradoresDistintos ? fmtNum(dm.compradoresDistintos) : null)}${kpi('Abertas agora', dm.abertasAgora != null ? fmtNum(dm.abertasAgora) : null)}${kpi('Concorrência', dm.concorrencia ? esc(dm.concorrencia) : null)}
+      ${fp ? kpi(`Preço agressivo (por ${esc(c.unidade || 'un')})`, fmtR(fp.agressivo)) + kpi('Preço competitivo', fmtR(fp.competitivo)) + kpi('Mediana', fmtR(fp.mediana)) + kpi('Desconto médio s/ estimado', fp.descontoMedioSobreEstimado != null ? `${fmtNum(fp.descontoMedioSobreEstimado)}%` : null) : ''}
+      ${mg ? kpi('Margem no preço competitivo', `${fmtNum(mg.noCompetitivo.margemPct)}% (${fmtR(mg.noCompetitivo.margemUnitaria)}/un)`) + kpi('Margem no agressivo', `${fmtNum(mg.noAgressivo.margemPct)}%`) + kpi('Viável?', esc(mg.viavel)) : ''}</div></div>`;
+    if (r.semIA) { out.innerHTML = `${numeros}<div class="alert alert-light border small">A IA ainda não foi ligada (falta a chave no servidor): mostrei só os números. Com a IA, entram o agente de margem e demanda, o de marketing e o juiz.</div>`; return; }
+    out.innerHTML = `<div class="panel p-3 mb-3 border-${cor}"><div class="d-flex flex-wrap align-items-center gap-2 mb-2"><span class="badge text-bg-${cor} fs-6"><i class="bi bi-hammer"></i> Juiz: ${esc(j.veredito || '—')}</span>
+        ${r.historico?.length > 1 ? `<span class="chip chip-amber">refeito após correção do juiz</span>` : ''}</div>
+      <div style="color:var(--ink)">${esc(j.decisao || '')}</div>
+      <div class="row g-2 mt-1">${ag('margem_demanda', 'Margem e demanda', 'bi-graph-up-arrow')}${ag('marketing', 'Marketing', 'bi-megaphone')}</div>
+      ${j.criterios?.length ? `<div class="small mt-3 fw-semibold">Critérios</div><div class="row g-1 small">${j.criterios.map((k) => `<div class="col-md-6"><b>${nota(k.nota)}</b> ${esc(k.nome)} <span class="text-muted">— ${esc(k.comentario || '')}</span></div>`).join('')}</div>` : ''}
+      ${j.problemas?.length ? `<div class="small mt-3 fw-semibold">Problemas que o juiz apontou</div>${j.problemas.map((p) => `<div class="small"><span class="badge text-bg-${p.gravidade === 'alta' ? 'danger' : p.gravidade === 'media' ? 'warning' : 'secondary'}">${esc(p.gravidade)}</span> <b>${p.agente === 'marketing' ? 'Marketing' : 'Margem e demanda'}:</b> ${esc(p.descricao)} <span class="text-muted">→ ${esc(p.correcao || '')}</span></div>`).join('')}` : '<div class="small text-success mt-2">Nenhum problema apontado.</div>'}
+      ${j.problemasRodada1?.length ? `<details class="small mt-2"><summary>O que o juiz mandou corrigir na 1ª rodada (${j.problemasRodada1.length})</summary>${j.problemasRodada1.map((p) => `<div>• ${esc(p.descricao)} → ${esc(p.correcao || '')}</div>`).join('')}</details>` : ''}
+      ${r.checagensAutomaticas?.length ? `<details class="small mt-2"><summary>Checagens automáticas (${r.checagensAutomaticas.length})</summary>${r.checagensAutomaticas.map((x) => `<div>• ${esc(x)}</div>`).join('')}</details>` : ''}</div>
+      ${numeros}
+      <div class="panel p-3 mb-3 small"><div class="fw-semibold mb-1"><i class="bi bi-graph-up-arrow"></i> Agente de margem e demanda</div>${mdSimples(r.margemDemanda)}</div>
+      <div class="panel p-3 mb-3 small"><div class="d-flex justify-content-between"><div class="fw-semibold mb-1"><i class="bi bi-megaphone"></i> Agente de marketing</div><button class="btn btn-sm btn-ghost" id="cpMkt"><i class="bi bi-clipboard"></i> Copiar</button></div>${mdSimples(r.marketing)}</div>
+      <div class="small text-muted">Fonte dos preços: ${esc(r.dados?.fonte || '')}${r.dados?.amostra?.licitacoesAnalisadas ? ` · ${fmtNum(r.dados.amostra.licitacoesAnalisadas)} licitações` : ''}. Conteúdo gerado por IA: confira antes de publicar.</div>`;
+    $('#cpMkt')?.addEventListener('click', async (e) => { try { await navigator.clipboard.writeText(r.marketing); e.currentTarget.innerHTML = '<i class="bi bi-check2"></i> Copiado'; } catch { prompt('Copie:', r.marketing); } });
+  };
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); if (!USUARIO) return;
+    const d = Object.fromEntries(new FormData(f)), bt = f.querySelector('button'); bt.disabled = true;
+    out.innerHTML = '<div class="panel p-4 text-center"><div class="spinner-border text-primary mb-3"></div><div class="fw-semibold" id="etapaEq">Iniciando…</div></div>';
+    const rota = location.hash;
+    try {
+      let j = await api('/api/agentes/equipe', { method: 'POST', body: { pedido: d.pedido, uf: d.uf, custo: d.custo } });
+      while (j.status === 'rodando') {
+        if (location.hash !== rota) return;
+        const el = $('#etapaEq'); if (el) el.textContent = j.etapa;
+        await new Promise((r) => setTimeout(r, 2500));
+        j = await api(`/api/agentes/equipe/${j.id}`);
+      }
+      if (j.status === 'erro') out.innerHTML = erro(j.erro); else desenhar(j.resultado);
+    } catch (er) { out.innerHTML = erro(er.message); }
+    bt.disabled = false;
+  });
+}
+
 function pgPerto(params) {
   const p = { raio: '50', q: '', pagina: '1', ...params };
   view.innerHTML = `${cabecalho('Perto de você', 'Licitações abertas nos municípios ao seu redor. Sua localização não é salva.')}${atalhosBusca('perto')}
@@ -6081,7 +6138,7 @@ async function mktDiario() {
 }
 
 const rotas = {
-  painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, dispensas: pgDispensas, agente: pgAgente, vencendo: pgVencendo,
+  painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, dispensas: pgDispensas, agente: pgAgente, equipe: pgEquipe, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
   conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, marketing: pgMarketing, importacao: pgImportacao, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
