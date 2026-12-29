@@ -1206,10 +1206,32 @@ const MKT_SETORES = [
 ];
 const mktSalvo = () => { try { return JSON.parse(localStorage.getItem('mkt') || '{}'); } catch { return {}; } };
 
+
+/** Vídeo story das licitações abertas de hoje, para colocar numa live infinita (o servidor monta e renova todo dia) */
+async function mktCartaoLive() {
+  let box = $('#liveCard'); if (!box) { box = document.createElement('div'); box.id = 'liveCard'; $('#corpo').before(box); }
+  const pintar = async () => {
+    const s = await api('/api/marketing/video-live').catch(() => null); if (!s || !$('#liveCard')) return;
+    const i = s.info, url = `${location.origin}${s.url}`;
+    box.innerHTML = `<div class="panel p-3 mb-3"><div class="d-flex flex-wrap align-items-center gap-2"><b><i class="bi bi-broadcast"></i> Vídeo para live infinita (story 9:16)</b>
+      <span class="small text-muted">Todas as licitações abertas hoje: Brasil + os 5 estados com mais licitações, com transição e emenda no começo para repetir sem corte.</span></div>
+      <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+        <button class="btn btn-sm btn-primary" id="liveGerar" ${s.rodando ? 'disabled' : ''}><i class="bi bi-film"></i> ${i ? 'Gerar de novo agora' : 'Gerar o vídeo'}</button>
+        ${i ? `<a class="btn btn-sm btn-outline-primary" href="${esc(s.url)}" download="licitacoes-abertas-story.mp4"><i class="bi bi-download"></i> Baixar (${fmtNum(i.duracaoS)} s, ${fmtNum(i.tamanhoMB)} MB)</a>
+          <button class="btn btn-sm btn-ghost" id="liveCopiar"><i class="bi bi-link-45deg"></i> Copiar endereço fixo</button>` : ''}
+        <span class="small text-muted" id="liveMsg">${s.rodando ? `<span class="spinner-border spinner-border-sm"></span> ${esc(s.etapa)}` : s.erro ? `<span class="text-danger">${esc(s.erro)}</span>` : i ? `Gerado em ${fmtData(i.geradoEm)} · renova sozinho todo dia (o endereço fixo sempre traz o vídeo do dia)` : 'Leva de 3 a 10 minutos; pode fechar a página.'}</span></div></div>`;
+    $('#liveGerar')?.addEventListener('click', async () => { try { await api('/api/marketing/video-live', { method: 'POST', body: {} }); } catch (e) { toast(e.message); } pintar(); });
+    $('#liveCopiar')?.addEventListener('click', async (e) => { try { await navigator.clipboard.writeText(url); e.currentTarget.innerHTML = '<i class="bi bi-check2"></i> Copiado'; } catch { prompt('Endereço do vídeo:', url); } });
+    if (s.rodando) setTimeout(() => { if (location.hash.startsWith('#marketing') && $('#liveCard')) pintar(); }, 5000);
+  };
+  pintar();
+}
+
 async function pgMarketing(params) {
   view.innerHTML = `${cabecalho('Marketing', 'Imagens e vídeos prontos para Instagram e WhatsApp com as oportunidades reais da base, e campanhas de vários dias já planejadas.')}<div id="abas"></div><div id="corpo">${loading(300)}</div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Área restrita ao administrador.'); return; }
   $('#abas').innerHTML = mktAbas(params.aba === 'campanhas' ? 'campanhas' : 'peca');
+  mktCartaoLive();
   if (params.aba === 'campanhas') return pgCampanhas(params);
   const viva = paginaViva();
   let ramos, camp = null; try { ramos = await api('/api/marketing/ramos'); if (params.campanha) camp = await api(`/api/marketing/campanhas/${encodeURIComponent(params.campanha)}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }

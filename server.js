@@ -19,6 +19,7 @@ const documentos = await import('./lib/documentos.js');
 const lances = await import('./lib/lances.js');
 const itensIdx = await import('./lib/itens.js');
 const mercado = await import('./lib/mercado.js');
+const videoLive = await import('./lib/video-live.js');
 const orcamento = await import('./lib/orcamento.js');
 const sinapi = await import('./lib/sinapi.js');
 const edital = await import('./lib/edital.js');
@@ -57,6 +58,12 @@ app.get('/midia/:arquivo', (req, res) => {
   const c = marketing.caminhoMidia(req.params.arquivo);
   if (!c) return res.status(404).end();
   res.sendFile(c, { maxAge: '1h', headers: { 'Content-Type': c.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg' } }, (e) => { if (e && !res.headersSent) res.status(404).end(); });
+});
+// vídeo story das licitações abertas de hoje (para a live infinita): endereço fixo e público, o arquivo é regerado todo dia
+app.get('/live/abertas.mp4', (req, res) => {
+  const c = videoLive.caminho();
+  if (!c) return res.status(404).type('text/plain').send('Vídeo ainda não gerado.');
+  res.set('Cache-Control', 'no-cache'); res.sendFile(c, { headers: { 'Content-Type': 'video/mp4' } }, (e) => { if (e && !res.headersSent) res.status(404).end(); });
 });
 app.use('/vendor/bootstrap', express.static('node_modules/bootstrap/dist'));
 app.use('/vendor/bootstrap-icons', express.static('node_modules/bootstrap-icons/font'));
@@ -578,6 +585,8 @@ app.get('/api/marketing/campanhas/:id', ...admin((req, res) => res.json(marketin
 app.put('/api/marketing/campanhas/:id/posts/:i', ...admin((req, res) => res.json(marketing.marcarPost(req.usuario.id, req.params.id, req.params.i, req.body?.publicado))));
 const tiktok = await import('./lib/tiktok.js');
 const tiktokRetorno = (req) => `${baseUrl(req)}/api/tiktok/callback`;
+app.get('/api/marketing/video-live', ...admin((req, res) => res.json({ ...videoLive.estado, info: videoLive.info(), url: '/live/abertas.mp4' })));
+app.post('/api/marketing/video-live', ...admin((req, res) => { if (!marketing.temFfmpeg()) return res.status(400).json({ erro: 'O servidor não tem o ffmpeg para montar vídeo.' }); videoLive.gerar().catch(() => {}); res.status(202).json({ ...videoLive.estado }); }));
 app.get('/api/tiktok/estado', ...admin(async (req, res) => res.json({ ...(await tiktok.status()), retorno: tiktokRetorno(req), prefixoMidia: `${baseUrl(req)}/midia/`, verificacao: tiktok.verificacao()?.nome || null })));
 app.get('/api/tiktok/conectar', ...admin((req, res) => res.redirect(tiktok.urlConectar(tiktokRetorno(req)))));
 app.get('/api/tiktok/callback', auth.exigirAdmin, async (req, res) => {
@@ -750,6 +759,7 @@ app.listen(PORT, () => {
   const seguro = (fn) => () => fn().catch((e) => console.error(e));
   setInterval(seguro(lances.enviarLembretes), 5 * 60_000);
   // Posts agendados das campanhas de marketing (Instagram/Facebook): confere a cada minuto
+  setInterval(() => { try { videoLive.conferirDiario(); } catch (e) { console.error('[video-live]', e.message); } }, 30 * 60_000);
   setInterval(() => painelDiario.conferir().catch((e) => console.error('[painel-diario]', e.message)), 60_000);
   setInterval(() => marketing.publicarAgendados().then((r) => r.feitos && console.log('[marketing] publicados', r.feitos)).catch((e) => console.error('[marketing]', e.message)), 60_000);
   setTimeout(seguro(documentos.avisarVencimentos), 60_000);
