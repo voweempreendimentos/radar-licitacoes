@@ -9,6 +9,10 @@ if (fs.existsSync('.env')) {
   }
 }
 
+// Uma falha solta em tarefa de segundo plano (rede do PNCP, ffmpeg, IA…) não pode derrubar o site: registra e segue
+process.on('unhandledRejection', (e) => console.error('[erro não tratado]', e?.stack || e));
+process.on('uncaughtException', (e) => { console.error('[exceção não tratada]', e?.stack || e); if (e?.code === 'ERR_SERVER_ALREADY_LISTEN' || e?.code === 'EADDRINUSE') process.exit(1); });
+
 const { db, DATA_DIR, getConfig, setConfig } = await import('./lib/db.js');
 const pncp = await import('./lib/pncp.js');
 const lic = await import('./lib/licitacoes.js');
