@@ -45,6 +45,7 @@ async function carregarUsuario() {
 function renderUserArea() {
   $('#favCount').textContent = USUARIO ? FAVS.size : '';
   $('#menuAdmin').classList.toggle('d-none', !USUARIO?.admin);
+  $('#menuSaude')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#menuProsp')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#menuFunil')?.classList.toggle('d-none', !USUARIO?.admin);
   $('#menuMkt')?.classList.toggle('d-none', !USUARIO?.admin);
@@ -1206,6 +1207,42 @@ const MKT_SETORES = [
 ];
 const mktSalvo = () => { try { return JSON.parse(localStorage.getItem('mkt') || '{}'); } catch { return {}; } };
 
+
+/** Saúde do sistema (administrador): semáforo, alertas, tarefas e erros recentes */
+async function pgSaude() {
+  view.innerHTML = `${cabecalho('Saúde do sistema', 'O que está funcionando, o que falhou e o que precisa de atenção. Atualiza sozinha a cada 30 segundos.')}<div id="corpo"></div>`;
+  if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Área restrita ao administrador.'); return; }
+  const viva = paginaViva();
+  const cor = { verde: ['success', 'Tudo certo'], amarelo: ['warning', 'Atenção'], vermelho: ['danger', 'Problema'] };
+  const dur = (s) => (s >= 86400 ? `${Math.floor(s / 86400)} d ${Math.floor((s % 86400) / 3600)} h` : s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(s / 60)} min`);
+  const quando = (iso) => (iso ? fmtData(iso) : '—');
+  const ms = (v) => (v == null ? '—' : v >= 60000 ? `${Math.round(v / 60000)} min` : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`);
+  const sim = (v) => (v ? '<span class="badge text-bg-success">ligada</span>' : '<span class="badge text-bg-secondary">desligada</span>');
+  async function pintar() {
+    let r; try { r = await api('/api/saude'); } catch (e) { if (viva()) $('#corpo').innerHTML = erro(e.message); return; }
+    if (!viva()) return;
+    const [c, rot] = cor[r.geral], s = r.servidor, d = r.dados, b = r.backup, i = r.integracoes;
+    $('#corpo').innerHTML = `
+      <div class="alert alert-${c} d-flex align-items-center gap-2"><i class="bi bi-heart-pulse fs-4"></i><div><b>${rot}</b>${r.alertas.length ? '' : ' · nenhum alerta agora.'}</div></div>
+      ${r.alertas.length ? `<ul class="list-group mb-3">${r.alertas.map((a) => `<li class="list-group-item d-flex gap-2"><span class="badge text-bg-${a.nivel === 'vermelho' ? 'danger' : 'warning'}">${a.nivel === 'vermelho' ? 'urgente' : 'atenção'}</span><span>${esc(a.texto)}</span></li>`).join('')}</ul>` : ''}
+      <div class="row g-3 mb-3">
+        <div class="col-md-6 col-lg-3"><div class="panel p-3 h-100"><div class="small text-muted">Servidor</div><div><b>${dur(s.noAr)}</b> no ar</div><div class="small">Memória: ${s.memoriaMB} MB</div><div class="small">Maior travada (5 min): ${ms(s.picoAtrasoMs)}</div></div></div>
+        <div class="col-md-6 col-lg-3"><div class="panel p-3 h-100"><div class="small text-muted">Licitações</div><div><b>${fmtNum(d.abertas)}</b> abertas · ${fmtNum(d.licitacoes)} na base</div><div class="small">Atualizada: ${quando(d.ultimaSync)}${d.sincronizando ? ' (atualizando agora…)' : ''}</div><div class="small">Itens indexados: ${d.itensIndexados}%${d.itensRodando ? ' (rodando)' : ''}${d.pausadoPorDisco ? ' · pausado por falta de disco' : ''}</div></div></div>
+        <div class="col-md-6 col-lg-3"><div class="panel p-3 h-100"><div class="small text-muted">Disco</div><div>Livre: <b>${d.livreMB != null ? fmtNum(d.livreMB) + ' MB' : '—'}</b></div><div class="small">Banco: ${d.bancoMB != null ? fmtNum(d.bancoMB) + ' MB' : '—'}</div><div class="small">Documentos: ${fmtNum(b.documentosMB || 0)} MB</div></div></div>
+        <div class="col-md-6 col-lg-3"><div class="panel p-3 h-100"><div class="small text-muted">Backup</div><div>Última cópia: <b>${esc(b.ultima || 'nenhuma')}</b></div><div class="small">${b.copias} cópia(s) guardada(s)</div>${b.erro ? `<div class="small text-danger">${esc(b.erro)}</div>` : ''}<div class="small text-muted mt-1">Fica no mesmo volume do Railway.</div></div></div>
+      </div>
+      <div class="panel p-3 mb-3"><b>Integrações</b>
+        <div class="d-flex flex-wrap gap-3 mt-2 small"><span>E-mail ${sim(i.email)}</span><span>IA (Anthropic) ${sim(i.ia)}</span><span>Instagram/Facebook ${sim(i.instagramFacebook)}</span><span>TikTok ${sim(i.tiktok)}</span><span>ffmpeg (vídeos) ${sim(i.ffmpeg)}</span></div>
+        <div class="small mt-2">Vídeo da live: ${r.video.rodando ? `<span class="spinner-border spinner-border-sm"></span> ${esc(r.video.etapa)}` : r.video.geradoEm ? `gerado em ${quando(r.video.geradoEm)}` : 'ainda não gerado'}${r.video.erro ? ` · <span class="text-danger">${esc(r.video.erro)}</span>` : ''}</div></div>
+      <div class="panel p-3 mb-3"><b>Tarefas automáticas</b> <span class="small text-muted">(desde que o servidor ligou)</span>
+        ${r.tarefas.length ? `<div class="table-responsive mt-2"><table class="table table-sm align-middle mb-0"><thead><tr><th>Tarefa</th><th>Última execução</th><th>Duração</th><th>Resultado</th><th class="text-end">Vezes</th></tr></thead><tbody>${r.tarefas.map((t) => `<tr><td>${esc(t.nome)}</td><td>${quando(t.ultimaExecucao)}</td><td>${t.rodando ? '<span class="spinner-border spinner-border-sm"></span>' : ms(t.duracaoMs)}</td><td>${t.rodando ? 'rodando' : t.ok === false ? `<span class="text-danger">falhou: ${esc(t.erro)}</span>` : t.ok ? '<span class="text-success">ok</span>' : '—'}</td><td class="text-end">${t.execucoes}${t.falhas ? ` <span class="text-danger">(${t.falhas} falha${t.falhas > 1 ? 's' : ''})</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="small text-muted mt-2">Nenhuma tarefa rodou ainda desde que o servidor ligou.</div>'}</div>
+      <div class="panel p-3"><div class="d-flex align-items-center"><b>Erros recentes</b><button class="btn btn-sm btn-ghost ms-auto" id="saudeLimpar" ${r.erros.length ? '' : 'disabled'}><i class="bi bi-trash"></i> Limpar</button></div>
+        ${r.erros.length ? `<div class="table-responsive mt-2"><table class="table table-sm align-middle mb-0"><thead><tr><th>Quando</th><th>Origem</th><th>O que aconteceu</th></tr></thead><tbody>${r.erros.map((e) => `<tr><td class="text-nowrap">${quando(e.ultima || e.em)}</td><td class="text-nowrap">${esc(e.origem)}</td><td class="small">${esc(e.mensagem)}${e.vezes > 1 ? ` <span class="badge text-bg-secondary">${e.vezes}×</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="small text-muted mt-2">Nenhum erro registrado.</div>'}</div>`;
+    $('#saudeLimpar')?.addEventListener('click', async () => { if (!confirm('Limpar a lista de erros?')) return; try { await api('/api/saude/erros', { method: 'DELETE' }); } catch (e) { toast(e.message); } pintar(); });
+    setTimeout(() => { if (viva() && location.hash.startsWith('#saude')) pintar(); }, 30000);
+  }
+  pintar();
+}
 
 /** Vídeo story das licitações abertas de hoje, para colocar numa live infinita (o servidor monta e renova todo dia) */
 async function mktCartaoLive() {
@@ -6160,7 +6197,7 @@ async function mktDiario() {
 }
 
 const rotas = {
-  painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, dispensas: pgDispensas, agente: pgAgente, equipe: pgEquipe, vencendo: pgVencendo,
+  painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, dispensas: pgDispensas, agente: pgAgente, equipe: pgEquipe, saude: pgSaude, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
   conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, marketing: pgMarketing, importacao: pgImportacao, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };

@@ -14,6 +14,8 @@ process.on('unhandledRejection', (e) => console.error('[erro não tratado]', e?.
 process.on('uncaughtException', (e) => { console.error('[exceção não tratada]', e?.stack || e); if (e?.code === 'ERR_SERVER_ALREADY_LISTEN' || e?.code === 'EADDRINUSE') process.exit(1); });
 
 const { db, DATA_DIR, getConfig, setConfig } = await import('./lib/db.js');
+const saude = await import('./lib/saude.js');
+saude.instalar(); // a partir daqui, todo console.error('[tarefa] …') vai para a tela Saúde do sistema
 const pncp = await import('./lib/pncp.js');
 const lic = await import('./lib/licitacoes.js');
 const auth = await import('./lib/auth.js');
@@ -591,6 +593,11 @@ const tiktok = await import('./lib/tiktok.js');
 const tiktokRetorno = (req) => `${baseUrl(req)}/api/tiktok/callback`;
 app.get('/api/marketing/video-live', ...admin((req, res) => res.json({ ...videoLive.estado, info: videoLive.info(), url: '/live/abertas.mp4' })));
 app.post('/api/marketing/video-live', ...admin((req, res) => { if (!marketing.temFfmpeg()) return res.status(400).json({ erro: 'O servidor não tem o ffmpeg para montar vídeo.' }); videoLive.gerar().catch(() => {}); res.status(202).json({ ...videoLive.estado }); }));
+const relatorioSaude = () => saude.relatorio({ lic, itens: itensIdx, backup, video: videoLive, painelDiario,
+  integracoes: { email: emailConfigurado(), ia: Boolean(process.env.ANTHROPIC_API_KEY), instagramFacebook: meta.configurado(), tiktok: tiktok.configurado(), ffmpeg: marketing.temFfmpeg() } });
+resumo.definirAlertasExtras(() => saude.problemasResumo(relatorioSaude()));
+app.get('/api/saude', ...admin((req, res) => res.json(relatorioSaude())));
+app.delete('/api/saude/erros', ...admin((req, res) => { saude.limparErros(); res.json({ ok: true }); }));
 app.get('/api/tiktok/estado', ...admin(async (req, res) => res.json({ ...(await tiktok.status()), retorno: tiktokRetorno(req), prefixoMidia: `${baseUrl(req)}/midia/`, verificacao: tiktok.verificacao()?.nome || null })));
 app.get('/api/tiktok/conectar', ...admin((req, res) => res.redirect(tiktok.urlConectar(tiktokRetorno(req)))));
 app.get('/api/tiktok/callback', auth.exigirAdmin, async (req, res) => {
@@ -753,28 +760,34 @@ app.listen(PORT, () => {
   if (!emailConfigurado()) console.log('Aviso: envio de e-mail não configurado (.env) — alertas não enviarão e-mail.');
   const intervalo = Number(process.env.SYNC_INTERVAL_MIN || 180) * 60_000;
   const ultima = lic.ultimaSync();
-  if (!ultima || Date.now() - new Date(ultima).getTime() > intervalo) lic.sincronizar();
+  const sincronizar = saude.tarefa('Atualização das licitações (PNCP)', () => lic.sincronizar());
+  if (!ultima || Date.now() - new Date(ultima).getTime() > intervalo) sincronizar();
   // confere a cada 10 min se já passou o intervalo desde a última carga (reiniciar o servidor não atrasa a atualização)
   setInterval(() => {
     const u = lic.ultimaSync();
-    if (!lic.sync.rodando && (!u || Date.now() - new Date(u).getTime() > intervalo)) lic.sincronizar();
+    if (!lic.sync.rodando && (!u || Date.now() - new Date(u).getTime() > intervalo)) sincronizar();
   }, 10 * 60_000);
   // Lembretes de sessão (a cada 5 min) e avisos de documentos vencendo (a cada 6 h)
   const seguro = (fn) => () => fn().catch((e) => console.error(e));
-  setInterval(seguro(lances.enviarLembretes), 5 * 60_000);
+  const T = saude.tarefa;
+  setInterval(seguro(T('Lembretes de sessão', lances.enviarLembretes)), 5 * 60_000);
   // Posts agendados das campanhas de marketing (Instagram/Facebook): confere a cada minuto
-  setInterval(() => { try { videoLive.conferirDiario(); } catch (e) { console.error('[video-live]', e.message); } }, 30 * 60_000);
-  setInterval(() => painelDiario.conferir().catch((e) => console.error('[painel-diario]', e.message)), 60_000);
-  setInterval(() => marketing.publicarAgendados().then((r) => r.feitos && console.log('[marketing] publicados', r.feitos)).catch((e) => console.error('[marketing]', e.message)), 60_000);
+  const conferirVideo = T('Vídeo da live (renovação diária)', () => videoLive.conferirDiario());
+  setInterval(() => { try { conferirVideo(); } catch (e) { console.error('[video-live]', e.message); } }, 30 * 60_000);
+  const conferirPainel = T('Postagem diária (verificação)', () => painelDiario.conferir());
+  setInterval(() => conferirPainel().catch((e) => console.error('[painel-diario]', e.message)), 60_000);
+  const publicar = T('Posts agendados (verificação)', () => marketing.publicarAgendados());
+  setInterval(() => publicar().then((r) => r.feitos && console.log('[marketing] publicados', r.feitos)).catch((e) => console.error('[marketing]', e.message)), 60_000);
   setTimeout(seguro(documentos.avisarVencimentos), 60_000);
   // Indexação de itens: começa 2 min após subir e é retomada a cada 30 min (não roda junto com a carga principal)
-  const indexarItens = () => { if (!lic.sync.rodando) itensIdx.indexar().catch((e) => console.error('[itens]', e.message)); };
+  const indexar = T('Indexação de itens', () => itensIdx.indexar());
+  const indexarItens = () => { if (!lic.sync.rodando) indexar().catch((e) => console.error('[itens]', e.message)); };
   setTimeout(indexarItens, 2 * 60_000);
   setInterval(indexarItens, 30 * 60_000);
   // Histórico de resultados (desertas e preços pagos das licitações encerradas) a cada 10 min, fora da carga principal
   const rodarHistorico = async () => {
     if (lic.sync.rodando || process.env.HISTORICO_DESLIGADO) return;
-    try { await historico.processar(); await alertas.verificarDesertas(); } catch (e) { console.error('[historico]', e.message); }
+    try { await T('Histórico de resultados', async () => { await historico.processar(); await alertas.verificarDesertas(); })(); } catch (e) { console.error('[historico]', e.message); }
   };
   setTimeout(rodarHistorico, 4 * 60_000);
   // Agente de prospecção: uma busca por dia (confere de hora em hora), fora da carga principal
@@ -792,7 +805,7 @@ app.listen(PORT, () => {
     const ultima = Number(getConfig('prospeccao_ultima') || 0);
     if (Date.now() - ultima < 20 * 3600_000) return;
     setConfig('prospeccao_ultima', String(Date.now()));
-    prospeccao.procurar().catch((e) => console.error('[prospeccao]', e.message));
+    T('Prospecção diária (busca de empresas)', () => prospeccao.procurar())().catch((e) => console.error('[prospeccao]', e.message));
   };
   setTimeout(rodarProspeccao, 15 * 60_000);
   // cadastro da Receita (novos clientes): uma vez por mês, de madrugada (leva 1 a 2 horas)
@@ -811,31 +824,33 @@ app.listen(PORT, () => {
     prospeccao.procurarAtas().catch((e) => console.error('[prospeccao] atas', e.message));
   }, 30 * 60_000);
   // Caixa de entrada (só leitura): respostas, e-mails que voltaram e pedidos de SAIR, a cada 15 min
-  const rodarCaixa = () => { if (emailConfigurado()) caixa.lerCaixa().catch((e) => console.error('[caixa]', e.message)); };
+  const lerCaixa = T('Caixa de entrada', () => caixa.lerCaixa());
+  const rodarCaixa = () => { if (emailConfigurado()) lerCaixa().catch((e) => console.error('[caixa]', e.message)); };
   setTimeout(rodarCaixa, 3 * 60_000);
   // Resumo diário para o administrador (confere a cada 10 min; manda uma vez por dia a partir do horário escolhido)
   setInterval(() => {
     const base = process.env.BASE_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : `http://localhost:${process.env.PORT || 3000}`);
-    resumo.talvezEnviar(base).catch((e) => console.error('[resumo]', e.message));
+    T('Resumo diário do administrador', () => resumo.talvezEnviar(base))().catch((e) => console.error('[resumo]', e.message));
   }, 10 * 60_000);
   setInterval(rodarCaixa, 15 * 60_000);
   setInterval(rodarProspeccao, 3600_000);
   setInterval(rodarHistorico, 10 * 60_000);
   // Compacta o arquivo de transações do banco para não crescer sem limite
   setInterval(() => { try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch (e) { console.error('[db]', e.message); } }, 10 * 60_000);
-  setInterval(seguro(documentos.avisarVencimentos), 6 * 3600_000);
+  setInterval(seguro(T('Avisos de documentos vencendo', documentos.avisarVencimentos)), 6 * 3600_000);
   // Importação: uma busca por dia das vendas de produtos importáveis (licitações encerradas no PNCP)
   const rodarImportacao = () => {
     if (lic.sync.rodando || process.env.IMPORTACAO_DESLIGADA || importacao.job.rodando) return;
     if (Date.now() - Number(getConfig('importacao_ultima') || 0) < 22 * 3600_000) return;
     setConfig('importacao_ultima', String(Date.now()));
-    importacao.procurar({ porProduto: 20 }).then((j) => console.log('[importacao] vendas novas', j.vendas, j.erro || '')).catch((e) => console.error('[importacao]', e.message));
+    T('Importação diária (vendas)', () => importacao.procurar({ porProduto: 20 }))().then((j) => console.log('[importacao] vendas novas', j.vendas, j.erro || '')).catch((e) => console.error('[importacao]', e.message));
   };
   setTimeout(rodarImportacao, 25 * 60_000);
   setInterval(rodarImportacao, 3600_000);
   // Importação: consulta a Receita de até 15 empresas por hora (reconhece quem já importa e deixa o e-mail pronto)
   setInterval(() => { if (!process.env.IMPORTACAO_DESLIGADA) importacao.verificarEmpresas(15).catch((e) => console.error('[importacao] verificar', e.message)); }, 3600_000);
   // Backup: uma cópia por dia dos seus dados (guarda as últimas 14)
-  setTimeout(() => backup.copiaDiaria(), 10 * 60_000);
-  setInterval(() => backup.copiaDiaria(), 6 * 3600_000);
+  const copiar = T('Backup do banco', () => backup.copiaDiaria());
+  setTimeout(copiar, 10 * 60_000);
+  setInterval(copiar, 6 * 3600_000);
 });

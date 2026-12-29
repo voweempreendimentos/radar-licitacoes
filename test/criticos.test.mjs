@@ -97,3 +97,28 @@ test('regras de marca: barra depoimento, garantia de resultado, % de êxito e te
   assert.ok(p('Chame no (48) 99999-1111').some((x) => /telefone/.test(x)));
   assert.ok(p('Economize R$ 777,00 por unidade').some((x) => /sem correspondência/.test(x)));
 });
+
+test('saúde do sistema: tarefas registram sucesso/falha e erros viram histórico sem duplicar', async () => {
+  const saude = await import('../lib/saude.js');
+  saude.limparErros();
+  const ok = saude.tarefa('Tarefa A', () => 7);
+  assert.equal(ok(), 7);
+  const falha = saude.tarefa('Tarefa B', async () => { throw new Error('quebrou'); });
+  await assert.rejects(falha(), /quebrou/);
+  const sync = saude.tarefa('Tarefa C', () => { throw new Error('sync quebrou'); });
+  assert.throws(sync, /sync quebrou/);
+  const fake = { lic: { ultimaSync: () => new Date().toISOString(), totalAbertas: () => 5, sync: { rodando: false, erros: [] } }, itens: { progresso: () => ({ licitacoes: 5, percentual: 100 }) },
+    backup: { listar: () => ({ copias: [{ data: new Date().toISOString().slice(0, 10) }], estado: {}, documentos: 0 }) }, video: { estado: {}, info: () => null }, painelDiario: { estado: () => ({}) } };
+  const r = saude.relatorio(fake);
+  const t = Object.fromEntries(r.tarefas.map((x) => [x.nome, x]));
+  assert.equal(t['Tarefa A'].ok, true);
+  assert.equal(t['Tarefa B'].ok, false);
+  assert.equal(t['Tarefa B'].erro, 'quebrou');
+  assert.equal(t['Tarefa C'].falhas, 1);
+  assert.equal(r.geral, 'amarelo', 'erros recentes devem deixar o semáforo amarelo');
+  assert.ok(r.alertas.some((a) => /Tarefa B/.test(a.texto)));
+  saude.registrarErro('x', 'mesmo erro'); saude.registrarErro('x', 'mesmo erro');
+  assert.equal(saude.relatorio(fake).erros.find((e) => e.origem === 'x').vezes, 2);
+  saude.limparErros();
+  assert.equal(saude.relatorio({ ...fake, lic: { ...fake.lic, ultimaSync: () => new Date(Date.now() - 40 * 3600_000).toISOString() } }).geral, 'vermelho', 'base desatualizada é urgente');
+});
