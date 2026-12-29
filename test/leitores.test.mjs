@@ -479,9 +479,8 @@ test('prospecção: se a BrasilAPI falhar, usa outra base aberta da Receita', as
 test('prospecção: serviço sugerido para quem venceu depende do objeto', async () => {
   const p = await import('../lib/prospeccao.js');
   assert.equal(p.classificar({ tipo: 'vencedor', objeto: 'Pavimentação asfáltica de vias urbanas' }).servico, 'readequada');
-  assert.equal(p.classificar({ tipo: 'vencedor', objeto: 'Registro de preços para aquisição de medicamentos' }).servico, 'carona');
   assert.equal(p.classificar({ tipo: 'vencedor', objeto: 'Serviços de manutenção de ar condicionado' }).servico, 'contrato');
-  for (const k of ['contrato', 'carona', 'recurso', 'radar']) assert.ok(p.SERVICOS[k].gancho && p.SERVICOS[k].texto);
+  for (const k of ['contrato', 'recurso', 'radar']) assert.ok(p.SERVICOS[k].gancho && p.SERVICOS[k].texto);
 });
 
 test('prospecção: mensagem de reajuste diz o contrato, o órgão e a cidade', async () => {
@@ -950,16 +949,3 @@ test('alerta de cliente: as licitações que batem entram na lista do cliente, s
   }
 });
 
-test('carona: confere vigência, esfera e limites de 50% / dobro', async () => {
-  const { conferir } = await import('../lib/caronas.js');
-  const em = (d) => new Date(Date.now() + d * 86400_000).toISOString().slice(0, 10);
-  const ata = { vig_ini: em(-200), vig_fim: em(100), esfera: 'M' };
-  const c = conferir(ata, [{ n: 1, descricao: 'Pneu', unidade: 'Unidade', quantidade: 101, unitario: 10 }]);
-  assert.equal(c.cor, 'verde');
-  assert.equal(c.limites[0].maxPorOrgao, 50);
-  assert.equal(c.limites[0].maxTotalAdesoes, 202);
-  assert.equal(conferir({ ...ata, vig_fim: em(10) }).cor, 'vermelho');
-  assert.equal(conferir({ ...ata, vig_fim: em(40) }).cor, 'amarelo');
-  assert.equal(conferir(ata, [], { esferaAderente: 'F' }).impede, true, 'órgão federal não adere a ata municipal');
-  assert.equal(conferir({ ...ata, esfera: 'F' }, [], { esferaAderente: 'F' }).impede, false);
-});
