@@ -82,8 +82,8 @@ test('slide de chamada: 1080×1920, anima e traz o telefone oficial (sem preço 
   assert.doesNotMatch(trecho, /depoiment|R\$\s?\d|\d\s?%/i);
 });
 
-test('vídeo da live: slides do dia (Brasil, estados, setores, cidades, chamada) e fecha com a chamada', () => {
-  const s = video.slidesDoDia();
+test('vídeo da live: slides do dia (Brasil, estados, setores, cidades, chamada) e fecha com a chamada', async () => {
+  const s = await video.slidesDoDia();
   assert.equal(s[0].nome, 'Brasil');
   assert.equal(s.at(-1).chamada, true);
   assert.ok(s.filter((x) => /\/[A-Z]{2}$/.test(x.nome)).length >= 4, 'faltam slides de cidades');
@@ -95,9 +95,9 @@ test('vídeo da live: slides do dia (Brasil, estados, setores, cidades, chamada)
   assert.equal(new Set(cores).size, 5, 'cores seguidas repetidas');
 });
 
-test('vídeo da live: sem licitações abertas com valor, avisa em vez de gerar vídeo vazio', () => {
+test('vídeo da live: sem licitações abertas com valor, avisa em vez de gerar vídeo vazio', async () => {
   db.exec("UPDATE licitacoes SET encerramento = '2000-01-01T00:00:00'");
-  assert.throws(() => video.slidesDoDia(), /Nenhuma licitação aberta/);
+  await assert.rejects(() => video.slidesDoDia(), /Nenhuma licitação aberta/);
 });
 
 test('vídeo da live: renovação diária só depois das 5h e só se já foi gerado alguma vez', () => {
@@ -105,4 +105,28 @@ test('vídeo da live: renovação diária só depois das 5h e só se já foi ger
   assert.equal(video.info(), null);
   video.conferirDiario(); // sem vídeo anterior: não pode começar a gerar sozinho
   assert.equal(video.estado.rodando, false);
+});
+
+test('montagem do vídeo: o processo separado gera um MP4 vertical 1080×1920 com áudio e sem travar o processo principal', { timeout: 120_000 }, async () => {
+  const { fork, spawnSync } = await import('node:child_process');
+  const { writeFileSync, mkdtempSync: mk } = await import('node:fs');
+  if (spawnSync('ffmpeg', ['-version']).status !== 0) return; // sem ffmpeg neste computador: não dá para testar
+  const tmp = mk(join(tmpdir(), 'live-teste-')), lista = join(tmp, 'slides.json'), saida = join(tmp, 'saida.mp4');
+  writeFileSync(lista, JSON.stringify([{ nome: 'Chamada', total: 0, chamada: true }]));
+  let atrasoMax = 0, ultimo = Date.now();
+  const relogio = setInterval(() => { const a = Date.now(); atrasoMax = Math.max(atrasoMax, a - ultimo - 50); ultimo = a; }, 50);
+  const msgs = [];
+  const codigo = await new Promise((ok, falha) => {
+    const w = fork(new URL('../lib/video-worker.js', import.meta.url).pathname, [lista, tmp, saida], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] });
+    w.on('message', (m) => msgs.push(m)); w.on('error', falha); w.on('exit', ok);
+  });
+  clearInterval(relogio);
+  assert.equal(codigo, 0, `worker falhou: ${JSON.stringify(msgs)}`);
+  assert.ok(msgs.some((m) => m.pronto?.duracaoS > 5), 'worker não avisou que terminou');
+  assert.ok(msgs.some((m) => /Desenhando 1 de 1/.test(m.etapa || '')), 'worker não informou o andamento');
+  const p = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,width,height', '-of', 'csv=p=0', saida], { encoding: 'utf8' }).stdout;
+  assert.match(p, /h264,1080,1920/);
+  assert.match(p, /aac/);
+  assert.ok(atrasoMax < 500, `o processo principal travou ${atrasoMax} ms enquanto o vídeo era montado`);
+  rmSync(tmp, { recursive: true, force: true });
 });
