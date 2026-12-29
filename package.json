@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",
     "test": "node test/smoke.mjs",
-    "test:unit": "node --disable-warning=ExperimentalWarning --test test/leitores.test.mjs test/criticos.test.mjs test/painel-video.test.mjs"
+    "test:unit": "node --disable-warning=ExperimentalWarning --test test/leitores.test.mjs test/criticos.test.mjs test/painel-video.test.mjs test/agentes.test.mjs"
   },
   "engines": {
     "node": ">=22.5"
