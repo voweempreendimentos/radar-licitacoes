@@ -108,7 +108,7 @@ test('saúde do sistema: tarefas registram sucesso/falha e erros viram históric
   const sync = saude.tarefa('Tarefa C', () => { throw new Error('sync quebrou'); });
   assert.throws(sync, /sync quebrou/);
   const fake = { lic: { ultimaSync: () => new Date().toISOString(), totalAbertas: () => 5, sync: { rodando: false, erros: [] } }, itens: { progresso: () => ({ licitacoes: 5, percentual: 100 }) },
-    backup: { listar: () => ({ copias: [{ data: new Date().toISOString().slice(0, 10) }], estado: {}, documentos: 0 }) }, video: { estado: {}, info: () => null }, painelDiario: { estado: () => ({}) } };
+    backup: { listar: () => ({ copias: [{ data: new Date().toISOString().slice(0, 10) }], estado: {}, documentos: 0 }) }, backupExterno: { resumo: () => ({ configurado: true, ultimo: { em: new Date().toISOString() }, aCadaDias: 7 }) }, video: { estado: {}, info: () => null }, painelDiario: { estado: () => ({}) } };
   const r = saude.relatorio(fake);
   const t = Object.fromEntries(r.tarefas.map((x) => [x.nome, x]));
   assert.equal(t['Tarefa A'].ok, true);

@@ -2281,9 +2281,21 @@ async function pgAdmin() {
       <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-primary btn-sm" href="/api/backup/baixar" download><i class="bi bi-download me-1"></i>Baixar backup (ZIP)</a>
         <button class="btn btn-ghost btn-sm" id="bkAgora"><i class="bi bi-arrow-repeat me-1"></i>Fazer cópia agora</button></div></div>
+      <div class="mt-3 p-3 rounded-3" style="background:var(--surface-2,#f4f6f8)"><div class="fw-semibold"><i class="bi bi-cloud-arrow-up"></i> Cópia fora do Railway ${b.externo?.configurado ? '<span class="badge text-bg-success">ligada</span>' : '<span class="badge text-bg-warning">desligada</span>'}</div>
+        ${b.externo?.configurado ? `<div class="small mt-1">Destino: <code>${esc(b.externo.destino)}</code> · uma cópia a cada ${b.externo.aCadaDias} dias, guarda as últimas ${b.externo.manter}.<br>
+          ${b.externo.ultimo ? `Último envio: ${fmtData(b.externo.ultimo.em)} (${esc(b.externo.ultimo.arquivo)}, ${tam(b.externo.ultimo.tamanho)})` : 'Ainda não enviou nenhuma cópia.'}
+          ${b.externo.erro ? `<div class="text-danger">Erro: ${esc(b.externo.erro)}</div>` : ''}</div>
+          <button class="btn btn-ghost btn-sm mt-2" id="bkFora" ${b.externo.rodando ? 'disabled' : ''}><i class="bi bi-cloud-upload me-1"></i>Enviar uma cópia agora</button>`
+        : `<div class="small mt-1">Hoje as cópias ficam no mesmo volume do banco: se ele se perder, perde-se tudo. Para guardar uma cópia por semana num lugar separado, crie um espaço de armazenamento compatível com S3 (Cloudflare R2 tem plano gratuito; Backblaze B2 também funciona) e cadastre no Railway as variáveis
+          <code>BACKUP_S3_ENDPOINT</code>, <code>BACKUP_S3_BUCKET</code>, <code>BACKUP_S3_KEY_ID</code> e <code>BACKUP_S3_SECRET</code> (opcionais: <code>BACKUP_S3_REGION</code>, <code>BACKUP_S3_PREFIXO</code>). Não cole essas chaves em conversas.</div>`}</div>
       <div class="small text-muted mt-2">O ZIP leva o banco com os seus dados${b.documentos ? ` e os arquivos de documentos (${tam(b.documentos)})` : ''}, com um LEIA-ME explicando como restaurar. Guarde no seu computador ou no Google Drive.</div>
       ${b.copias.length ? `<details class="mt-2"><summary class="small">Cópias guardadas no servidor (${b.copias.length})</summary>
         <div class="d-flex flex-wrap gap-2 mt-2">${b.copias.map((c) => `<a class="btn btn-light btn-sm" href="/api/backup/copias/${encodeURIComponent(c.nome)}" download><i class="bi bi-file-earmark-zip me-1"></i>${fmtDia(c.data)} · ${tam(c.tamanho)}</a>`).join('')}</div></details>` : ''}`;
+    $('#bkFora')?.addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try { await api('/api/backup/externo/agora', { method: 'POST' }); toast('Cópia enviada para fora do Railway.'); } catch (er) { alert(er.message); }
+      carregarBackup();
+    });
     $('#bkAgora').addEventListener('click', async (e) => {
       e.target.disabled = true;
       try { await api('/api/backup/agora', { method: 'POST' }); toast('Cópia feita.'); } catch (er) { alert(er.message); }

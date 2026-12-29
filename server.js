@@ -44,6 +44,7 @@ const importacao = await import('./lib/importacao.js');
 const radarAuto = await import('./lib/radar-auto.js');
 const radarmsg = await import('./lib/radarmsg.js');
 const backup = await import('./lib/backup.js');
+const backupExterno = await import('./lib/backup-externo.js');
 const meta = await import('./lib/meta.js');
 const precos = await import('./lib/precos.js');
 const cadastro = await import('./lib/cadastro.js');
@@ -593,7 +594,7 @@ const tiktok = await import('./lib/tiktok.js');
 const tiktokRetorno = (req) => `${baseUrl(req)}/api/tiktok/callback`;
 app.get('/api/marketing/video-live', ...admin((req, res) => res.json({ ...videoLive.estado, info: videoLive.info(), url: '/live/abertas.mp4' })));
 app.post('/api/marketing/video-live', ...admin((req, res) => { if (!marketing.temFfmpeg()) return res.status(400).json({ erro: 'O servidor não tem o ffmpeg para montar vídeo.' }); videoLive.gerar().catch(() => {}); res.status(202).json({ ...videoLive.estado }); }));
-const relatorioSaude = () => saude.relatorio({ lic, itens: itensIdx, backup, video: videoLive, painelDiario,
+const relatorioSaude = () => saude.relatorio({ lic, itens: itensIdx, backup, backupExterno, video: videoLive, painelDiario,
   integracoes: { email: emailConfigurado(), ia: Boolean(process.env.ANTHROPIC_API_KEY), instagramFacebook: meta.configurado(), tiktok: tiktok.configurado(), ffmpeg: marketing.temFfmpeg() } });
 resumo.definirAlertasExtras(() => saude.problemasResumo(relatorioSaude()));
 app.get('/api/saude', ...admin((req, res) => res.json(relatorioSaude())));
@@ -644,7 +645,13 @@ app.post('/api/importacao/verificar', ...admin((req, res) => { importacao.verifi
 app.post('/api/importacao/empresas/:cnpj/funil', ...admin(async (req, res) => res.json(await importacao.levarParaFunil(req.params.cnpj))));
 app.post('/api/importacao/auto/agora', ...admin(async (req, res) => res.json(await importacao.envioAutomatico(`${req.protocol}://${req.get('host')}`, { ignorarHorario: true }))));
 // Backup dos seus dados (cópia diária no volume + ZIP para baixar)
-app.get('/api/backup', ...admin((req, res) => res.json(backup.listar())));
+app.get('/api/backup', ...admin((req, res) => res.json({ ...backup.listar(), externo: backupExterno.resumo() })));
+app.post('/api/backup/externo/agora', ...admin(async (req, res) => {
+  if (!backupExterno.configurado()) throw new Error('O backup externo ainda não está configurado no Railway (veja as instruções na tela).');
+  const r = await backupExterno.semanal({ forcar: true });
+  if (r.erro) throw new Error(r.erro);
+  res.json({ ...r, externo: backupExterno.resumo() });
+}));
 app.post('/api/backup/agora', ...admin((req, res) => res.json(backup.copiaDiaria({ forcar: true }))));
 app.get('/api/backup/baixar', ...admin(async (req, res) => {
   const z = await backup.zipCompleto();
@@ -853,4 +860,7 @@ app.listen(PORT, () => {
   const copiar = T('Backup do banco', () => backup.copiaDiaria());
   setTimeout(copiar, 10 * 60_000);
   setInterval(copiar, 6 * 3600_000);
+  const copiarFora = saude.tarefa('Backup externo (semanal)', () => backupExterno.semanal());
+  setTimeout(copiarFora, 15 * 60_000);
+  setInterval(copiarFora, 6 * 3600_000);
 });
