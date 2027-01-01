@@ -101,7 +101,7 @@ data/                Banco de dados (criado automaticamente — faça backup!)
 ## Testes
 
 ```bash
-npm test            # 92 testes sem rede (rápido)
+npm test            # 137 testes sem rede (rápido)
 npm run check       # confere a sintaxe de todo o código
 npm run test:telas  # abre as telas num navegador (precisa do Playwright)
 npm run test:smoke  # ponta a ponta na API (servidor ligado em localhost:3000)

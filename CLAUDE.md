@@ -16,11 +16,11 @@ Leia `RESUMO_DO_SISTEMA.md` para o mapa completo do sistema. Este arquivo traz s
 ```bash
 npm ci
 npm start                 # http://localhost:3000 (Node >= 22.5, SQLite embutido)
-npm test                  # 92 testes sem rede, ~15 s  ← rode sempre antes de commitar
+npm test                  # 137 testes sem rede, ~17 s ← rode sempre antes de commitar
 npm run check             # sintaxe de todo o código
 npm run test:telas        # 29 telas no navegador (computador e celular); precisa do Playwright
 npm run test:smoke        # ponta a ponta na API (servidor ligado)
-npm run test:coverage     # cobertura (hoje ~60% das linhas)
+npm run test:coverage     # cobertura (hoje ~70% das linhas)
 ```
 - Para subir um servidor de teste sem mexer em nada real: `DATA_DIR=/caminho/temporario PORT=3058 SYNC_INTERVAL_MIN=100000 PROSPECCAO_DESLIGADA=1 REEQUILIBRIO_DESLIGADO=1 node server.js` e pare só o processo que você iniciou.
 - Ao mexer em `public/`, aumente a versão do cache em `public/sw.js` (`radar-vNNN`).

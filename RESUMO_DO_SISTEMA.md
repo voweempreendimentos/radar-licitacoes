@@ -14,7 +14,7 @@ de habilitação em dia e calcular lances.
 | Item | Situação |
 |---|---|
 | Publicação | No ar no Railway (Docker + volume persistente), deploy automático a cada `git push` na `main` |
-| Testes automáticos | `npm test` (92 testes sem rede, ~15 s), `npm run test:telas` (29 telas no navegador, computador e celular), `npm run test:smoke` (ponta a ponta na API; aceita o endereço publicado), `npm run check` (sintaxe) e `npm run test:coverage` (cobertura: ~60% das linhas) |
+| Testes automáticos | `npm test` (137 testes sem rede, ~17 s), `npm run test:telas` (29 telas no navegador, computador e celular), `npm run test:smoke` (ponta a ponta na API; aceita o endereço publicado), `npm run check` (sintaxe) e `npm run test:coverage` (cobertura: ~60% das linhas) |
 | Testes de tela | Roteiros com navegador real (Playwright) cobrindo todas as páginas: todos passando, exceto o roteiro de administração, que não foi rodado no servidor por depender da conta de administrador |
 | Base de licitações | ~39 mil licitações abertas, atualizadas a cada 3 h |
 | Índice de itens | Parado em ~72% por falta de disco (ver Pendências) |
