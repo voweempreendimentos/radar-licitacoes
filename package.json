@@ -6,9 +6,13 @@
   "type": "module",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",
-    "test": "node test/smoke.mjs",
-    "test:unit": "node --disable-warning=ExperimentalWarning --test test/leitores.test.mjs test/criticos.test.mjs test/painel-video.test.mjs test/agentes.test.mjs test/backup-externo.test.mjs",
-    "test:telas": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/telas.test.mjs"
+    "test": "node --disable-warning=ExperimentalWarning --test test/leitores.test.mjs test/criticos.test.mjs test/painel-video.test.mjs test/agentes.test.mjs test/backup-externo.test.mjs",
+    "test:smoke": "node test/smoke.mjs",
+    "test:telas": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 test/telas.test.mjs",
+    "test:coverage": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage test/leitores.test.mjs test/criticos.test.mjs test/painel-video.test.mjs test/agentes.test.mjs test/backup-externo.test.mjs",
+    "check": "node scripts/verificar-sintaxe.mjs",
+    "verificar": "npm run check && npm test",
+    "test:unit": "npm test"
   },
   "engines": {
     "node": ">=22.5"

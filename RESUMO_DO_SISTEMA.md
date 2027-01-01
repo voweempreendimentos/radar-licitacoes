@@ -14,7 +14,7 @@ de habilitação em dia e calcular lances.
 | Item | Situação |
 |---|---|
 | Publicação | No ar no Railway (Docker + volume persistente), deploy automático a cada `git push` na `main` |
-| Testes automáticos | 59 verificações de ponta a ponta (`npm test`); última rodada no servidor publicado: 48/49 — a única falha é a consulta ao vivo do PNCP, que está instável |
+| Testes automáticos | `npm test` (92 testes sem rede, ~15 s), `npm run test:telas` (29 telas no navegador, computador e celular), `npm run test:smoke` (ponta a ponta na API; aceita o endereço publicado), `npm run check` (sintaxe) e `npm run test:coverage` (cobertura: ~60% das linhas) |
 | Testes de tela | Roteiros com navegador real (Playwright) cobrindo todas as páginas: todos passando, exceto o roteiro de administração, que não foi rodado no servidor por depender da conta de administrador |
 | Base de licitações | ~39 mil licitações abertas, atualizadas a cada 3 h |
 | Índice de itens | Parado em ~72% por falta de disco (ver Pendências) |
@@ -70,7 +70,7 @@ de habilitação em dia e calcular lances.
   resultado das fórmulas). `.docx`/`.xlsx` sem extensão são reconhecidos pelo conteúdo. Na prévia, o valor
   estimado do PNCP é usado para escolher a fonte; a "capa" do PNCP conta como "só o valor global".
   Bancada com 24 editais reais: de ~3 para 8 prévias boas e 4 perto (até 4%); Araranguá continua exato.
-  Testes sem rede: `npm run test:unit` (`test/leitores.test.mjs`).
+  Testes sem rede: `npm test` (`test/*.test.mjs`); telas no navegador: `npm run test:telas` (precisa do Playwright).
   **Pacote do edital** (`lib/pacote.js`): o usuário solta o PDF ou ZIP inteiro; o sistema escolhe o PDF do edital,
   a planilha orçamentária (custo sem BDI e preço com BDI), e lê os anexos (`lib/anexos.js`): **composição do BDI**
   (inclusive o "BDI adotado", que prevalece sobre a fórmula), **composições de custo unitário** (fonte, código,
@@ -235,7 +235,7 @@ de habilitação em dia e calcular lances.
 - **Contatos dos leads** (fontes, nesta ordem): SICAF, Receita (BrasilAPI → minhareceita.org → cnpj.ws, se uma falhar), cadastro de empresas importado na base, o que veio na ata e, sem celular, o **site da empresa** (domínio do e-mail, exceto gmail/hotmail e escritórios de contabilidade): links de WhatsApp, telefones, e-mails do domínio e Instagram (só endereços públicos; no máximo 20 s). CNPJ com dígito verificador errado (ata) é corrigido por outro lead da mesma raiz e nome ou pelo dígito recalculado conferido na Receita. Cada card tem buscas prontas (Google, Maps, Instagram, LinkedIn).
 
 
-- **Serviços novos no catálogo**: *Gestão do contrato* (sugerido para quem venceu serviços/fornecimento), *Adesão à ata (carona)* (sugerido para quem venceu registro de preços), *Recurso e defesa administrativa* e *Radar de licitações (mensal)* — escolhíveis em qualquer lead e configuráveis em Sua oferta (preço, prazo, texto). Obra continua com *Proposta readequada*.
+- **Serviços novos no catálogo**: *Gestão do contrato* (sugerido para quem venceu serviços/fornecimento), *Recurso e defesa administrativa* e *Radar de licitações (mensal)* — escolhíveis em qualquer lead e configuráveis em Sua oferta (preço, prazo, texto). Obra continua com *Proposta readequada*.
 
 ## 3. Arquitetura
 
@@ -310,8 +310,8 @@ Local (Node 22+):
 npm install
 cp .env.example .env   # ajuste o que precisar
 npm start              # http://localhost:3000
-npm test               # testes contra http://localhost:3000
-npm test -- https://endereco-publicado   # testes contra o servidor publicado
+npm run test:smoke               # testes contra http://localhost:3000
+npm run test:smoke -- https://endereco-publicado   # testes contra o servidor publicado
 ```
 
 - A primeira carga do PNCP leva ~15–30 min (o site funciona durante a carga, consultando o PNCP ao vivo).
@@ -404,7 +404,7 @@ Desenvolvimento:
 10. Testes automatizados de tela no repositório (hoje os roteiros Playwright não estão versionados).
 
 **Primeira tarefa sugerida para o implementador:** confirmar que o volume foi aumentado e acompanhar
-`/api/health` até `itens` chegar a 100%; depois rodar `npm test -- <endereço publicado>`.
+`/api/health` até `itens` chegar a 100%; depois rodar `npm run test:smoke -- <endereço publicado>`.
 
 ### Leads duplicados e lance por item (v36)
 - Quando a ata traz o CNPJ errado e o sistema corrige, o lead errado é **mesclado** no lead certo: fica o melhor lance (menor posição), o status mais avançado, as notas juntas, e envios/respostas/CRM/clientes passam para o lead que fica. Os duplicados antigos são mesclados ao iniciar o servidor.
@@ -623,8 +623,8 @@ Desenvolvimento:
 ## v98 — Marketing: modelo "Painel azul e dourado"
 Novo modelo de criativo no estilo "Novas licitações" (fundo azul-marinho com moldura dourada): cabeçalho com a marca, selo "NOVAS LICITAÇÕES", título do ramo, foto (a salva em Marketing) ou ícone, faixa do estado com nº de licitações e valor total (soma das que aparecem), linhas com cidade + objeto + valor de cada uma, caixa de chamada com o contato e a logo GovImport embaixo à direita. Usa as maiores licitações reais do ramo/estado; quantas cabem depende do formato (feed 3, story até 6). Função `mktPainel` em public/app.js.
 
-## v99 — Caronas (adesão a ata de registro de preços)
-Menu "Caronas (atas)" (#caronas, só admin). lib/caronas.js lê do PNCP (`/consulta/v1/atas`) as atas vigentes com `possibilidadeAdesao = true` e guarda em `atas_carona` (fora do backup). O PNCP responde devagar (~20 s por página de 500; ~960 páginas): a varredura é gradual, retomável (config `caronas_prox`/`caronas_completa`), começa pelas publicações mais novas e roda a cada hora junto da prospecção; depois de completa, relê só as novidades a cada 20 h. UF/esfera/valor vêm da compra de origem (classificadas aos poucos e na hora, para a página aberta). Ao abrir uma ata: checklist legal (adesão prevista, vigência, esfera — federal não adere a ata de outra esfera, Decreto 11.462 art. 33), requisitos do aderente (art. 86 §2º: vantagem, preços de mercado, aceite do gerenciador e do fornecedor), limites por item (50% por órgão, dobro no total) a partir das quantidades dos itens, links do PNCP e modelo de pedido de adesão (copiável). Aviso fixo: o PNCP não informa o saldo da ata. Variável de ambiente `CARONAS_DESLIGADAS` desliga a varredura.
+## v99 — Caronas (REMOVIDO)
+O menu "Caronas (atas)", `lib/caronas.js`, as rotas `/api/caronas*` e o serviço "Adesão à ata (carona)" foram retirados do sistema. A tabela `atas_carona` pode continuar existindo em bancos antigos (não é mais usada nem entra no backup).
 
 ## v100 — Teste do radar no WhatsApp (Prospecção)
 No Raio-X "O que oferecer" de uma empresa, o item "Radar mensal de licitações" ganhou "Testar radar": você digita o WhatsApp que vai receber (o último número fica salvo no navegador) e o sistema monta o aviso real da empresa (até 5 licitações abertas do ramo e estado dela, com valor, prazo e link do PNCP) e abre o WhatsApp com o texto pronto, no mesmo modo do botão Mensagem. Rota `GET /api/prospeccao/:id/radar-teste`; função `radarTeste` em lib/prospeccao.js. O envio continua semi-automático (você toca em enviar).
@@ -642,3 +642,14 @@ No Raio-X "O que oferecer" de uma empresa, o item "Radar mensal de licitações"
 
 ## v105 — Categorias do cliente (o que ele vende)
 `clientes.palavras` agora aceita até 1000 caracteres e 25 termos. No radar (modo estrito), cada categoria é procurada também pelos nomes que os editais usam (`sinonimos` em lib/clientes.js: ex. "RAIO-X" → raio x, radiológico, radiografia; "EPEIs" → equipamentos de proteção individual; "FORMULAS E DIETAS ENTERAIS" → dieta/fórmula/nutrição enteral). Termos genéricos sozinhos ("equipamentos", "descartáveis", "correlatos", "alimentícios") não são usados: só as variações específicas. Termos curtos (EPI) casam só como palavra inteira.
+
+## v106 em diante — Análise de edital, agentes de IA, marketing em vídeo, saúde e testes
+- **Análise de edital** (`lib/analise-edital.js`, botão "Analisar edital" no detalhe da licitação): regras (regex) para critério, modo de disputa, lei, valor, prazos, garantias, ME/EPP, consórcio, visita, amostra, índices ILG/ILC/ISG, patrimônio líquido e documentos; com `ANTHROPIC_API_KEY` ganha parecer e perguntas sobre o edital (cache 30 dias; 30 perguntas/h por usuário).
+- **Dispensas e contratação direta** (`#dispensas`): filtro `modalidade=direta` junta dispensa (8) e inexigibilidade (9) do PNCP.
+- **Agente de preços (IA)** (`lib/agente-precos.js`, `#agente`) e **Equipe de agentes** (`lib/agentes-equipe.js`, `#equipe`: margem e demanda + marketing + juiz com regras de marca). Sem chave de IA só mostram os números. `claude()` é o cliente genérico da API.
+- **Análise de mercado** (`lib/mercado.js`): amostras de até 2.000 licitações (acima de 500 roda em segundo plano), limpeza de registros (`limparRegistros`, `unidadeNorm`, `estatisticas`).
+- **Vídeo story da live** (`lib/video-live.js`, `lib/video-montagem.js`, `lib/video-worker.js`): MP4 1080×1920 com Brasil, estados, setores, cidades e slide de chamada; montado em processo separado (prioridade baixa); renovado todo dia; endereço fixo público `/live/abertas.mp4`; botão em Marketing. Quadros: `painelQuadros`/`chamadaQuadros` em `lib/painel-render.js`.
+- **Saúde do sistema** (`lib/saude.js`, `#saude`, só admin): semáforo, alertas, tarefas automáticas (`saude.tarefa`) e erros recentes (todo `console.error('[tag] …')` vai para o histórico, guardado no banco). Os alertas extras entram no resumo diário.
+- **Backup externo** (`lib/backup-externo.js`): cópia semanal para armazenamento compatível com S3 (variáveis `BACKUP_S3_*`, ver o arquivo), conferida por tamanho, guarda as últimas 8.
+- **TikTok**: arquivo de verificação servido em `/midia/` e na raiz; opção na postagem diária.
+- **Testes**: `test/criticos.test.mjs` (edital, preços, margem, regras de marca, saúde), `test/painel-video.test.mjs`, `test/agentes.test.mjs`, `test/backup-externo.test.mjs`, `test/telas.test.mjs` (navegador).

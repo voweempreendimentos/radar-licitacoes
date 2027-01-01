@@ -101,14 +101,17 @@ data/                Banco de dados (criado automaticamente — faça backup!)
 ## Testes
 
 ```bash
-npm test
+npm test            # 92 testes sem rede (rápido)
+npm run check       # confere a sintaxe de todo o código
+npm run test:telas  # abre as telas num navegador (precisa do Playwright)
+npm run test:smoke  # ponta a ponta na API (servidor ligado em localhost:3000)
 ```
 
-Testa busca, filtros, "perto de você", contas, favoritos, alertas, documentos, assistente de lances e segurança (45 verificações).
+O `test:smoke` testa busca, filtros, "perto de você", contas, favoritos, alertas, documentos, assistente de lances e segurança (45 verificações).
 Para testar o site publicado, passe o endereço (crie sua conta de administrador no site antes):
 
 ```bash
-npm test -- https://seu-site.up.railway.app
+npm run test:smoke -- https://seu-site.up.railway.app
 ```
 
 ## Publicar na internet (Railway)
