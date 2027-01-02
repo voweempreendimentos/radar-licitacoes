@@ -77,7 +77,8 @@ test('slide de chamada: 1080×1920, anima e traz o telefone oficial (sem preço 
   assert.deepEqual(medidas(q.quadro(6)), [1080, 1920]);
   const { readFileSync } = await import('node:fs');
   const fonte = readFileSync(new URL('../lib/painel-render.js', import.meta.url), 'utf8');
-  const trecho = fonte.slice(fonte.indexOf('export async function chamadaQuadros'));
+  const ini = fonte.indexOf('export async function chamadaQuadros'), fim = fonte.indexOf('/** Cartão educativo');
+  const trecho = fonte.slice(ini, fim > ini ? fim : undefined); // só o slide de chamada (o cartão educativo vem depois e tem o seu próprio teste)
   assert.match(trecho, /\(48\) 3519-0231/);
   assert.doesNotMatch(trecho, /depoiment|R\$\s?\d|\d\s?%/i);
 });

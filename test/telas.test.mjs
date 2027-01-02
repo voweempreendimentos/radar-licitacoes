@@ -25,7 +25,7 @@ const livre = () => new Promise((ok) => { const s = net.createServer(); s.listen
 // telas que precisam de um registro específico (licitação, cliente, orçamento…) ou que são só de passagem (login, redefinir senha) ficam de fora
 const rotas = [...readFileSync(new URL('../public/app.js', import.meta.url), 'utf8').match(/^const rotas = \{([\s\S]*?)\n\};/m)[1].matchAll(/(\w+):\s*pg\w+/g)].map((m) => m[1]);
 const FORA = new Set(['entrar', 'esqueci', 'redefinir', 'licitacao', 'lance', 'cliente', 'orcamento', 'produtos']);
-const telas = rotas.filter((r) => !FORA.has(r));
+const telas = [...rotas.filter((r) => !FORA.has(r)), 'marketing?aba=peca', 'marketing?aba=campanhas']; // abas do Marketing (a primeira, o piloto automático, é a própria #marketing)
 
 const LARGURA_CELULAR = 390;
 let servidor, navegador, base, ctxPc, ctxCel;
@@ -86,6 +86,19 @@ for (const rota of telas) {
     });
   }
 }
+
+test('menu em grupos: abre e fecha, lembra a escolha e mostra aberto o grupo da página atual', { skip: pw ? false : 'Playwright não instalado', timeout: 45_000 }, async () => {
+  const { p, problemas } = await abrir(ctxPc, 'mercado');
+  try {
+    const aberto = (g) => p.evaluate((n) => document.querySelector(`#menu .menu-grupo[data-grupo="${n}"]`).getAttribute('aria-expanded') === 'true' && !document.querySelector(`#menu .menu-itens[data-grupo="${n}"]`).classList.contains('fechado'), g);
+    assert.equal(await aberto('analisar'), true, 'a página Análise de mercado fica dentro do grupo aberto');
+    await p.click('#menu .menu-grupo[data-grupo="analisar"]'); assert.equal(await aberto('analisar'), false, 'fecha ao clicar');
+    await p.click('#menu .menu-grupo[data-grupo="organizar"]'); assert.equal(await aberto('organizar'), true, 'abre ao clicar');
+    await p.reload(); await p.waitForTimeout(600);
+    assert.equal(await aberto('organizar'), true, 'lembra o grupo que o usuário abriu');
+    assert.deepEqual(problemas, []);
+  } finally { await p.close(); }
+});
 
 test('o servidor não registrou erro de programação durante as telas', { skip: pw ? false : 'Playwright não instalado' }, () => {
   const ruim = saidaServidor.join('').split('\n').filter((l) => /TypeError|ReferenceError|SyntaxError|SqliteError|unhandled|não tratad/i.test(l));

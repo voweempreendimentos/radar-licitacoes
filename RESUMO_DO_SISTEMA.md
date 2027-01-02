@@ -14,7 +14,7 @@ de habilitação em dia e calcular lances.
 | Item | Situação |
 |---|---|
 | Publicação | No ar no Railway (Docker + volume persistente), deploy automático a cada `git push` na `main` |
-| Testes automáticos | `npm test` (137 testes sem rede, ~17 s), `npm run test:telas` (29 telas no navegador, computador e celular), `npm run test:smoke` (ponta a ponta na API; aceita o endereço publicado), `npm run check` (sintaxe) e `npm run test:coverage` (cobertura: ~60% das linhas) |
+| Testes automáticos | `npm test` (155 testes sem rede, ~25 s), `npm run test:telas` (33 telas no navegador, computador e celular), `npm run test:smoke` (ponta a ponta na API; aceita o endereço publicado), `npm run check` (sintaxe) e `npm run test:coverage` (cobertura: ~60% das linhas) |
 | Testes de tela | Roteiros com navegador real (Playwright) cobrindo todas as páginas: todos passando, exceto o roteiro de administração, que não foi rodado no servidor por depender da conta de administrador |
 | Base de licitações | ~39 mil licitações abertas, atualizadas a cada 3 h |
 | Índice de itens | Parado em ~72% por falta de disco (ver Pendências) |
@@ -653,3 +653,11 @@ No Raio-X "O que oferecer" de uma empresa, o item "Radar mensal de licitações"
 - **Backup externo** (`lib/backup-externo.js`): cópia semanal para armazenamento compatível com S3 (variáveis `BACKUP_S3_*`, ver o arquivo), conferida por tamanho, guarda as últimas 8.
 - **TikTok**: arquivo de verificação servido em `/midia/` e na raiz; opção na postagem diária.
 - **Testes**: `test/criticos.test.mjs` (edital, preços, margem, regras de marca, saúde), `test/painel-video.test.mjs`, `test/agentes.test.mjs`, `test/backup-externo.test.mjs`, `test/telas.test.mjs` (navegador).
+
+## v107 — Oportunidades, menu em grupos e piloto automático de marketing
+- **Oportunidades** (`#oportunidades`, `lib/oportunidades.js`, `GET /api/oportunidades`): compras abertas (por padrão dispensa/inexigibilidade) do que a empresa vende, com o que o órgão estima, o que o mercado pagou antes (`mercado.precoPago`: quartil inferior, mediana, vencedores), o preço sugerido e o custo máximo para a margem desejada; o custo real é digitado por item e a tela mostra a margem resultante. Não inventa custo.
+- **Menu lateral em grupos recolhíveis** (Encontrar / Analisar e precificar / Vender / Organizar / Conta): o estado fica em `localStorage.menuGrupos` e o grupo da página aberta fica sempre aberto. O Painel começa com "Abertas por estado" fechado.
+- **Marketing** agora tem três abas: **Piloto automático** (padrão), **Criar peça** (editor manual; modelo, cor e ajustes avançados recolhidos) e **Campanhas**.
+- **Piloto automático** (`lib/piloto.js`, `lib/piloto-conteudo.js`, rotas `/api/marketing/piloto*`): publica sozinho, todos os dias, uma mistura de imagem (feed), story e vídeo curto (Reels) no Instagram/Facebook (TikTok só imagens). Começa **desligado**; o administrador liga na aba. Intensidades: leve (2/dia), normal (4/dia), intenso (6/dia), espalhadas na janela de horário escolhida (o plano de cada dia é determinístico). Tipos: painel geral, por estado, por setor, dica educativa (cartão `cartaoJpeg` em `lib/painel-render.js`, 12 dicas em `piloto-conteudo.js`) e reel (`video-live.gerarReel`: painel + slide de chamada, montado em processo separado, publicado por `marketing.postarVideoAgora`, que espera o Instagram processar). Regras: uma publicação por vez, mínimo de 45 min entre elas, 3 tentativas com 10 min de intervalo, publicação atrasada mais de 3 h é dada como perdida, opção só de segunda a sexta. Toda legenda passa por `verificarTexto` (telefone oficial, sem depoimento, sem promessa, valores com lastro nos dados). Ligar o piloto desliga a postagem diária antiga (`painel-diario`), e vice-versa só com o piloto desligado. Tarefa de 1 min em `server.js` (`[piloto]` nos erros), alerta na tela Saúde.
+- **IA**: `erroDaIA` traduz a falha (sem crédito, chave recusada, limite); a tela Saúde mostra documentos em MB corretamente.
+- **Testes novos**: `test/oportunidades.test.mjs`, `test/piloto.test.mjs`, cobertura de auth/orçamento/notificar/itens/clientes/documentos/edital.

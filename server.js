@@ -40,6 +40,7 @@ const agenda = await import('./lib/agenda.js');
 const painel = await import('./lib/painel.js');
 const marketing = await import('./lib/marketing.js');
 const painelDiario = await import('./lib/painel-diario.js');
+const piloto = await import('./lib/piloto.js');
 const importacao = await import('./lib/importacao.js');
 const radarAuto = await import('./lib/radar-auto.js');
 const radarmsg = await import('./lib/radarmsg.js');
@@ -587,6 +588,11 @@ app.get('/api/marketing/painel-diario', ...admin((req, res) => res.json(painelDi
 app.put('/api/marketing/painel-diario', ...admin((req, res) => res.json(painelDiario.salvar(req.body || {}, `${req.protocol}://${req.get('host')}`))));
 app.get('/api/marketing/painel-diario/previa.jpg', ...admin(async (req, res) => { const r = await painelDiario.executar({ simular: true }); res.set('Content-Type', 'image/jpeg').set('X-Legenda', encodeURIComponent(r.legenda)).send(r.buffer); }));
 app.post('/api/marketing/painel-diario/agora', ...admin(async (req, res) => res.json(await painelDiario.conferir({ forcar: true, base: `${req.protocol}://${req.get('host')}` }))));
+const baseDoPedido = (req) => `${req.protocol}://${req.get('host')}`;
+app.get('/api/marketing/piloto', ...admin((req, res) => res.json(piloto.resumo())));
+app.put('/api/marketing/piloto', ...admin((req, res) => res.json(piloto.salvar(req.body || {}, baseDoPedido(req)))));
+app.get('/api/marketing/piloto/previa/:i.jpg', ...admin(async (req, res) => { const r = await piloto.previa(Number(req.params.i)); res.set('Content-Type', 'image/jpeg').set('X-Legenda', encodeURIComponent(r.legenda)).send(r.buffer); }));
+app.post('/api/marketing/piloto/agora', ...admin(async (req, res) => res.json(await piloto.conferir({ forcar: true, base: baseDoPedido(req) }))));
 app.get('/api/marketing/ramos', ...admin((req, res) => res.json(marketing.ramos())));
 app.get('/api/marketing/cidades', ...admin((req, res) => res.json(marketing.cidadesAbertas({ uf: String(req.query.uf || ''), q: String(req.query.q || '') }))));
 app.get('/api/marketing/dados', ...admin((req, res) => res.json(marketing.dados({ ramo: req.query.ramo, q: String(req.query.q || '').slice(0, 80), uf: String(req.query.uf || ''), cidade: String(req.query.cidade || ''), dias: req.query.dias, em: String(req.query.em || ''), painel: req.query.painel === '1' }))));
@@ -599,7 +605,7 @@ const tiktok = await import('./lib/tiktok.js');
 const tiktokRetorno = (req) => `${baseUrl(req)}/api/tiktok/callback`;
 app.get('/api/marketing/video-live', ...admin((req, res) => res.json({ ...videoLive.estado, info: videoLive.info(), url: '/live/abertas.mp4' })));
 app.post('/api/marketing/video-live', ...admin((req, res) => { if (!marketing.temFfmpeg()) return res.status(400).json({ erro: 'O servidor não tem o ffmpeg para montar vídeo.' }); videoLive.gerar().catch(() => {}); res.status(202).json({ ...videoLive.estado }); }));
-const relatorioSaude = () => saude.relatorio({ lic, itens: itensIdx, backup, backupExterno, video: videoLive, painelDiario,
+const relatorioSaude = () => saude.relatorio({ lic, itens: itensIdx, backup, backupExterno, video: videoLive, painelDiario, piloto,
   integracoes: { email: emailConfigurado(), ia: Boolean(process.env.ANTHROPIC_API_KEY), instagramFacebook: meta.configurado(), tiktok: tiktok.configurado(), ffmpeg: marketing.temFfmpeg() } });
 resumo.definirAlertasExtras(() => saude.problemasResumo(relatorioSaude()));
 app.get('/api/saude', ...admin((req, res) => res.json(relatorioSaude())));
@@ -786,6 +792,8 @@ app.listen(PORT, () => {
   // Posts agendados das campanhas de marketing (Instagram/Facebook): confere a cada minuto
   const conferirVideo = T('Vídeo da live (renovação diária)', () => videoLive.conferirDiario());
   setInterval(() => { try { conferirVideo(); } catch (e) { console.error('[video-live]', e.message); } }, 30 * 60_000);
+  const conferirPiloto = T('Piloto automático de marketing', () => piloto.conferir());
+  setInterval(() => conferirPiloto().catch((e) => console.error('[piloto]', e.message)), 60_000);
   const conferirPainel = T('Postagem diária (verificação)', () => painelDiario.conferir());
   setInterval(() => conferirPainel().catch((e) => console.error('[painel-diario]', e.message)), 60_000);
   const publicar = T('Posts agendados (verificação)', () => marketing.publicarAgendados());

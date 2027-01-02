@@ -16,9 +16,9 @@ Leia `RESUMO_DO_SISTEMA.md` para o mapa completo do sistema. Este arquivo traz s
 ```bash
 npm ci
 npm start                 # http://localhost:3000 (Node >= 22.5, SQLite embutido)
-npm test                  # 137 testes sem rede, ~17 s ← rode sempre antes de commitar
+npm test                  # 155 testes sem rede, ~25 s ← rode sempre antes de commitar
 npm run check             # sintaxe de todo o código
-npm run test:telas        # 29 telas no navegador (computador e celular); precisa do Playwright
+npm run test:telas        # 33 telas no navegador (computador e celular); precisa do Playwright
 npm run test:smoke        # ponta a ponta na API (servidor ligado)
 npm run test:coverage     # cobertura (hoje ~70% das linhas)
 ```

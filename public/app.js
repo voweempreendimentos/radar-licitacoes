@@ -459,10 +459,11 @@ const linkEvento = (e) => (e.tipo === 'post' ? `#marketing?aba=campanhas&c=${e.c
 function pgPainel() {
   const nome = USUARIO ? `, ${esc(USUARIO.nome.split(' ')[0])}` : '';
   let ufs = lerUfsPainel();
-  let abertoUfs = true; try { abertoUfs = localStorage.getItem('painelUfsAberto') !== '0'; } catch { /* sem armazenamento */ }
+  let abertoUfs = false; try { abertoUfs = localStorage.getItem('painelUfsAberto') === '1'; } catch { /* sem armazenamento */ } // começa fechado: 27 quadros de estados poluíam a tela
   view.innerHTML = `${cabecalho(`Olá${nome}`, 'O que importa hoje: seu negócio e as licitações dos seus estados.')}
     <form class="search-hero mb-3" id="heroSearch"><div class="search-pill w-100" style="width:100%!important"><i class="bi bi-search"></i>
       <input class="form-control form-control-lg" name="q" placeholder="O que sua empresa vende? Ex.: material de limpeza, pavimentação, software"></div></form>
+    <a class="panel p-3 mb-3 d-flex align-items-center gap-3 text-decoration-none" href="#oportunidades"><span class="fs-3 text-success"><i class="bi bi-bullseye"></i></span><span class="flex-grow-1"><b class="text-body">Oportunidades</b><span class="d-block small text-muted">Veja o que está sendo ofertado, quanto já pagaram antes e o preço que cabe na sua margem.</span></span><i class="bi bi-arrow-right text-muted"></i></a>
     <div id="aviso"></div>
     <div id="negocio"></div>
     <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mb-2"><h2 class="section-title m-0 flex-grow-1" id="tituloLic">Licitações</h2>
@@ -1186,7 +1187,7 @@ function mktLegenda(o) {
   return mktSemRamos(`${corpo}\n\n${contato}${contato ? '\n\n' : ''}${tags}\n\nFonte: Portal Nacional de Contratações Públicas (PNCP).`);
 }
 
-const mktAbas = (ativa) => `<ul class="nav nav-pills mb-3 gap-1"><li class="nav-item"><a class="nav-link ${ativa === 'peca' ? 'active' : ''}" href="#marketing"><i class="bi bi-image"></i> Criar peça</a></li><li class="nav-item"><a class="nav-link ${ativa === 'campanhas' ? 'active' : ''}" href="#marketing?aba=campanhas"><i class="bi bi-calendar-week"></i> Campanhas</a></li></ul>`;
+const mktAbas = (ativa) => `<ul class="nav nav-pills mb-3 gap-1">${[['piloto', '#marketing', 'bi-robot', 'Piloto automático'], ['peca', '#marketing?aba=peca', 'bi-image', 'Criar peça'], ['campanhas', '#marketing?aba=campanhas', 'bi-calendar-week', 'Campanhas']].map(([k, h, ic, t]) => `<li class="nav-item"><a class="nav-link ${ativa === k ? 'active' : ''}" href="${h}"><i class="bi ${ic}"></i> ${t}</a></li>`).join('')}</ul>`;
 // setores prontos: um toque troca o título da arte e a busca (cidades e valores abertos daquele setor)
 const MKT_SETORES = [
   { n: 'Pavimentação', titulo: 'Obras de pavimentação asfáltica (CBUQ)', q: 'pavimentação' },
@@ -1246,17 +1247,17 @@ async function pgSaude() {
 
 /** Vídeo story das licitações abertas de hoje, para colocar numa live infinita (o servidor monta e renova todo dia) */
 async function mktCartaoLive() {
-  let box = $('#liveCard'); if (!box) { box = document.createElement('div'); box.id = 'liveCard'; $('#corpo').before(box); }
+  let box = $('#liveCard'); if (!box) return;
   const pintar = async () => {
     const s = await api('/api/marketing/video-live').catch(() => null); if (!s || !$('#liveCard')) return;
-    const i = s.info, url = `${location.origin}${s.url}`;
-    box.innerHTML = `<div class="panel p-3 mb-3"><div class="d-flex flex-wrap align-items-center gap-2"><b><i class="bi bi-broadcast"></i> Vídeo para live infinita (story 9:16)</b>
-      <span class="small text-muted">Todas as licitações abertas hoje: Brasil, estados, setores e cidades com mais licitações, mais um slide de chamada no final. Tem transição e emenda no começo para repetir sem corte.</span></div>
-      <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+    const aberto = box.querySelector('details')?.open || s.rodando, i = s.info, url = `${location.origin}${s.url}`;
+    box.innerHTML = `<details class="panel p-3 mb-3" ${aberto ? 'open' : ''}><summary class="fw-semibold" style="cursor:pointer"><i class="bi bi-broadcast"></i> Vídeo para live infinita <span class="small text-muted fw-normal">— opcional</span></summary>
+      <p class="small text-muted mt-2 mb-2">Um story 9:16 com todas as licitações abertas hoje (Brasil, estados, setores e cidades), com transição e emenda no começo para repetir sem corte. O servidor renova todo dia.</p>
+      <div class="d-flex flex-wrap align-items-center gap-2">
         <button class="btn btn-sm btn-primary" id="liveGerar" ${s.rodando ? 'disabled' : ''}><i class="bi bi-film"></i> ${i ? 'Gerar de novo agora' : 'Gerar o vídeo'}</button>
         ${i ? `<a class="btn btn-sm btn-outline-primary" href="${esc(s.url)}" download="licitacoes-abertas-story.mp4"><i class="bi bi-download"></i> Baixar (${fmtNum(i.duracaoS)} s, ${fmtNum(i.tamanhoMB)} MB)</a>
           <button class="btn btn-sm btn-ghost" id="liveCopiar"><i class="bi bi-link-45deg"></i> Copiar endereço fixo</button>` : ''}
-        <span class="small text-muted" id="liveMsg">${s.rodando ? `<span class="spinner-border spinner-border-sm"></span> ${esc(s.etapa)}` : s.erro ? `<span class="text-danger">${esc(s.erro)}</span>` : i ? `Gerado em ${fmtData(i.geradoEm)} · renova sozinho todo dia (o endereço fixo sempre traz o vídeo do dia)` : 'Leva de 10 a 20 minutos; pode fechar a página.'}</span></div></div>`;
+        <span class="small text-muted" id="liveMsg">${s.rodando ? `<span class="spinner-border spinner-border-sm"></span> ${esc(s.etapa)}` : s.erro ? `<span class="text-danger">${esc(s.erro)}</span>` : i ? `Gerado em ${fmtData(i.geradoEm)}` : 'Leva de 10 a 20 minutos; pode fechar a página.'}</span></div></details>`;
     $('#liveGerar')?.addEventListener('click', async () => { try { await api('/api/marketing/video-live', { method: 'POST', body: {} }); } catch (e) { toast(e.message); } pintar(); });
     $('#liveCopiar')?.addEventListener('click', async (e) => { try { await navigator.clipboard.writeText(url); e.currentTarget.innerHTML = '<i class="bi bi-check2"></i> Copiado'; } catch { prompt('Endereço do vídeo:', url); } });
     if (s.rodando) setTimeout(() => { if (location.hash.startsWith('#marketing') && $('#liveCard')) pintar(); }, 5000);
@@ -1264,12 +1265,75 @@ async function mktCartaoLive() {
   pintar();
 }
 
+/** Piloto automático: liga/desliga, quantas publicações por dia, horário, destinos e o que saiu hoje */
+const PIL_FORMATO = { feed: ['bi-image', 'Imagem'], story: ['bi-phone', 'Story'], reel: ['bi-camera-reels', 'Vídeo (Reels)'] };
+const PIL_QUANTAS = { leve: ['2 por dia', 'uma imagem e um story'], normal: ['4 por dia', 'imagem, story, vídeo (Reels) e uma dica'], intenso: ['6 por dia', 'imagens, stories, dicas e vídeo'] };
+function pilStatus(s) {
+  if (s.ok) { const links = [s.resultado?.instagram?.link && ['Instagram', s.resultado.instagram.link], s.resultado?.facebook?.link && ['Facebook', s.resultado.facebook.link]].filter(Boolean); return `<span class="chip chip-green"><i class="bi bi-check2-circle"></i> Publicado ${esc(String(s.em || '').slice(11, 16))}</span>${links.map(([n, u]) => ` <a class="small" target="_blank" rel="noopener" href="${esc(u)}">${n}</a>`).join('')}`; }
+  if (s.perdido) return '<span class="chip">Não saiu (passou do horário)</span>';
+  if (s.erro) return (s.tentativas || 0) >= 3 ? `<span class="chip chip-red" title="${esc(s.erro)}"><i class="bi bi-x-circle"></i> Falhou</span> <span class="small text-muted">${esc(s.erro)}</span>` : `<span class="chip chip-amber" title="${esc(s.erro)}">Tentando de novo</span> <span class="small text-muted">${esc(s.erro)}</span>`;
+  return '<span class="chip">Aguardando o horário</span>';
+}
+async function pgPiloto() {
+  const viva = paginaViva();
+  const pintar = async () => {
+    let r; try { r = await api('/api/marketing/piloto'); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
+    if (!viva()) return;
+    const c = r.config;
+    $('#corpo').innerHTML = `<form class="panel p-3 mb-3" id="fPil">
+      <div class="d-flex flex-wrap align-items-center gap-3">
+        <div class="form-check form-switch fs-5 mb-0"><input class="form-check-input" type="checkbox" id="pAtivo" name="ativo" ${c.ativo ? 'checked' : ''}><label class="form-check-label fw-semibold" for="pAtivo">Postar sozinho todos os dias</label></div>
+        <span class="chip ${c.ativo ? 'chip-green' : ''}">${c.ativo ? 'Ligado' : 'Desligado'}</span></div>
+      <p class="small text-muted mt-2 mb-3">O servidor cria e publica sozinho imagens, stories e vídeos (Reels) com as licitações abertas de verdade e dicas sobre licitações, cada um num modelo e cor diferentes. Só usa dados reais e o telefone (48) 3519-0231. Não precisa deixar o navegador aberto.</p>
+      ${r.metaOk ? '' : '<div class="alert alert-warning py-2 small">O Instagram/Facebook ainda não está ligado neste servidor (falta o META_TOKEN no Railway). Dá para ajustar tudo daqui, mas só posta depois de ligar.</div>'}
+      <div class="small fw-semibold mb-1">Quantas publicações por dia</div>
+      <div class="pil-opcoes mb-3">${Object.entries(r.intensidades).map(([k]) => `<label class="pil-opcao ${k === c.intensidade ? 'ativo' : ''}"><input type="radio" name="intensidade" value="${k}" ${k === c.intensidade ? 'checked' : ''}><b>${PIL_QUANTAS[k][0]}</b><small>${PIL_QUANTAS[k][1]}</small></label>`).join('')}</div>
+      <div class="row g-3 align-items-end">
+        <div class="col-6 col-md-2"><label class="small text-muted">A partir das</label><input class="form-control form-control-sm" type="time" name="inicio" value="${esc(c.inicio)}" required></div>
+        <div class="col-6 col-md-2"><label class="small text-muted">Até as</label><input class="form-control form-control-sm" type="time" name="fim" value="${esc(c.fim)}" required></div>
+        <div class="col-12 col-md-8"><label class="small text-muted d-block">Onde publicar</label><div class="d-flex flex-wrap gap-3 pt-1">
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="pIg" name="instagram" ${c.instagram ? 'checked' : ''}><label class="form-check-label" for="pIg"><i class="bi bi-instagram"></i> Instagram</label></div>
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="pFb" name="facebook" ${c.facebook ? 'checked' : ''}><label class="form-check-label" for="pFb"><i class="bi bi-facebook"></i> Facebook</label></div>
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="pTt" name="tiktok" ${c.tiktok ? 'checked' : ''}><label class="form-check-label" for="pTt"><i class="bi bi-tiktok"></i> TikTok <span class="text-muted small">(só imagens)</span></label></div>
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="pUt" name="diasUteis" ${c.diasUteis ? 'checked' : ''}><label class="form-check-label" for="pUt">Só de segunda a sexta</label></div></div></div>
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> Salvar</button></div></form>
+    <div class="panel p-3 mb-3"><div class="d-flex flex-wrap align-items-center gap-2 mb-2"><b>Hoje</b><span class="small text-muted">${r.hoje.length} publicações planejadas</span>
+        <button class="btn btn-sm btn-ghost ms-auto" id="pAgora"><i class="bi bi-send"></i> Postar a próxima agora</button></div>
+      <div id="pConfirma"></div>
+      ${r.hoje.map((s) => `<div class="pil-linha"><div class="pil-hora">${esc(s.hora)}</div><div class="flex-grow-1"><div><i class="bi ${PIL_FORMATO[s.formato][0]}"></i> <b>${PIL_FORMATO[s.formato][1]}</b> <span class="text-muted">· ${esc(s.rotulo)}</span></div>
+        <div class="small">${pilStatus(s)}</div>${s.titulo ? `<div class="small text-muted">${esc(s.titulo)}</div>` : ''}<div id="pPrevia${s.i}"></div></div>
+        <button class="btn btn-sm btn-ghost" data-previa="${s.i}" title="Ver como vai ficar"><i class="bi bi-eye"></i> Prévia</button></div>`).join('')}
+      <div class="small text-muted mt-2"><b>Amanhã:</b> ${r.amanha.map((s) => `${esc(s.hora)} ${PIL_FORMATO[s.formato][1].toLowerCase()}`).join(' · ')}</div></div>
+    <div id="liveCard"></div>`;
+    const f = $('#fPil'), dados = () => { const d = Object.fromEntries(new FormData(f)); for (const k of ['ativo', 'instagram', 'facebook', 'tiktok', 'diasUteis']) d[k] = !!f.elements[k].checked; return d; };
+    const salvar = async (aviso) => { try { const x = await api('/api/marketing/piloto', { method: 'PUT', body: dados() }); toast(aviso ? (x.config.ativo ? 'Piloto automático ligado' : 'Piloto automático desligado') : 'Salvo'); } catch (er) { toast(er.message); } pintar(); };
+    f.addEventListener('submit', (ev) => { ev.preventDefault(); salvar(false); });
+    $('#pAtivo').addEventListener('change', () => salvar(true));
+    f.querySelectorAll('.pil-opcao input').forEach((i) => i.addEventListener('change', () => f.querySelectorAll('.pil-opcao').forEach((l) => l.classList.toggle('ativo', l.querySelector('input').checked))));
+    $('#pAgora').addEventListener('click', () => {
+      $('#pConfirma').innerHTML = `<div class="alert alert-warning py-2 small">Publicar <b>agora</b>, nas redes marcadas, a próxima publicação que ainda não saiu hoje? Um vídeo pode levar alguns minutos.<button type="button" class="btn btn-sm btn-primary ms-2" id="pSim">Sim, publicar</button> <button type="button" class="btn btn-sm btn-ghost" id="pNao">Cancelar</button></div>`;
+      $('#pNao').onclick = () => { $('#pConfirma').innerHTML = ''; };
+      $('#pSim').onclick = async () => { $('#pConfirma').innerHTML = loading(40); try { const x = await api('/api/marketing/piloto/agora', { method: 'POST', body: {} }); toast(x.feito ? `Publicado: ${x.titulo}` : (x.erro || 'Nada pendente para publicar agora')); } catch (er) { toast(er.message); } pintar(); };
+    });
+    f.closest('#corpo').querySelectorAll('[data-previa]').forEach((b) => b.addEventListener('click', async () => {
+      const alvo = $(`#pPrevia${b.dataset.previa}`); if (alvo.innerHTML) { alvo.innerHTML = ''; return; }
+      alvo.innerHTML = loading(40);
+      try { const resp = await fetch(`/api/marketing/piloto/previa/${b.dataset.previa}.jpg`, { headers: { Accept: 'image/jpeg' } }); if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).erro || 'Não consegui montar a prévia'); const url = URL.createObjectURL(await resp.blob()); alvo.innerHTML = `<img src="${url}" class="pil-previa" alt="Prévia"><div class="small text-muted mt-1" style="white-space:pre-line">${esc(decodeURIComponent(resp.headers.get('X-Legenda') || ''))}</div>`; }
+      catch (er) { alvo.innerHTML = erro(er.message); }
+    }));
+    mktCartaoLive();
+  };
+  await pintar();
+}
+
 async function pgMarketing(params) {
-  view.innerHTML = `${cabecalho('Marketing', 'Imagens e vídeos prontos para Instagram e WhatsApp com as oportunidades reais da base, e campanhas de vários dias já planejadas.')}<div id="abas"></div><div id="corpo">${loading(300)}</div>`;
+  view.innerHTML = `${cabecalho('Marketing', 'O piloto automático publica sozinho. Aqui você também cria peças à mão e planeja campanhas.')}<div id="abas"></div><div id="corpo">${loading(300)}</div>`;
   if (!USUARIO?.admin) { $('#corpo').innerHTML = erro('Área restrita ao administrador.'); return; }
-  $('#abas').innerHTML = mktAbas(params.aba === 'campanhas' ? 'campanhas' : 'peca');
-  mktCartaoLive();
-  if (params.aba === 'campanhas') return pgCampanhas(params);
+  const aba = params.aba === 'campanhas' ? 'campanhas' : (params.aba === 'peca' || params.campanha || params.modelo || params.id) ? 'peca' : 'piloto';
+  $('#abas').innerHTML = mktAbas(aba);
+  if (aba === 'piloto') return pgPiloto();
+  if (aba === 'campanhas') return pgCampanhas(params);
   const viva = paginaViva();
   let ramos, camp = null; try { ramos = await api('/api/marketing/ramos'); if (params.campanha) camp = await api(`/api/marketing/campanhas/${encodeURIComponent(params.campanha)}`); } catch (e) { $('#corpo').innerHTML = erro(e.message); return; }
   if (!viva()) return;
@@ -1287,10 +1351,10 @@ async function pgMarketing(params) {
       <div class="d-flex flex-wrap gap-1 mb-3" id="mktSetores">${MKT_SETORES.map((x, i) => `<button type="button" class="btn btn-sm ${o.setorTitulo === x.titulo ? 'btn-primary' : 'btn-ghost'}" data-setor="${i}">${esc(x.n)}</button>`).join('')}</div>
       <div data-so="painel"><div class="small fw-semibold mb-1">Estilo da lista</div>
       <div class="btn-group btn-group-sm mb-3 w-100" id="mktEstilos">${[['cartoes', 'Cartões'], ['destaque', 'Destaque + lista'], ['ranking', 'Ranking']].map(([k, t]) => `<button type="button" class="btn ${k === (o.estilo || 'cartoes') ? 'btn-primary' : 'btn-ghost'}" data-estilo="${k}">${t}</button>`).join('')}</div>
-      <div class="small fw-semibold mb-1">Cor do painel</div>
-      <div class="d-flex flex-wrap gap-2 mb-3" id="mktCores">${Object.entries(MKT_CORES_PAINEL).map(([k, c]) => `<button type="button" class="mkt-tema ${k === o.corPainel ? 'ativo' : ''}" data-cor="${k}" style="background:linear-gradient(135deg,${c.bg[0]},${c.bg[2]})" title="${c.nome}"><span style="background:${c.a[1]}"></span></button>`).join('')}</div></div>
-      <div class="small fw-semibold mb-2">Modelo</div>
-      <div class="mkt-modelos mb-3">${Object.entries(MKT_MODELOS).map(([k, [i, t, d]]) => `<button type="button" class="mkt-modelo ${k === o.modelo ? 'ativo' : ''}" data-modelo="${k}"><i class="bi ${i}"></i><b>${t}</b><small>${d}</small></button>`).join('')}</div>
+      <details class="mkt-adv mb-3"><summary>Cor do painel</summary>
+      <div class="d-flex flex-wrap gap-2 mt-2" id="mktCores">${Object.entries(MKT_CORES_PAINEL).map(([k, c]) => `<button type="button" class="mkt-tema ${k === o.corPainel ? 'ativo' : ''}" data-cor="${k}" style="background:linear-gradient(135deg,${c.bg[0]},${c.bg[2]})" title="${c.nome}"><span style="background:${c.a[1]}"></span></button>`).join('')}</div></details></div>
+      <details class="mkt-adv mb-3"><summary>Modelo: <b id="mktModeloNome">${esc((MKT_MODELOS[o.modelo] || [])[1] || '')}</b></summary>
+      <div class="mkt-modelos mt-2">${Object.entries(MKT_MODELOS).map(([k, [i, t, d]]) => `<button type="button" class="mkt-modelo ${k === o.modelo ? 'ativo' : ''}" data-modelo="${k}"><i class="bi ${i}"></i><b>${t}</b><small>${d}</small></button>`).join('')}</div></details>
       <div class="row g-2">
         <div class="col-7" data-so="semana fechando numeros destaque pergunta painel"><label class="form-label small mb-1">Ramo</label><select class="form-select form-select-sm" name="ramo"><option value="">Todos os ramos</option>${ramos.map((r) => `<option value="${r.id}" ${String(r.id) === String(o.ramo) ? 'selected' : ''}>${esc(r.rotulo)}</option>`).join('')}</select></div>
         <div class="col-5" data-so="semana fechando numeros destaque pergunta painel"><label class="form-label small mb-1">Estado</label><select class="form-select form-select-sm" name="uf"><option value="">Brasil todo</option>${META.ufs.map((u) => `<option ${u === o.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
@@ -1300,6 +1364,7 @@ async function pgMarketing(params) {
         <div class="col-6" data-so="fechando semana"><label class="form-label small mb-1">"Fecham em"</label><select class="form-select form-select-sm" name="dias">${[3, 7, 15].map((d) => `<option value="${d}" ${Number(o.dias) === d ? 'selected' : ''}>${d} dias</option>`).join('')}</select></div>
         <div class="col-6" data-so="fechando semana"><label class="form-label small mb-1">Licitações na peça</label><select class="form-select form-select-sm" name="densidade">${[["normal", "Poucas, bem grandes"], ["compacto", "Mais (cartões menores)"], ["lista", "Máximo (lista)"]].map(([k, t]) => `<option value="${k}" ${k === o.densidade ? "selected" : ""}>${t}</option>`).join("")}</select></div>
         <div class="col-6"><label class="form-label small mb-1">Formato</label><select class="form-select form-select-sm" name="formato">${Object.entries(MKT_FORMATOS).map(([k, f]) => `<option value="${k}" ${k === o.formato ? 'selected' : ''}>${f[2]}</option>`).join('')}</select></div>
+        <div class="col-12"><details class="mkt-adv"><summary>Ajustes avançados <span class="small text-muted fw-normal">cores, foto, textos, marca e contato</span></summary><div class="row g-2 mt-1">
         <div class="col-12" data-so="semana destaque fechando numeros reajuste pergunta passos tudo risco"><label class="form-label small mb-1">Cores</label><div class="d-flex flex-wrap gap-2">${Object.entries(MKT_TEMAS).map(([k, t]) => `<button type="button" class="mkt-tema ${k === o.tema ? 'ativo' : ''}" data-tema="${k}" style="background:linear-gradient(135deg,${t.fundo[0]},${t.fundo[1]})" title="${k}"><span style="background:${t.destaque}"></span></button>`).join('')}</div></div>
         <div class="col-12"><label class="form-label small mb-1">Foto dos seus produtos / obras (opcional)</label>
           <div class="d-flex flex-wrap gap-2 align-items-center"><select class="form-select form-select-sm" id="mktFotoSetor" style="max-width:220px" title="Foto do setor"></select><label class="btn btn-sm btn-ghost mb-0"><i class="bi bi-image"></i> Adicionar foto de um setor<input type="file" accept="image/*" id="mktFotoArq" hidden></label>
@@ -1315,17 +1380,18 @@ async function pgMarketing(params) {
         <div class="col-12" data-so="painel"><label class="form-label small mb-1">Rodapé</label><input class="form-control form-control-sm" name="rodape" maxlength="80" value="${esc(o.rodape ?? 'Suporte especializado em licitações públicas')}"></div>
         <div class="col-7"><label class="form-label small mb-1">Sua marca</label><input class="form-control form-control-sm" name="marca" maxlength="40" value="${esc(o.marca)}" placeholder="Nome da empresa"></div>
         <div class="col-5"><label class="form-label small mb-1">Contato</label><input class="form-control form-control-sm" name="contato" maxlength="40" value="${esc(o.contato)}" placeholder="WhatsApp ou @instagram"></div>
+      </div></details></div>
       </div></form></div>
     <div class="col-lg-7">${camp && post ? `<div class="alert alert-info py-2 small mb-2"><i class="bi bi-calendar-week"></i> Post de <b>${mktData(post.dia)}</b> da campanha <a href="#marketing?aba=campanhas&c=${camp.id}">${esc(camp.nome)}</a> · ${post.tipo === 'video' ? 'vídeo' : 'imagem'}</div>` : ''}<div class="mkt-palco"><canvas id="cvMkt"></canvas></div>
-      <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" id="mktBaixar"><i class="bi bi-download"></i> Baixar imagem</button>
+      <div class="d-flex flex-wrap gap-2 mt-3 align-items-center"><button class="btn btn-primary" id="mktBaixar"><i class="bi bi-download"></i> Baixar imagem</button>
         <button class="btn btn-primary" id="mktVideo"><i class="bi bi-camera-reels"></i> Baixar vídeo</button>
-        <button class="btn btn-ghost" id="mktPlay"><i class="bi bi-play-circle"></i> Ver animação</button>
-        <button class="btn btn-ghost" id="mktPostIg"><i class="bi bi-instagram"></i> Postar no Instagram</button>
-        <button class="btn btn-ghost" id="mktPostFb"><i class="bi bi-facebook"></i> Postar no Facebook</button>
-        <button class="btn btn-ghost" id="mktPostTt"><i class="bi bi-tiktok"></i> Postar no TikTok</button>
-        <button class="btn btn-ghost" id="mktDiarioBtn"><i class="bi bi-calendar-check"></i> Postagem diária automática</button>
-        ${navigator.canShare ? '<button class="btn btn-success" id="mktShare"><i class="bi bi-share"></i> Compartilhar imagem</button>' : ''}
-        <span class="small text-muted align-self-center" id="mktInfo"></span></div>
+        ${navigator.canShare ? '<button class="btn btn-success" id="mktShare"><i class="bi bi-share"></i> Compartilhar</button>' : ''}
+        <span class="small text-muted" id="mktInfo"></span></div>
+      <div class="d-flex flex-wrap gap-2 mt-2 align-items-center"><span class="small text-muted">Postar agora:</span>
+        <button class="btn btn-sm btn-ghost" id="mktPostIg"><i class="bi bi-instagram"></i> Instagram</button>
+        <button class="btn btn-sm btn-ghost" id="mktPostFb"><i class="bi bi-facebook"></i> Facebook</button>
+        <button class="btn btn-sm btn-ghost" id="mktPostTt"><i class="bi bi-tiktok"></i> TikTok</button>
+        <button class="btn btn-sm btn-ghost ms-auto" id="mktPlay"><i class="bi bi-play-circle"></i> Ver animação</button></div>
       <div class="small text-muted mt-1">Vídeo de ~8 a 10 s, sem música: no Instagram/WhatsApp você pode pôr a música do próprio app. Deixe esta aba aberta enquanto grava.</div>
       <div class="small fw-semibold mt-3 mb-1">Legenda</div><textarea class="form-control form-control-sm" rows="9" id="mktLegenda"></textarea>
       <button class="btn btn-sm btn-ghost mt-2" id="mktCopiar"><i class="bi bi-clipboard"></i> Copiar legenda</button></div>
@@ -1365,7 +1431,7 @@ async function pgMarketing(params) {
   // cada modelo tem a sua chamada padrão; o que o usuário escrever fica guardado só para aquele modelo
   const acertarChamada = () => { o.chamada = o.chamadas[o.modelo] || MKT_CHAMADA[o.modelo]; f.chamada.value = o.chamada; f.chamada.placeholder = MKT_CHAMADA[o.modelo]; };
   acertarChamada();
-  const mostrarCampos = () => f.querySelectorAll('[data-so]').forEach((el) => el.classList.toggle('d-none', !el.dataset.so.split(' ').includes(o.modelo) || (o.modelo === 'destaque' && el.querySelector('[name="dias"]'))));
+  const mostrarCampos = () => { const nm = $('#mktModeloNome'); if (nm) nm.textContent = (MKT_MODELOS[o.modelo] || [])[1] || ''; f.querySelectorAll('[data-so]').forEach((el) => el.classList.toggle('d-none', !el.dataset.so.split(' ').includes(o.modelo) || (o.modelo === 'destaque' && el.querySelector('[name="dias"]')))) };
   const desenhar = () => { mktDesenhar(cv, o); $('#mktLegenda').value = mktLegenda(o); };
   const salvar = () => { try { localStorage.setItem('mkt', JSON.stringify({ modelo: o.modelo, formato: o.formato, tema: o.tema, ramo: o.ramo, q: o.q, uf: o.uf, dias: o.dias, densidade: o.densidade, marca: o.marca, contato: o.contato, chamadas: o.chamadas, setorTitulo: o.setorTitulo, cidade: o.cidade || '', corPainel: o.corPainel, estilo: o.estilo, cab1: o.cab1, cab2: o.cab2, selo: o.selo, botao: o.botao, rodape: o.rodape })); } catch { /* sem armazenamento */ } };
   let pedido = 0;
@@ -1450,7 +1516,6 @@ async function pgMarketing(params) {
     if (o.formato !== 'tiktok' && o.formato !== 'story') { aviso('warning', 'O TikTok pede imagem vertical: troque o formato para <b>TikTok (9:16)</b>.'); return; }
     pedir(false, false, true);
   });
-  $('#mktDiarioBtn').addEventListener('click', () => mktDiario());
   $('#mktShare')?.addEventListener('click', async () => { const file = await arquivo(); if (navigator.canShare({ files: [file] })) navigator.share({ files: [file], text: $('#mktLegenda').value }).catch(() => {}); else toast('Este aparelho não compartilha imagens; use "Baixar imagem".'); });
   $('#mktCopiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#mktLegenda').value); toast('Legenda copiada'); } catch { $('#mktLegenda').select(); document.execCommand('copy'); } });
   mostrarCampos();
@@ -6262,51 +6327,6 @@ async function impComparar(params) {
 }
 
 /* ---------- Postagem diária automática do painel (o servidor desenha e publica sozinho, com o navegador fechado) ---------- */
-async function mktDiario() {
-  let box = $('#mktDiario');
-  if (!box) { box = document.createElement('div'); box.id = 'mktDiario'; box.className = 'panel p-3 mt-3'; $('#mktCopiar').parentElement.appendChild(box); }
-  box.innerHTML = loading(60); box.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  let r, ramos = []; try { [r, ramos] = await Promise.all([api('/api/marketing/painel-diario'), api('/api/marketing/ramos').catch(() => [])]); } catch (e) { box.innerHTML = erro(e.message); return; }
-  const c = r.config, e = r.estado || {}, nomes = Object.fromEntries(Object.entries(MKT_CORES_PAINEL).map(([k, v]) => [k, v.nome])), nomes0 = { ouro: 'Ouro e azul', verde: 'Verde e dourado', vinho: 'Vinho e dourado', roxo: 'Roxo e rosa', ciano: 'Azul e ciano', laranja: 'Grafite e laranja', claro: 'Claro azul', claroVerde: 'Claro verde', claroRosa: 'Claro rosa', claroRoxo: 'Claro roxo', claroLaranja: 'Claro laranja' };
-  const ult = e.dia ? (e.ok ? `<span class="text-success"><i class="bi bi-check-circle-fill"></i> Último post: ${esc(e.dia.split('-').reverse().join('/'))} às ${esc(String(e.em || '').slice(11, 16))}${e.cor ? ` (cor ${esc(nomes[e.cor] || e.cor)})` : ''}</span>` : `<span class="text-danger"><i class="bi bi-x-circle-fill"></i> ${esc(e.dia.split('-').reverse().join('/'))}: não publicou (${esc(e.erro || 'erro')}) · tentativa ${e.tentativas || 1} de 3</span>`) : '<span class="text-muted">Ainda não publicou nenhum.</span>';
-  box.innerHTML = `<form id="mktDiarioForm" class="row g-2">
-    <div class="col-12 d-flex flex-wrap align-items-center gap-3"><div class="fw-semibold fs-6"><i class="bi bi-calendar-check"></i> Postagem diária do painel</div>
-      <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="dAtivo" name="ativo" ${c.ativo ? 'checked' : ''}><label class="form-check-label" for="dAtivo"><b>Ligada</b></label></div><button type="button" class="btn-close ms-auto" id="dFechar" aria-label="Fechar"></button></div>
-    <div class="col-12 small text-muted">Todo dia, na hora escolhida, o servidor monta o painel com as licitações abertas daquele momento e publica sozinho. Não precisa deixar o navegador aberto. Só aparece o contato abaixo (não o celular do seu perfil).</div>
-    ${r.metaOk ? '' : '<div class="col-12"><div class="alert alert-warning py-2 small mb-0">A publicação automática ainda não está ligada neste servidor (falta META_TOKEN no Railway).</div></div>'}
-    <div class="col-6 col-md-2"><label class="small text-muted">Hora (Brasília)</label><input class="form-control form-control-sm" type="time" name="hora" value="${esc(c.hora)}" required></div>
-    <div class="col-6 col-md-2"><label class="small text-muted">Formato</label><select class="form-select form-select-sm" name="formato">${[['feed', 'Feed (4:5)'], ['quadrado', 'Quadrado'], ['story', 'Story'], ['tiktok', 'TikTok (9:16)']].map(([k, t]) => `<option value="${k}" ${k === c.formato ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div class="col-12 col-md-4"><label class="small text-muted">Cor do painel</label><select class="form-select form-select-sm" name="corPainel">${r.cores.map((k) => `<option value="${k}" ${k === c.corPainel ? 'selected' : ''}>${esc(nomes[k] || k)}</option>`).join('')}</select>
-      <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="dRot" name="rotacionar" ${c.rotacionar ? 'checked' : ''}><label class="form-check-label small" for="dRot">Trocar de cor e de estilo a cada dia</label></div></div>
-    <div class="col-12 col-md-4"><label class="small text-muted">Estilo da lista</label><select class="form-select form-select-sm" name="estilo">${[['cartoes', 'Cartões'], ['destaque', 'Destaque + lista'], ['ranking', 'Ranking']].map(([k, t]) => `<option value="${k}" ${k === (c.estilo || 'cartoes') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div class="col-12 col-md-4"><label class="small text-muted">Publicar em</label><div class="d-flex gap-3 pt-1"><div class="form-check"><input class="form-check-input" type="checkbox" id="dIg" name="instagram" ${c.instagram ? 'checked' : ''}><label class="form-check-label" for="dIg">Instagram</label></div><div class="form-check"><input class="form-check-input" type="checkbox" id="dFb" name="facebook" ${c.facebook ? 'checked' : ''}><label class="form-check-label" for="dFb">Facebook</label></div><div class="form-check"><input class="form-check-input" type="checkbox" id="dTt" name="tiktok" ${c.tiktok ? 'checked' : ''}><label class="form-check-label" for="dTt">TikTok</label></div></div>
-      <div class="form-check"><input class="form-check-input" type="checkbox" id="dUt" name="diasUteis" ${c.diasUteis ? 'checked' : ''}><label class="form-check-label small" for="dUt">Só de segunda a sexta</label></div></div>
-    <div class="col-6 col-md-3"><label class="small text-muted">Ramo</label><select class="form-select form-select-sm" name="ramo"><option value="">Todos os ramos</option>${ramos.map((x) => `<option value="${x.id}" ${String(x.id) === String(c.ramo) ? 'selected' : ''}>${esc(x.rotulo)}</option>`).join('')}</select></div>
-    <div class="col-6 col-md-3"><label class="small text-muted">Ou palavra-chave</label><input class="form-control form-control-sm" name="q" value="${esc(c.q)}" placeholder="ex.: material de escritório"></div>
-    <div class="col-4 col-md-2"><label class="small text-muted">Estado</label><select class="form-select form-select-sm" name="uf"><option value="">Brasil</option>${META.ufs.map((u) => `<option ${u === c.uf ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
-    <div class="col-8 col-md-4"><label class="small text-muted">Cidade (opcional)</label><input class="form-control form-control-sm" name="cidade" value="${esc(c.cidade)}"></div>
-    <div class="col-12 col-md-4"><label class="small text-muted">Título da peça</label><input class="form-control form-control-sm" name="titulo" value="${esc(c.titulo)}" placeholder="vazio = Licitações abertas"></div>
-    <div class="col-12 col-md-4"><label class="small text-muted">Marca</label><input class="form-control form-control-sm" name="marca" value="${esc(c.marca)}"></div>
-    <div class="col-12 col-md-4"><label class="small text-muted">Contato que aparece na peça</label><input class="form-control form-control-sm" name="contato" value="${esc(c.contato)}" placeholder="554835190231"><div class="form-text">Só números com DDD. Padrão: (48) 3519-0231.</div></div>
-    <div class="col-12 d-flex flex-wrap gap-2 align-items-center"><button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> Salvar</button>
-      <button type="button" class="btn btn-sm btn-ghost" id="dPrevia"><i class="bi bi-eye"></i> Ver prévia de hoje</button>
-      <button type="button" class="btn btn-sm btn-ghost" id="dAgora"><i class="bi bi-send"></i> Postar hoje agora</button><span class="small ms-2" id="dStatus">${ult}</span></div>
-    <div class="col-12" id="dRes"></div></form>`;
-  const f = $('#mktDiarioForm'), dados = () => { const d = Object.fromEntries(new FormData(f)); for (const k of ['ativo', 'rotacionar', 'instagram', 'facebook', 'tiktok', 'diasUteis']) d[k] = !!f.elements[k].checked; return d; };
-  $('#dFechar').addEventListener('click', () => box.remove());
-  f.addEventListener('submit', async (ev) => { ev.preventDefault(); try { const x = await api('/api/marketing/painel-diario', { method: 'PUT', body: dados() }); toast(x.config.ativo ? `Ligada: todo dia às ${x.config.hora}` : 'Salvo (desligada)'); } catch (er) { toast(er.message); } });
-  $('#dPrevia').addEventListener('click', async (ev) => {
-    const b = ev.target.closest('button'); b.disabled = true; $('#dRes').innerHTML = loading(40);
-    try { await api('/api/marketing/painel-diario', { method: 'PUT', body: { ...dados(), ativo: c.ativo } }); const resp = await fetch('/api/marketing/painel-diario/previa.jpg', { headers: { Accept: 'image/jpeg' } }); if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).erro || `Erro ${resp.status}`);
-      const url = URL.createObjectURL(await resp.blob()); $('#dRes').innerHTML = `<div class="small text-muted mb-1">Prévia com as licitações de agora (a de verdade usa as do momento da postagem). Salvei as opções acima.</div><img src="${url}" class="img-fluid rounded border" style="max-width:420px"><pre class="small mt-2 mb-0" style="white-space:pre-wrap">${esc(decodeURIComponent(resp.headers.get('X-Legenda') || ''))}</pre>`; }
-    catch (er) { $('#dRes').innerHTML = erro(er.message); } b.disabled = false;
-  });
-  $('#dAgora').addEventListener('click', () => {
-    $('#dRes').innerHTML = `<div class="alert alert-warning py-2 small mb-0">Publicar o painel de hoje <b>agora</b> nas redes marcadas? <button type="button" class="btn btn-sm btn-primary ms-2" id="dSim">Sim, postar</button> <button type="button" class="btn btn-sm btn-ghost" id="dNao">Cancelar</button></div>`;
-    $('#dNao').onclick = () => { $('#dRes').innerHTML = ''; };
-    $('#dSim').onclick = async () => { $('#dRes').innerHTML = loading(40); try { await api('/api/marketing/painel-diario', { method: 'PUT', body: { ...dados(), ativo: c.ativo } }); const x = await api('/api/marketing/painel-diario/agora', { method: 'POST', body: {} }); $('#dRes').innerHTML = x.feito ? '<div class="alert alert-success py-2 small mb-0"><i class="bi bi-check-circle-fill"></i> Publicado.</div>' : erro(x.erro || 'Não publicou'); } catch (er) { $('#dRes').innerHTML = erro(er.message); } };
-  });
-}
 
 const rotas = {
   painel: pgPainel, oportunidades: pgOportunidades, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, dispensas: pgDispensas, agente: pgAgente, equipe: pgEquipe, saude: pgSaude, vencendo: pgVencendo,
@@ -6314,6 +6334,25 @@ const rotas = {
   conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, marketing: pgMarketing, importacao: pgImportacao, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
 let navId = 0; // muda a cada troca de página: respostas atrasadas de uma página antiga são descartadas
+/** Menu em grupos recolhíveis: o estado fica lembrado e o grupo da página aberta sempre aparece aberto */
+const menuLer = () => { try { return JSON.parse(localStorage.getItem('menuGrupos') || '{}'); } catch { return {}; } };
+function menuGrupo(nome, aberto, lembrar = true) {
+  const btn = document.querySelector(`#menu .menu-grupo[data-grupo="${nome}"]`), box = document.querySelector(`#menu .menu-itens[data-grupo="${nome}"]`); if (!btn || !box) return;
+  btn.setAttribute('aria-expanded', String(aberto)); box.classList.toggle('fechado', !aberto);
+  if (lembrar) { try { localStorage.setItem('menuGrupos', JSON.stringify({ ...menuLer(), [nome]: aberto })); } catch { /* sem armazenamento: não lembra */ } }
+}
+function menuIniciar() {
+  const salvo = menuLer();
+  document.querySelectorAll('#menu .menu-grupo').forEach((b) => {
+    const n = b.dataset.grupo; menuGrupo(n, n in salvo ? salvo[n] : b.getAttribute('aria-expanded') === 'true', false);
+    b.addEventListener('click', () => menuGrupo(n, b.getAttribute('aria-expanded') !== 'true'));
+  });
+}
+function menuAbrirAtivo() {
+  const a = document.querySelector('#menu .nav-link.active'), g = a?.closest('.menu-itens')?.dataset.grupo;
+  if (g) menuGrupo(g, true, false);
+}
+
 function router() {
   navId++;
   clearTimeout(statsTimer);
@@ -6325,6 +6364,7 @@ function router() {
   }
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   document.querySelectorAll('#menu .nav-link').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + ({ lance: 'lances', orcamento: 'orcamentos', cliente: 'clientes', agenda: 'agenda', produtos: 'orcamentos', planos: 'conta', vencendo: 'busca', perto: 'busca', estados: 'busca', modalidades: 'busca', preco: 'busca' }[rota] || rota)));
+  menuAbrirAtivo();
   bootstrap.Offcanvas.getInstance('#sidebar')?.hide();
   bootstrap.Modal.getInstance('#detalheModal')?.hide();
   window.scrollTo(0, 0);
@@ -6376,6 +6416,7 @@ function montarCardApp(box) {
 (async () => {
   try { META = await api('/api/meta'); } catch {}
   await carregarUsuario();
+  menuIniciar();
   window.addEventListener('hashchange', router);
   router();
 })();
