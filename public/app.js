@@ -1052,7 +1052,7 @@ function mktPainelLimpo(cv, o, t) {
   // 4) chamada: um botão só
   entra(() => {
     ctx.fillStyle = C.btn; mktRet(ctx, P, yCta, LW, hCta, hCta / 2); ctx.fill();
-    const fone = mktFone(o.contato), rot = o.botao || (fone ? 'Fale com a gente no WhatsApp' : 'Fale com a gente');
+    const fone = mktFone(o.contato), rot = o.botao || (fone ? 'Chame no WhatsApp' : 'Fale com a gente');
     const z1 = cabe(rot, 600, story ? 34 : 30, LW - 120, 20); txt(rot, W / 2, yCta + hCta * (fone && !o.botao ? 0.36 : 0.6), C.btnTxt, 'center');
     if (fone && !o.botao) { const z2 = cabe(fone, 800, story ? 62 : 54, LW - 120, 30); txt(fone, W / 2, yCta + hCta * 0.78 + z2 * 0.12, C.btnTxt, 'center'); }
   });
