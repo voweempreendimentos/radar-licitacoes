@@ -178,7 +178,7 @@ test('cartão de dica: imagem JPEG no tamanho do feed e do story, sem quebrar co
   const medidas = (b) => { let i = 2; while (i < b.length) { if (b[i] !== 0xff) { i++; continue; } const m = b[i + 1]; if (m >= 0xc0 && m <= 0xc3) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; i += 2 + b.readUInt16BE(i + 2); } return null; };
   const d = conteudo.DICAS[1];
   const feed = await cartaoJpeg({ formato: 'feed', titulo: d.titulo, pontos: d.pontos, fecho: d.fecho });
-  const story = await cartaoJpeg({ formato: 'story', titulo: d.titulo, pontos: d.pontos, fecho: d.fecho, paleta: 'vinho' });
+  const story = await cartaoJpeg({ formato: 'story', titulo: d.titulo, pontos: d.pontos, fecho: d.fecho, paleta: 'verde' });
   assert.deepEqual(medidas(feed), [1080, 1350]); assert.deepEqual(medidas(story), [1080, 1920]);
   assert.notDeepEqual(feed, story);
   const longo = await cartaoJpeg({ formato: 'quadrado', titulo: 'Um título bem comprido para testar a quebra de linha do cartão educativo do piloto automático', pontos: Array(6).fill('Um ponto bem longo que ocupa várias linhas para forçar o cartão a deixar de fora o que não cabe sem sobrepor o botão'), fecho: d.fecho });

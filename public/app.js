@@ -574,7 +574,7 @@ const MKT_MODELOS = {
   passos: ['bi-list-ol', 'Como funciona', 'Os 3 passos para a empresa começar a vender para o governo.'],
   tudo: ['bi-check2-square', 'Cuidamos de tudo', 'Lista do que o serviço faz: cadastro, documentos, busca e proposta.'],
   risco: ['bi-shield-check', 'Sem risco', 'Só cobramos se a empresa vencer; ajustes sem custo.'],
-  painel: ['bi-trophy', 'Painel azul e dourado', 'Estilo "Novas licitações": título do ramo, foto, estado e as maiores com o valor de cada uma.'],
+  painel: ['bi-trophy', 'Painel de licitações', 'O número de licitações abertas e as maiores, num visual limpo: fundo liso e uma cor.'],
 };
 const MKT_ESTATICOS = ['reajuste', 'passos', 'tudo', 'risco'];
 const MKT_UFS = { AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo', GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná', PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins' };
@@ -991,7 +991,81 @@ const MKT_CORES_PAINEL = {
   claroRoxo: { nome: 'Claro (branco e roxo)', a: ['#8b5cf6', '#6d28d9', '#3b0764'], rgb: '109,40,217', bg: ['#faf8ff', '#ece6fb', '#d9cdf5'], card: '255,255,255', ink: '#ffffff', hero: ['#e4dbf9', '#cbbcf0'], txt: '#1f0b45', tr: '31,11,69', claro: true },
   claroLaranja: { nome: 'Claro (branco e laranja)', a: ['#f97316', '#c2410c', '#7c2d12'], rgb: '194,65,12', bg: ['#fffaf5', '#feeedd', '#fbd9b8'], card: '255,255,255', ink: '#ffffff', hero: ['#fde3c8', '#f9c796'], txt: '#3a1604', tr: '58,22,4', claro: true },
 };
+// estilo "limpo": fundo liso, uma cor de destaque, muito espaço e poucos elementos (número grande, três licitações e o WhatsApp)
+const MKT_LIMPO = {
+  limpoClaro: { nome: 'Claro', bg: '#f7f6f2', ink: '#14213d', mut: 'rgba(20,33,61,.62)', linha: 'rgba(20,33,61,.14)', acc: '#0f766e', btn: '#14213d', btnTxt: '#ffffff', caixa: '#ffffff' },
+  limpoEscuro: { nome: 'Azul-marinho', bg: '#0f1b2d', ink: '#f4f1ea', mut: 'rgba(244,241,234,.62)', linha: 'rgba(244,241,234,.16)', acc: '#e0b354', btn: '#e0b354', btnTxt: '#0f1b2d', caixa: '#ffffff' },
+  limpoVerde: { nome: 'Verde-escuro', bg: '#0d2b26', ink: '#f2f5f3', mut: 'rgba(242,245,243,.62)', linha: 'rgba(242,245,243,.16)', acc: '#7fd1b9', btn: '#7fd1b9', btnTxt: '#0d2b26', caixa: '#ffffff' },
+};
+const mktBolinhasCor = (o) => (o.estilo === 'limpo'
+  ? Object.entries(MKT_LIMPO).map(([k, c]) => `<button type="button" class="mkt-tema ${k === o.corPainel ? 'ativo' : ''}" data-cor="${k}" style="background:${c.bg};border-color:${k === o.corPainel ? '' : 'rgba(0,0,0,.15)'}" title="${c.nome}"><span style="background:${c.acc}"></span></button>`)
+  : Object.entries(MKT_CORES_PAINEL).map(([k, c]) => `<button type="button" class="mkt-tema ${k === o.corPainel ? 'ativo' : ''}" data-cor="${k}" style="background:linear-gradient(135deg,${c.bg[0]},${c.bg[2]})" title="${c.nome}"><span style="background:${c.a[1]}"></span></button>`)).join('');
+function mktPainelLimpo(cv, o, t) {
+  const [W, H] = MKT_FORMATOS[o.formato], ctx = cv.getContext('2d'), F = 'Inter, system-ui, Arial, sans-serif', P = 76, LW = W - 2 * P, D = o.dados || {};
+  const story = o.formato === 'story' || o.formato === 'tiktok', quad = o.formato === 'quadrado';
+  const C = MKT_LIMPO[o.corPainel] || MKT_LIMPO.limpoClaro;
+  const fonte = (peso, tam) => { ctx.font = `${peso} ${tam}px ${F}`; };
+  const txt = (s2, x, y, cor, al = 'left') => { ctx.fillStyle = cor; ctx.textAlign = al; ctx.fillText(s2, x, y); ctx.textAlign = 'left'; };
+  const cabe = (s2, peso, tam, larg, min = 18) => { let z = tam; fonte(peso, z); while (z > min && ctx.measureText(s2).width > larg) { z -= 2; fonte(peso, z); } return z; };
+  const reaisCurto = (v) => (v >= 1e9 ? `R$ ${(v / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} bilhões` : v >= 1e6 ? `R$ ${(v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} milhões` : `R$ ${Math.round(v).toLocaleString('pt-BR')}`);
+  const reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  let seq = 0;
+  const entra = (fn) => { const ini = 0.2 + seq++ * 0.4, p = t == null ? 1 : Math.min(1, Math.max(0, (t - ini) / 0.55)), e = 1 - (1 - p) ** 3; ctx.save(); ctx.globalAlpha = p; ctx.translate(0, (1 - e) * 26); fn(e); ctx.restore(); };
+  const cidade = D.cidade ? `${D.cidade}${D.cidadeUf ? ` (${D.cidadeUf})` : ''}` : '', uf = D.uf;
+  const onde = cidade ? `em ${cidade}` : uf ? `em ${MKT_UFS[uf] || uf}` : 'no Brasil';
+  const setor = String(o.setorTitulo || (D.rotulo && D.rotulo !== 'todos os ramos' ? D.rotulo : '') || o.q || '').trim();
+  const total = Number(D.total) || 0, soma = Number(D.valorTotal) || 0;
+  const hFoot = 76, hCta = story ? 150 : 128, yFoot = H - 56 - hFoot, yCta = yFoot - 30 - hCta;
+  // 1) marca
+  let y = story ? 120 : 84;
+  entra(() => { fonte(800, 40); txt(String(o.marca || 'GovImport'), P, y, C.ink); const w = ctx.measureText(String(o.marca || 'GovImport')).width; ctx.fillStyle = C.acc; ctx.beginPath(); ctx.arc(P + w + 18, y - 9, 7, 0, Math.PI * 2); ctx.fill(); fonte(600, 26); txt('LICITAÇÕES PÚBLICAS', W - P, y - 4, C.mut, 'right'); });
+  // 2) número grande
+  y += story ? 150 : quad ? 84 : 110;
+  const tamNum = story ? 260 : quad ? 150 : 210;
+  entra((e) => {
+    if (setor) { fonte(700, 30); const st = setor.toUpperCase(), w = ctx.measureText(st).width + 44; ctx.fillStyle = 'transparent'; ctx.strokeStyle = C.acc; ctx.lineWidth = 3; mktRet(ctx, P, y - 34, w, 58, 29); ctx.stroke(); txt(st, P + 22, y + 6, C.acc); y += 40; }
+    const n = Math.round(total * (t == null ? 1 : e)); const ns = n.toLocaleString('pt-BR'); let z = tamNum; fonte(800, z); while (z > 100 && ctx.measureText(total.toLocaleString('pt-BR')).width > LW) { z -= 6; fonte(800, z); }
+    y += z * 0.82; txt(ns, P - 6, y, C.acc);
+    y += 22; fonte(600, story ? 52 : quad ? 40 : 46); const l1 = `licitações abertas ${onde}`; const zl = cabe(l1, 600, story ? 52 : quad ? 40 : 46, LW, 28); txt(l1, P, y + zl, C.ink); y += zl + 22;
+    if (soma) { fonte(500, story ? 36 : 32); txt(`somando ${reaisCurto(soma * (t == null ? 1 : e))}`, P, y + 36, C.mut); y += 44; }
+  });
+  // 3) lista: as maiores, três linhas (sem caixas, só traços finos)
+  y += story ? 64 : 48;
+  const base = (D.exemplos || []).filter((x) => x.valor > 0), rowH = story ? 176 : quad ? 112 : 140, topoLista = y + 64, espaco = yCta - 34 - topoLista;
+  const n = Math.max(0, Math.min(story ? 4 : 3, Math.floor(espaco / rowH), base.length)), lista = base.slice(0, n);
+  const nRows = lista.length;
+  if (nRows) entra(() => { fonte(700, 24); txt('MAIORES OPORTUNIDADES ABERTAS', P, y + 6, C.mut); ctx.fillStyle = C.linha; ctx.fillRect(P, y + 26, LW, 2); });
+  for (const [i, x] of lista.entries()) {
+    entra(() => {
+      const top = topoLista + i * rowH, v = reais(x.valor); fonte(800, story ? 40 : 36); const zv = cabe(v, 800, story ? 40 : 36, LW * 0.36, 22), wv = ctx.measureText(v).width;
+      txt(v, W - P, top + rowH / 2 + zv * 0.2, C.acc, 'right');
+      const lt = LW - wv - 40, tam = story ? 34 : quad ? 28 : 31; fonte(700, tam); const ln = mktLinhas(ctx, mktCurto(x.objeto, 110), lt, 2);
+      const prazo = x.encerramento ? `propostas até ${mktDia(x.encerramento)}` : '', sub = D.cidade ? prazo.replace(/^./, (c) => c.toUpperCase()) : [mktCidade(x).replace('/', ' – '), prazo].filter(Boolean).join('  ·  ');
+      const alt = ln.length * tam * 1.2 + (quad ? 36 : 40), y0 = top + (rowH - alt) / 2 + tam * 0.95;
+      fonte(700, tam); ln.forEach((l, k) => txt(l, P, y0 + k * tam * 1.2, C.ink));
+      fonte(500, story ? 27 : quad ? 22 : 24); txt(mktLinhas(ctx, sub, lt, 1)[0] || '', P, y0 + (ln.length - 1) * tam * 1.2 + (quad ? 36 : 40), C.mut);
+      ctx.fillStyle = C.linha; ctx.fillRect(P, top + rowH - 1, LW, 2);
+    });
+  }
+  if (!nRows) entra(() => { fonte(600, 32); txt('Nenhuma licitação com valor estimado nesta busca.', P, y + 40, C.mut); });
+  // 4) chamada: um botão só
+  entra(() => {
+    ctx.fillStyle = C.btn; mktRet(ctx, P, yCta, LW, hCta, hCta / 2); ctx.fill();
+    const fone = mktFone(o.contato), rot = o.botao || (fone ? 'Fale com a gente no WhatsApp' : 'Fale com a gente');
+    const z1 = cabe(rot, 600, story ? 34 : 30, LW - 120, 20); txt(rot, W / 2, yCta + hCta * (fone && !o.botao ? 0.36 : 0.6), C.btnTxt, 'center');
+    if (fone && !o.botao) { const z2 = cabe(fone, 800, story ? 62 : 54, LW - 120, 30); txt(fone, W / 2, yCta + hCta * 0.78 + z2 * 0.12, C.btnTxt, 'center'); }
+  });
+  // 5) rodapé: marca pequena e logo
+  entra(() => {
+    const comLogo = o.logo !== false && MKT_LOGO.complete && MKT_LOGO.naturalWidth, lgH = hFoot, lgW = comLogo ? Math.round(lgH * MKT_LOGO.naturalWidth / MKT_LOGO.naturalHeight) : 0;
+    if (comLogo) { const px = W - P - lgW - 16; ctx.fillStyle = C.caixa; mktRet(ctx, px, yFoot - 8, lgW + 16, lgH + 16, 16); ctx.fill(); ctx.drawImage(MKT_LOGO, px + 8, yFoot, lgW, lgH); }
+    const m = o.rodape ?? 'Assessoria em licitações e importação'; fonte(500, 26); txt(mktLinhas(ctx, m, LW - lgW - 60, 1)[0] || '', P, yFoot + lgH / 2 + 9, C.mut);
+  });
+  return seq;
+}
 function mktPainel(cv, o, t) {
+  if (o.estilo === 'limpo') return mktPainelLimpo(cv, o, t);
   const [W, H] = MKT_FORMATOS[o.formato], ctx = cv.getContext('2d'), F = 'Inter, system-ui, Arial, sans-serif', P = 56, LW = W - 2 * P, story = o.formato === 'story' || o.formato === 'tiktok';
   const C = MKT_CORES_PAINEL[o.corPainel] || MKT_CORES_PAINEL.ouro, OURO = C.a, D = o.dados || {};
   const fonte = (peso, tam, it) => { ctx.font = `${it ? 'italic ' : ''}${peso} ${tam}px ${F}`; };
@@ -1344,15 +1418,15 @@ async function pgMarketing(params) {
   if (post?.licId) params.id = post.licId;
   const o = { modelo: (post && post.modelo) || params.modelo || salvo.modelo || 'semana', formato: salvo.formato || 'feed', tema: salvo.tema || 'verde', ramo: salvo.ramo ?? '', q: salvo.q || '', uf: salvo.uf ?? (USUARIO.empresa?.cidade ? '' : ''),
     dias: salvo.dias || 7, densidade: salvo.densidade || 'normal', marca: salvo.marca || USUARIO.empresa?.razao || '', contato: (salvo.contato && String(salvo.contato).replace(/\D/g, '') !== String(USUARIO.empresa?.telefone || '').replace(/\D/g, '')) ? salvo.contato : MKT_CONTATO_PADRAO, titulo: '',
-    chamadas: salvo.chamadas || {}, setorTitulo: salvo.setorTitulo || '', corPainel: salvo.corPainel || 'ouro', estilo: salvo.estilo || 'cartoes', cidade: salvo.cidade || '', cab1: salvo.cab1, cab2: salvo.cab2, selo: salvo.selo || '', botao: salvo.botao || '', rodape: salvo.rodape, dados: null, lic: null, licId: params.id || '' };
+    chamadas: salvo.chamadas || {}, setorTitulo: salvo.setorTitulo || '', corPainel: salvo.corPainel || ((salvo.estilo || 'limpo') === 'limpo' ? 'limpoClaro' : 'ouro'), estilo: salvo.estilo || 'limpo', cidade: salvo.cidade || '', cab1: salvo.cab1, cab2: salvo.cab2, selo: salvo.selo || '', botao: salvo.botao || '', rodape: salvo.rodape, dados: null, lic: null, licId: params.id || '' };
   $('#corpo').innerHTML = `<div class="row g-4">
     <div class="col-lg-5"><form class="panel p-3" id="fMkt">
       <div class="small fw-semibold mb-1">Setor <span class="text-muted fw-normal">— toque e a arte mostra as cidades e valores abertos</span></div>
       <div class="d-flex flex-wrap gap-1 mb-3" id="mktSetores">${MKT_SETORES.map((x, i) => `<button type="button" class="btn btn-sm ${o.setorTitulo === x.titulo ? 'btn-primary' : 'btn-ghost'}" data-setor="${i}">${esc(x.n)}</button>`).join('')}</div>
       <div data-so="painel"><div class="small fw-semibold mb-1">Estilo da lista</div>
-      <div class="btn-group btn-group-sm mb-3 w-100" id="mktEstilos">${[['cartoes', 'Cartões'], ['destaque', 'Destaque + lista'], ['ranking', 'Ranking']].map(([k, t]) => `<button type="button" class="btn ${k === (o.estilo || 'cartoes') ? 'btn-primary' : 'btn-ghost'}" data-estilo="${k}">${t}</button>`).join('')}</div>
+      <div class="btn-group btn-group-sm mb-3 w-100" id="mktEstilos">${[['limpo', 'Limpo'], ['cartoes', 'Cartões'], ['destaque', 'Destaque'], ['ranking', 'Ranking']].map(([k, t]) => `<button type="button" class="btn ${k === (o.estilo || 'limpo') ? 'btn-primary' : 'btn-ghost'}" data-estilo="${k}">${t}</button>`).join('')}</div>
       <details class="mkt-adv mb-3"><summary>Cor do painel</summary>
-      <div class="d-flex flex-wrap gap-2 mt-2" id="mktCores">${Object.entries(MKT_CORES_PAINEL).map(([k, c]) => `<button type="button" class="mkt-tema ${k === o.corPainel ? 'ativo' : ''}" data-cor="${k}" style="background:linear-gradient(135deg,${c.bg[0]},${c.bg[2]})" title="${c.nome}"><span style="background:${c.a[1]}"></span></button>`).join('')}</div></details></div>
+      <div class="d-flex flex-wrap gap-2 mt-2" id="mktCores">${mktBolinhasCor(o)}</div></details></div>
       <details class="mkt-adv mb-3"><summary>Modelo: <b id="mktModeloNome">${esc((MKT_MODELOS[o.modelo] || [])[1] || '')}</b></summary>
       <div class="mkt-modelos mt-2">${Object.entries(MKT_MODELOS).map(([k, [i, t, d]]) => `<button type="button" class="mkt-modelo ${k === o.modelo ? 'ativo' : ''}" data-modelo="${k}"><i class="bi ${i}"></i><b>${t}</b><small>${d}</small></button>`).join('')}</div></details>
       <div class="row g-2">
@@ -1460,7 +1534,7 @@ async function pgMarketing(params) {
     const m = e.target.closest('[data-modelo]'), t = e.target.closest('[data-tema]');
     if (m) { const eraPainel = o.modelo === 'painel'; o.modelo = m.dataset.modelo; f.querySelectorAll('[data-modelo]').forEach((b) => b.classList.toggle('ativo', b === m)); mostrarCampos(); acertarChamada(); salvar(); if (eraPainel !== (o.modelo === 'painel')) buscar(); else desenhar(); }
     const cr = e.target.closest('[data-cor]');
-    const es = e.target.closest('[data-estilo]'); if (es) { o.estilo = es.dataset.estilo; f.querySelectorAll('[data-estilo]').forEach((b) => { b.classList.toggle('btn-primary', b === es); b.classList.toggle('btn-ghost', b !== es); }); salvar(); desenhar(); return; }
+    const es = e.target.closest('[data-estilo]'); if (es) { o.estilo = es.dataset.estilo; if ((o.estilo === 'limpo') !== String(o.corPainel).startsWith('limpo')) { o.corPainel = o.estilo === 'limpo' ? 'limpoClaro' : 'ouro'; $('#mktCores').innerHTML = mktBolinhasCor(o); } f.querySelectorAll('[data-estilo]').forEach((b) => { b.classList.toggle('btn-primary', b === es); b.classList.toggle('btn-ghost', b !== es); }); salvar(); desenhar(); return; }
     if (cr) { o.corPainel = cr.dataset.cor; f.querySelectorAll('[data-cor]').forEach((b) => b.classList.toggle('ativo', b === cr)); salvar(); desenhar(); return; }
     if (t) { o.tema = t.dataset.tema; f.querySelectorAll('[data-tema]').forEach((b) => b.classList.toggle('ativo', b === t)); salvar(); desenhar(); }
   });

@@ -92,8 +92,9 @@ test('vídeo da live: slides do dia (Brasil, estados, setores, cidades, chamada)
   assert.ok(s.every((x) => x.chamada || x.total > 0), 'slide sem licitação');
   assert.ok(s.filter((x) => !x.chamada).every((x) => x.o.formato === 'story' && x.o.contato === '554835190231'));
   assert.equal(new Set(s.filter((x) => !x.chamada).map((x) => x.nome)).size, s.length - 1, 'slide repetido');
-  const cores = s.filter((x) => !x.chamada).slice(0, 5).map((x) => x.o.corPainel);
-  assert.equal(new Set(cores).size, 5, 'cores seguidas repetidas');
+  const cores = s.filter((x) => !x.chamada).slice(0, 6).map((x) => x.o.corPainel);
+  assert.ok(cores.every((c, i) => i === 0 || c !== cores[i - 1]), 'dois slides seguidos com a mesma cor');
+  assert.ok(cores.every((c) => ['limpoClaro', 'limpoEscuro', 'limpoVerde'].includes(c)) && s.filter((x) => !x.chamada).every((x) => x.o.estilo === 'limpo'), 'visual calmo: só as três paletas limpas');
 });
 
 test('vídeo da live: sem licitações abertas com valor, avisa em vez de gerar vídeo vazio', async () => {
@@ -130,4 +131,21 @@ test('montagem do vídeo: o processo separado gera um MP4 vertical 1080×1920 co
   assert.match(p, /aac/);
   assert.ok(atrasoMax < 500, `o processo principal travou ${atrasoMax} ms enquanto o vídeo era montado`);
   rmSync(tmp, { recursive: true, force: true });
+});
+
+test('painel no estilo limpo: três paletas, cada formato no seu tamanho, e os quadros animam (mesmo desenho do navegador)', async () => {
+  const D = marketing.dados({ ramo: '', uf: 'CE', dias: 7, painel: true });
+  const base = { marca: 'GovImport', contato: '554835190231', estilo: 'limpo', dados: D, setorTitulo: '' };
+  const imgs = [];
+  for (const [formato, cor, tam] of [['feed', 'limpoClaro', [1080, 1350]], ['story', 'limpoEscuro', [1080, 1920]], ['quadrado', 'limpoVerde', [1080, 1080]]]) {
+    const b = await painelJpeg({ ...base, formato, corPainel: cor });
+    assert.deepEqual(medidas(b), tam, formato); imgs.push(b);
+  }
+  assert.ok(!imgs[0].equals(imgs[1]) && !imgs[1].equals(imgs[2]), 'as paletas mudam o resultado');
+  const q = await painelQuadros({ ...base, formato: 'story', corPainel: 'limpoEscuro' });
+  assert.ok(!q.quadro(0.1).equals(q.quadro(q.duracao)), 'a animação muda ao longo do tempo');
+  // visual calmo: no código do estilo não há degradê nem brilho (sombra)
+  const { readFileSync } = await import('node:fs');
+  const fonte = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), ini = fonte.indexOf('function mktPainelLimpo'), fim = fonte.indexOf('function mktPainel(cv');
+  assert.doesNotMatch(fonte.slice(ini, fim), /createLinearGradient|createRadialGradient|shadowBlur/);
 });
