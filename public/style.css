@@ -346,3 +346,20 @@ a.raiox-item:hover { border-color: var(--brand, #0f766e); }
 
 /* Importação: nome do produto fica visível ao arrastar a tabela no celular */
 .imp-fixo { position: sticky; left: 0; z-index: 1; background: var(--card, #fff); box-shadow: 1px 0 0 var(--line, #e5e7eb); min-width: 120px; }
+
+/* Oportunidades */
+.opo { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.25rem; margin-bottom: .85rem; }
+.opo-boa { border-left-color: #22a06b; } .opo-ok { border-left-color: #3b6fe0; } .opo-apertada { border-left-color: #e0a030; } .opo-sem-dados { border-left-color: #cbd5e1; }
+.opo-topo { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.opo-titulo { font-size: 1.02rem; font-weight: 600; color: var(--ink); line-height: 1.4; margin: .7rem 0 .9rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.opo-num { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+.opo-num > div { background: var(--bg); border-radius: 10px; padding: .6rem .8rem; display: flex; flex-direction: column; min-width: 0; }
+.opo-num span { color: var(--muted); font-size: .76rem; } .opo-num b { color: var(--ink); font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.opo-num small { color: var(--muted); font-size: .74rem; min-height: 1em; }
+.opo-num .opo-dest { background: var(--brand-50); } .opo-num .opo-dest b { color: var(--brand); }
+.opo-vazio { background: var(--bg); border-radius: 10px; padding: .7rem .9rem; }
+.opo-det { margin-top: .8rem; border-top: 1px dashed var(--line); padding-top: .6rem; } .opo-det summary { cursor: pointer; color: var(--brand); font-weight: 500; font-size: .9rem; }
+.opo-tab th { font-size: .74rem; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.opo-resumo { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; color: var(--muted); font-size: .9rem; margin-bottom: .9rem; } .opo-resumo b { color: var(--ink); }
+@media (max-width: 991px) { .opo-num { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.opo-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 360px; }

@@ -1826,6 +1826,106 @@ function pgDispensas(params) {
 
 /* ---------- Agente de preços: pergunta em linguagem natural, resposta com o que o governo pagou ---------- */
 let agenteHistorico = [];
+/* ---------- Oportunidades: o que está sendo ofertado, quanto já foi pago, preço sugerido e custo máximo ---------- */
+const opoLer = () => { try { return JSON.parse(localStorage.getItem('opo') || '{}'); } catch { return {}; } };
+const opoGravar = (f) => { try { localStorage.setItem('opo', JSON.stringify(f)); } catch { /* sem armazenamento */ } };
+const OPO_SINAL = {
+  boa: ['chip-green', 'bi-emoji-smile', 'Boa folga', 'O órgão estima acima do que o mercado costuma pagar: há espaço para propor com desconto e manter margem.'],
+  ok: ['chip-blue', 'bi-dash-circle', 'Margem justa', 'O estimado pelo órgão está perto do que o mercado paga.'],
+  apertada: ['chip-amber', 'bi-exclamation-circle', 'Estimado abaixo do mercado', 'O órgão estima menos do que o mercado costuma pagar: só vale se o seu custo for bem baixo.'],
+  'sem-dados': ['', 'bi-question-circle', 'Sem histórico de preço', 'Ainda não há compras parecidas na base para comparar.'],
+};
+const opoPrazo = (d) => (d == null ? '' : d <= 0 ? '<span class="chip chip-red"><i class="bi bi-alarm"></i> Encerra hoje</span>' : d === 1 ? '<span class="chip chip-amber"><i class="bi bi-alarm"></i> Encerra amanhã</span>'
+  : `<span class="chip ${d <= 3 ? 'chip-amber' : ''}"><i class="bi bi-clock"></i> Em ${d} dias</span>`);
+const opoPct = (v) => (v == null ? '—' : `${String(Math.abs(v).toFixed(1)).replace('.', ',')}%`);
+
+function opoCartao(o, margem) {
+  const sinal = OPO_SINAL[o.sinal] || OPO_SINAL['sem-dados'], t = o.totais, base = o.itens.find((i) => i.pago && i.sugerido) || null;
+  const desc = t?.descontoSobreEstimadoPct;
+  const linhas = o.itens.map((i, k) => `<tr data-k="${k}" data-q="${i.quantidade || 0}" data-p="${i.sugerido?.unit ?? ''}">
+      <td class="small"><div class="opo-desc" title="${esc(i.descricao)}">${esc(i.descricao)}</div></td><td class="text-end text-nowrap">${i.quantidade != null ? fmtNum(i.quantidade) : '—'} <span class="text-muted small">${esc(i.unidade)}</span></td>
+      <td class="text-end">${i.estimadoUnit != null ? fmtMoeda(i.estimadoUnit) : '<span class="text-muted">sigiloso</span>'}</td>
+      <td class="text-end">${i.pago ? `${fmtMoeda(i.pago.mediana)}<div class="text-muted small">${i.pago.n} compras · ${fmtMoeda(i.pago.minimo)} a ${fmtMoeda(i.pago.maximo)}</div>` : '<span class="text-muted">—</span>'}</td>
+      <td class="text-end fw-semibold">${i.sugerido ? fmtMoeda(i.sugerido.unit) : '—'}</td>
+      <td class="text-end">${i.sugerido ? fmtMoeda(i.sugerido.custoMaxUnit) : '—'}</td>
+      <td class="text-end" style="min-width:110px">${i.sugerido ? `<input class="form-control form-control-sm text-end opo-custo" inputmode="decimal" placeholder="R$" aria-label="Meu custo por unidade">` : ''}</td>
+      <td class="text-end small opo-res"></td></tr>`).join('');
+  const venc = base?.pago?.vencedores?.length ? `<div class="small mt-2"><b>Quem ganhou antes:</b> ${base.pago.vencedores.map((v) => `${esc(v.nome)}${v.porte ? ` (${esc(v.porte)})` : ''} — ${v.compras}x, média ${fmtMoeda(v.precoMedio)}`).join(' · ')}</div>` : '';
+  const hist = base?.pago ? `<div class="small text-muted mt-1">Base: ${base.pago.compras} licitações ${base.pago.escopo === 'Brasil' ? 'no Brasil' : `em ${esc(base.pago.escopo)}`}${base.pago.desde ? `, de ${fmtDia(base.pago.desde)} a ${fmtDia(base.pago.ate)}` : ''}${base.pago.descontoMedio != null ? ` · desconto médio sobre o estimado: ${opoPct(base.pago.descontoMedio)}` : ''}.</div>` : '';
+  return `<article class="opo opo-${o.sinal}" data-id="${esc(o.id)}">
+    <div class="opo-topo"><span class="chip ${sinal[0]}" title="${esc(sinal[3])}"><i class="bi ${sinal[1]}"></i> ${sinal[2]}</span>${opoPrazo(o.prazoDias)}<span class="chip">${esc(o.modalidade)}</span>
+      <span class="text-muted small ms-auto">${esc(o.orgao)} · ${esc(o.municipio)}/${esc(o.uf)}</span></div>
+    <h3 class="opo-titulo">${esc(o.objeto)}</h3>
+    ${t ? `<div class="opo-num">
+      <div><span>Órgão estima</span><b>${fmtMoeda(t.estimado)}</b><small>${o.itensComHistorico} ${o.itensComHistorico === 1 ? 'item' : 'itens'} que você vende</small></div>
+      <div><span>Mercado pagou</span><b>${base ? fmtMoeda(base.pago.mediana) : '—'}</b><small>${base ? `por ${esc(base.pago.unidade)} · ${base.pago.n} compras` : ''}</small></div>
+      <div class="opo-dest"><span>Preço sugerido</span><b>${fmtMoeda(t.sugerido)}</b><small>${desc == null ? '' : desc > 0.05 ? `${opoPct(desc)} abaixo do estimado` : 'no valor do estimado'}</small></div>
+      <div><span>Custo máximo p/ ${margem}% de margem</span><b>${fmtMoeda(t.custoMaximo)}</b><small>${base?.sugerido?.custoMaxUnit != null ? `${fmtMoeda(base.sugerido.custoMaxUnit)} por ${esc(base.pago.unidade)}` : ''}</small></div>
+    </div>` : `<div class="opo-vazio small text-muted"><i class="bi bi-info-circle"></i> Ainda não há compras parecidas na base para calcular um preço. Veja os itens abaixo e use o Agente de preços para pesquisar.</div>`}
+    <details class="opo-det"><summary>Ver itens e calcular com o meu custo</summary>
+      <div class="table-responsive mt-2"><table class="table table-sm align-middle mb-0 opo-tab"><thead><tr><th>Item</th><th class="text-end">Qtd.</th><th class="text-end">Estimado (un.)</th><th class="text-end">Já pago (mediana)</th>
+        <th class="text-end">Sugerido (un.)</th><th class="text-end">Custo máx. (un.)</th><th class="text-end">Meu custo (un.)</th><th class="text-end">Minha margem</th></tr></thead><tbody>${linhas}</tbody></table></div>
+      <div class="opo-soma small mt-2"></div>${venc}${hist}
+      <div class="mt-2 d-flex flex-wrap gap-2">${o.link ? `<a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="${esc(o.link)}"><i class="bi bi-box-arrow-up-right"></i> Edital no PNCP</a>` : ''}
+        <a class="btn btn-sm btn-ghost" href="#licitacao?id=${encodeURIComponent(o.id)}"><i class="bi bi-eye"></i> Detalhes no Radar</a></div>
+    </details></article>`;
+}
+
+/** Margem real a partir do custo digitado: linha a linha e no total (só das linhas preenchidas) */
+function opoCalcular(art, margem) {
+  let receita = 0, custo = 0, preenchidas = 0;
+  art.querySelectorAll('tbody tr').forEach((tr) => {
+    const inp = tr.querySelector('.opo-custo'), res = tr.querySelector('.opo-res'); if (!inp) return;
+    const c = Number(String(inp.value).replace(/\./g, '').replace(',', '.')), p = Number(tr.dataset.p), q = Number(tr.dataset.q) || 1;
+    if (!(c > 0) || !(p > 0)) { res.innerHTML = ''; return; }
+    const m = ((p - c) / p) * 100; preenchidas++; receita += p * q; custo += c * q;
+    res.innerHTML = `<b class="${m >= margem ? 'text-success' : m >= 0 ? 'text-warning' : 'text-danger'}">${opoPct(m).replace(/^/, m < 0 ? '−' : '')}</b>`;
+  });
+  const soma = art.querySelector('.opo-soma');
+  soma.innerHTML = preenchidas ? `<b>No total:</b> você receberia ${fmtMoeda(receita)}, gastaria ${fmtMoeda(custo)} e ficaria com <b>${fmtMoeda(receita - custo)}</b> (${opoPct(((receita - custo) / receita) * 100).replace(/^/, receita < custo ? '−' : '')} de margem; sua meta é ${margem}%).` : '';
+}
+
+async function pgOportunidades(params) {
+  const salvo = opoLer();
+  const f = { q: params.q ?? salvo.q ?? '', uf: params.uf ?? salvo.uf ?? '', todas: (params.todas ?? salvo.todas ?? '0') === '1' ? '1' : '0', margem: Number(params.margem ?? salvo.margem ?? 20) || 20, ordem: params.ordem ?? salvo.ordem ?? 'prazo' };
+  view.innerHTML = `${cabecalho('Oportunidades', 'O que está sendo ofertado agora para o que você vende, quanto já foi pago antes e o preço que cabe na sua margem.')}
+    <form class="filters mb-3" id="fOpo"><div class="row g-2 align-items-end">
+      <div class="col-lg-4"><label class="form-label small mb-1">O que a sua empresa vende?</label><div class="input-group"><span class="input-group-text"><i class="bi bi-search"></i></span>
+        <input class="form-control" name="q" value="${esc(f.q)}" placeholder="Ex.: cadeira de escritório, papel A4, material de limpeza" maxlength="80" autocomplete="off"></div></div>
+      <div class="col-6 col-lg-2"><label class="form-label small mb-1">Estado</label><select class="form-select" name="uf">${opts(Object.fromEntries(META.ufs.map((u) => [u, u])), f.uf, 'Brasil todo')}</select></div>
+      <div class="col-6 col-lg-2"><label class="form-label small mb-1">Tipo</label><select class="form-select" name="todas"><option value="0" ${f.todas === '0' ? 'selected' : ''}>Compra direta</option><option value="1" ${f.todas === '1' ? 'selected' : ''}>Todas as modalidades</option></select></div>
+      <div class="col-6 col-lg-2"><label class="form-label small mb-1">Margem desejada</label><div class="input-group"><input class="form-control px-2" type="number" name="margem" min="0" max="60" step="1" value="${f.margem}"><span class="input-group-text px-2">%</span></div></div>
+      <div class="col-6 col-lg-2"><label class="form-label small mb-1">Ordenar</label><select class="form-select" name="ordem"><option value="prazo" ${f.ordem === 'prazo' ? 'selected' : ''}>Prazo</option><option value="folga" ${f.ordem === 'folga' ? 'selected' : ''}>Maior folga</option><option value="valor" ${f.ordem === 'valor' ? 'selected' : ''}>Maior valor</option></select></div>
+    </div><div class="d-flex flex-wrap align-items-center gap-2 mt-3"><button class="btn btn-primary" type="submit"><i class="bi bi-bullseye"></i> Ver oportunidades</button><span id="opoSug" class="d-flex flex-wrap gap-1"></span></div></form>
+    <div id="opoRes"></div>`;
+  if (!USUARIO) { $('#opoRes').innerHTML = pedirLogin('Entre na sua conta para ver as oportunidades.'); return; }
+  const viva = paginaViva(), res = $('#opoRes'), form = $('#fOpo');
+  const ler = () => { const d = Object.fromEntries(new FormData(form)); return { q: String(d.q || '').trim(), uf: d.uf || '', todas: d.todas === '1' ? '1' : '0', margem: Math.min(60, Math.max(0, Number(d.margem) || 0)), ordem: d.ordem || 'prazo' }; };
+  async function buscar() {
+    const v = ler(); opoGravar(v);
+    if (v.q.length < 3) { res.innerHTML = vazio('bi-bullseye', 'Digite o que a sua empresa vende (ex.: cadeira de escritório) para ver as oportunidades abertas.'); return; }
+    res.innerHTML = loading(220);
+    let r; try { r = await api(`/api/oportunidades?${new URLSearchParams(v)}`); } catch (e) { if (viva()) res.innerHTML = erro(e.message); return; }
+    if (!viva()) return;
+    if (r.sugestoes?.length) $('#opoSug').innerHTML = r.sugestoes.filter((s) => s !== v.q).map((s) => `<button type="button" class="chip chip-brand border-0" data-s="${esc(s)}">${esc(s)}</button>`).join('');
+    if (!r.itens.length) { res.innerHTML = vazio('bi-emoji-neutral', `Nenhuma ${v.todas === '1' ? 'licitação' : 'compra direta'} aberta com itens de “${esc(v.q)}”${v.uf ? ` em ${esc(v.uf)}` : ''}. Tente um nome mais simples${v.todas === '1' ? '' : ' ou escolha “Todas as modalidades”'}.`); return; }
+    const s = r.resumo;
+    res.innerHTML = `<div class="opo-resumo"><span><b>${fmtNum(r.total)}</b> abertas para “${esc(v.q)}”</span><span><b>${s.comHistorico}</b> com preço pago antes para comparar</span>
+      ${s.folgaMediaPct != null ? `<span>Folga média sobre o estimado: <b>${opoPct(s.folgaMediaPct)}</b></span>` : ''}</div>
+      ${r.itens.map((o) => opoCartao(o, r.filtros.margem)).join('')}
+      <p class="small text-muted mt-3"><i class="bi bi-info-circle"></i> Valores são estimativas feitas com compras anteriores registradas no PNCP (mediana e 1º quartil do que foi pago). O preço sugerido nunca passa do estimado pelo órgão. Confira o edital e o seu custo real antes de propor; nada aqui garante resultado.</p>`;
+    res.querySelectorAll('.opo').forEach((art) => art.addEventListener('input', (e) => { if (e.target.classList.contains('opo-custo')) opoCalcular(art, r.filtros.margem); }));
+  }
+  form.addEventListener('submit', (e) => { e.preventDefault(); buscar(); });
+  form.addEventListener('change', (e) => { if (e.target.name !== 'q') buscar(); });
+  $('#opoSug').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (b) { form.q.value = b.dataset.s; buscar(); } });
+  const ini = await api('/api/oportunidades?q=').catch(() => null);
+  if (!viva()) return;
+  if (ini?.sugestoes?.length) $('#opoSug').innerHTML = ini.sugestoes.map((x) => `<button type="button" class="chip chip-brand border-0" data-s="${esc(x)}">${esc(x)}</button>`).join('');
+  if (!f.q && ini?.sugestoes?.length) { form.q.value = ini.sugestoes[0]; }
+  buscar();
+}
+
 function pgAgente() {
   view.innerHTML = `${cabecalho('Agente de preços', 'Diga o produto ou serviço. O agente pesquisa nas licitações quanto o governo pagou, quem ganhou e com que desconto.')}
     ${USUARIO ? '' : pedirLogin('Entre para usar o agente.')}
@@ -6209,7 +6309,7 @@ async function mktDiario() {
 }
 
 const rotas = {
-  painel: pgPainel, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, dispensas: pgDispensas, agente: pgAgente, equipe: pgEquipe, saude: pgSaude, vencendo: pgVencendo,
+  painel: pgPainel, oportunidades: pgOportunidades, estados: pgEstados, modalidades: pgModalidades, preco: pgPreco, busca: pgBusca, dispensas: pgDispensas, agente: pgAgente, equipe: pgEquipe, saude: pgSaude, vencendo: pgVencendo,
   perto: pgPerto, favoritos: pgFavoritos, alertas: pgAlertas, entrar: pgEntrar, esqueci: pgEsqueci, redefinir: pgRedefinir,
   conta: pgConta, planos: pgPlanos, admin: pgAdmin, prospeccao: pgProspeccao, produtos: pgProdutos, clientes: pgClientes, funil: pgFunil, cliente: pgCliente, agenda: pgAgenda, licitacao: pgLicitacao, marketing: pgMarketing, importacao: pgImportacao, documentos: pgDocumentos, lances: pgLances, lance: pgLance, mercado: pgMercado, inicio: pgInicio, termos: pgTermos, privacidade: pgPrivacidade, orcamentos: pgOrcamentos, orcamento: pgOrcamento,
 };
