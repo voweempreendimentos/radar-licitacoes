@@ -116,6 +116,8 @@ test('saúde do sistema: tarefas registram sucesso/falha e erros viram históric
   assert.equal(t['Tarefa B'].erro, 'quebrou');
   assert.equal(t['Tarefa C'].falhas, 1);
   assert.equal(r.geral, 'amarelo', 'erros recentes devem deixar o semáforo amarelo');
+  assert.equal(r.backup.documentosMB, 0);
+  assert.equal(saude.relatorio({ ...fake, backup: { listar: () => ({ copias: [], estado: {}, documentos: 5_838_722 }) } }).backup.documentosMB, 6, 'a pasta de documentos vem em bytes e a tela mostra MB');
   assert.ok(r.alertas.some((a) => /Tarefa B/.test(a.texto)));
   saude.registrarErro('x', 'mesmo erro'); saude.registrarErro('x', 'mesmo erro');
   assert.equal(saude.relatorio(fake).erros.find((e) => e.origem === 'x').vezes, 2);
