@@ -440,7 +440,7 @@ app.post('/api/agente/precos', auth.exigirLogin, auth.limitarPedidos(20, 60), wr
 app.get('/api/oportunidades', auth.exigirLogin, auth.limitarPedidos(60, 60), wrap(async (req, res) => {
   const op = await import('./lib/oportunidades.js');
   const q = req.query;
-  res.json(op.listar(req.usuario.id, { q: String(q.q || ''), uf: String(q.uf || ''), direta: q.todas !== '1', margem: Number(q.margem ?? 20), ordem: String(q.ordem || 'prazo') }));
+  res.json(op.listar(req.usuario.id, { q: String(q.q || ''), uf: String(q.uf || ''), ibge: String(q.ibge || ''), direta: q.todas !== '1', margem: Number(q.margem ?? 20), ordem: String(q.ordem || 'prazo') }));
 }));
 app.post('/api/agentes/equipe', auth.exigirLogin, auth.limitarPedidos(10, 60), wrap(async (req, res) => {
   const eq = await import('./lib/agentes-equipe.js');

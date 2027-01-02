@@ -100,6 +100,27 @@ test('menu em grupos: abre e fecha, lembra a escolha e mostra aberto o grupo da 
   } finally { await p.close(); }
 });
 
+test('Oportunidades: escolher o estado libera a cidade; trocar de estado zera a cidade', { skip: pw ? false : 'Playwright não instalado', timeout: 45_000 }, async () => {
+  const { p, problemas } = await abrir(ctxPc, 'oportunidades');
+  const cidade = () => p.evaluate(() => { const s = document.querySelector('#fOpo select[name="ibge"]'); return { desligado: s.disabled, n: s.options.length, valor: s.value }; });
+  const cidadesCarregadas = () => p.waitForFunction(() => document.querySelector('#fOpo select[name="ibge"]').options.length > 50, null, { timeout: 10000 });
+  try {
+    await p.evaluate(() => localStorage.removeItem('opo')); await p.reload(); await p.waitForTimeout(800);
+    assert.equal((await cidade()).desligado, true, 'sem estado, a cidade fica desligada');
+    await p.selectOption('#fOpo select[name="uf"]', 'SC'); await cidadesCarregadas();
+    assert.equal((await cidade()).desligado, false, 'com o estado escolhido, a cidade é liberada');
+    const ibge = await p.evaluate(() => [...document.querySelector('#fOpo select[name="ibge"]').options].find((o) => o.textContent === 'Araranguá')?.value);
+    assert.equal(ibge, '4201406', 'lista as cidades do estado com o código do IBGE');
+    await p.selectOption('#fOpo select[name="ibge"]', ibge); await p.waitForTimeout(600);
+    assert.equal((await cidade()).valor, ibge);
+    await p.selectOption('#fOpo select[name="uf"]', 'SP'); await cidadesCarregadas();
+    assert.equal((await cidade()).valor, '', 'trocar de estado volta para “Todas as cidades”');
+    await p.selectOption('#fOpo select[name="uf"]', ''); await p.waitForTimeout(400);
+    assert.equal((await cidade()).desligado, true, 'voltando para “Brasil todo”, a cidade desliga');
+    assert.deepEqual(problemas, []);
+  } finally { await p.evaluate(() => localStorage.removeItem('opo')).catch(() => {}); await p.close(); }
+});
+
 test('o servidor não registrou erro de programação durante as telas', { skip: pw ? false : 'Playwright não instalado' }, () => {
   const ruim = saidaServidor.join('').split('\n').filter((l) => /TypeError|ReferenceError|SyntaxError|SqliteError|unhandled|não tratad/i.test(l));
   assert.deepEqual(ruim, [], `o servidor registrou:\n${ruim.slice(0, 5).join('\n')}`);

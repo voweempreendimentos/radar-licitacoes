@@ -14,7 +14,7 @@ de habilitação em dia e calcular lances.
 | Item | Situação |
 |---|---|
 | Publicação | No ar no Railway (Docker + volume persistente), deploy automático a cada `git push` na `main` |
-| Testes automáticos | `npm test` (156 testes sem rede, ~25 s), `npm run test:telas` (33 telas no navegador, computador e celular), `npm run test:smoke` (ponta a ponta na API; aceita o endereço publicado), `npm run check` (sintaxe) e `npm run test:coverage` (cobertura: ~60% das linhas) |
+| Testes automáticos | `npm test` (157 testes sem rede, ~25 s), `npm run test:telas` (33 telas no navegador, computador e celular), `npm run test:smoke` (ponta a ponta na API; aceita o endereço publicado), `npm run check` (sintaxe) e `npm run test:coverage` (cobertura: ~60% das linhas) |
 | Testes de tela | Roteiros com navegador real (Playwright) cobrindo todas as páginas: todos passando, exceto o roteiro de administração, que não foi rodado no servidor por depender da conta de administrador |
 | Base de licitações | ~39 mil licitações abertas, atualizadas a cada 3 h |
 | Índice de itens | Parado em ~72% por falta de disco (ver Pendências) |
@@ -662,3 +662,4 @@ No Raio-X "O que oferecer" de uma empresa, o item "Radar mensal de licitações"
 - **IA**: `erroDaIA` traduz a falha (sem crédito, chave recusada, limite); a tela Saúde mostra documentos em MB corretamente.
 - **Testes novos**: `test/oportunidades.test.mjs`, `test/piloto.test.mjs`, cobertura de auth/orçamento/notificar/itens/clientes/documentos/edital.
 - **Visual calmo (estilo "limpo")**: o painel ganhou o estilo `limpo` (`mktPainelLimpo` em `public/app.js`, dentro do trecho que o servidor também executa): fundo liso, uma cor de destaque, número grande, duas a quatro licitações em linhas com traço fino e um botão de WhatsApp. Três paletas em `MKT_LIMPO` (claro, azul-marinho, verde-escuro) — sem degradê e sem brilho (há teste que garante). É o padrão do editor e o único que o piloto, a live e os reels usam. O cartão de dica e o slide de chamada seguem a mesma linguagem. Os estilos antigos (cartões, destaque, ranking) continuam disponíveis no editor manual.
+- **Oportunidades com cidade**: além do estado, a página ganhou o filtro de **cidade** (lista do estado escolhido, por código IBGE; `GET /api/oportunidades?...&ibge=`, validado como 7 dígitos). Trocar o estado volta a cidade para "Todas"; os filtros ficam salvos no navegador (`opo`).

@@ -2026,20 +2026,30 @@ function opoCalcular(art, margem) {
 
 async function pgOportunidades(params) {
   const salvo = opoLer();
-  const f = { q: params.q ?? salvo.q ?? '', uf: params.uf ?? salvo.uf ?? '', todas: (params.todas ?? salvo.todas ?? '0') === '1' ? '1' : '0', margem: Number(params.margem ?? salvo.margem ?? 20) || 20, ordem: params.ordem ?? salvo.ordem ?? 'prazo' };
+  const f = { q: params.q ?? salvo.q ?? '', uf: params.uf ?? salvo.uf ?? '', ibge: params.ibge ?? (params.uf ? '' : salvo.ibge) ?? '', todas: (params.todas ?? salvo.todas ?? '0') === '1' ? '1' : '0', margem: Number(params.margem ?? salvo.margem ?? 20) || 20, ordem: params.ordem ?? salvo.ordem ?? 'prazo' };
   view.innerHTML = `${cabecalho('Oportunidades', 'O que está sendo ofertado agora para o que você vende, quanto já foi pago antes e o preço que cabe na sua margem.')}
     <form class="filters mb-3" id="fOpo"><div class="row g-2 align-items-end">
       <div class="col-lg-4"><label class="form-label small mb-1">O que a sua empresa vende?</label><div class="input-group"><span class="input-group-text"><i class="bi bi-search"></i></span>
         <input class="form-control" name="q" value="${esc(f.q)}" placeholder="Ex.: cadeira de escritório, papel A4, material de limpeza" maxlength="80" autocomplete="off"></div></div>
       <div class="col-6 col-lg-2"><label class="form-label small mb-1">Estado</label><select class="form-select" name="uf">${opts(Object.fromEntries(META.ufs.map((u) => [u, u])), f.uf, 'Brasil todo')}</select></div>
-      <div class="col-6 col-lg-2"><label class="form-label small mb-1">Tipo</label><select class="form-select" name="todas"><option value="0" ${f.todas === '0' ? 'selected' : ''}>Compra direta</option><option value="1" ${f.todas === '1' ? 'selected' : ''}>Todas as modalidades</option></select></div>
-      <div class="col-6 col-lg-2"><label class="form-label small mb-1">Margem desejada</label><div class="input-group"><input class="form-control px-2" type="number" name="margem" min="0" max="60" step="1" value="${f.margem}"><span class="input-group-text px-2">%</span></div></div>
-      <div class="col-6 col-lg-2"><label class="form-label small mb-1">Ordenar</label><select class="form-select" name="ordem"><option value="prazo" ${f.ordem === 'prazo' ? 'selected' : ''}>Prazo</option><option value="folga" ${f.ordem === 'folga' ? 'selected' : ''}>Maior folga</option><option value="valor" ${f.ordem === 'valor' ? 'selected' : ''}>Maior valor</option></select></div>
+      <div class="col-6 col-lg-3"><label class="form-label small mb-1">Cidade</label><select class="form-select" name="ibge" title="Escolha um estado para filtrar por cidade" ${f.uf ? '' : 'disabled'}><option value="">${f.uf ? 'Todas as cidades' : 'Todas'}</option></select></div>
+      <div class="col-12 col-lg-3"><label class="form-label small mb-1">Tipo</label><select class="form-select" name="todas"><option value="0" ${f.todas === '0' ? 'selected' : ''}>Compra direta</option><option value="1" ${f.todas === '1' ? 'selected' : ''}>Todas as modalidades</option></select></div>
+      <div class="col-6 col-lg-3"><label class="form-label small mb-1">Margem desejada</label><div class="input-group"><input class="form-control px-2" type="number" name="margem" min="0" max="60" step="1" value="${f.margem}"><span class="input-group-text px-2">%</span></div></div>
+      <div class="col-6 col-lg-3"><label class="form-label small mb-1">Ordenar</label><select class="form-select" name="ordem"><option value="prazo" ${f.ordem === 'prazo' ? 'selected' : ''}>Prazo</option><option value="folga" ${f.ordem === 'folga' ? 'selected' : ''}>Maior folga</option><option value="valor" ${f.ordem === 'valor' ? 'selected' : ''}>Maior valor</option></select></div>
     </div><div class="d-flex flex-wrap align-items-center gap-2 mt-3"><button class="btn btn-primary" type="submit"><i class="bi bi-bullseye"></i> Ver oportunidades</button><span id="opoSug" class="d-flex flex-wrap gap-1"></span></div></form>
     <div id="opoRes"></div>`;
   if (!USUARIO) { $('#opoRes').innerHTML = pedirLogin('Entre na sua conta para ver as oportunidades.'); return; }
   const viva = paginaViva(), res = $('#opoRes'), form = $('#fOpo');
-  const ler = () => { const d = Object.fromEntries(new FormData(form)); return { q: String(d.q || '').trim(), uf: d.uf || '', todas: d.todas === '1' ? '1' : '0', margem: Math.min(60, Math.max(0, Number(d.margem) || 0)), ordem: d.ordem || 'prazo' }; };
+  const selCidade = form.querySelector('select[name="ibge"]');
+  const carregarCidades = async (uf, atual) => {
+    if (!uf) { selCidade.innerHTML = '<option value="">Todas</option>'; selCidade.disabled = true; return; }
+    const lista = await api('/api/municipios?uf=' + encodeURIComponent(uf)).catch(() => []);
+    if (!viva() || form.uf.value !== uf) return;
+    selCidade.innerHTML = '<option value="">Todas as cidades</option>' + lista.map((m) => `<option value="${esc(m.ibge)}" ${String(m.ibge) === String(atual) ? 'selected' : ''}>${esc(m.nome)}</option>`).join('');
+    selCidade.disabled = false;
+  };
+  const localDe = (v) => { const nome = v.ibge ? selCidade.selectedOptions[0]?.textContent : ''; return nome ? `${nome}/${v.uf}` : v.uf; };
+  const ler = () => { const d = Object.fromEntries(new FormData(form)); return { q: String(d.q || '').trim(), uf: d.uf || '', ibge: d.uf ? (d.ibge || '') : '', todas: d.todas === '1' ? '1' : '0', margem: Math.min(60, Math.max(0, Number(d.margem) || 0)), ordem: d.ordem || 'prazo' }; };
   async function buscar() {
     const v = ler(); opoGravar(v);
     if (v.q.length < 3) { res.innerHTML = vazio('bi-bullseye', 'Digite o que a sua empresa vende (ex.: cadeira de escritório) para ver as oportunidades abertas.'); return; }
@@ -2047,21 +2057,24 @@ async function pgOportunidades(params) {
     let r; try { r = await api(`/api/oportunidades?${new URLSearchParams(v)}`); } catch (e) { if (viva()) res.innerHTML = erro(e.message); return; }
     if (!viva()) return;
     if (r.sugestoes?.length) $('#opoSug').innerHTML = r.sugestoes.filter((s) => s !== v.q).map((s) => `<button type="button" class="chip chip-brand border-0" data-s="${esc(s)}">${esc(s)}</button>`).join('');
-    if (!r.itens.length) { res.innerHTML = vazio('bi-emoji-neutral', `Nenhuma ${v.todas === '1' ? 'licitação' : 'compra direta'} aberta com itens de “${esc(v.q)}”${v.uf ? ` em ${esc(v.uf)}` : ''}. Tente um nome mais simples${v.todas === '1' ? '' : ' ou escolha “Todas as modalidades”'}.`); return; }
+    if (!r.itens.length) { res.innerHTML = vazio('bi-emoji-neutral', `Nenhuma ${v.todas === '1' ? 'licitação' : 'compra direta'} aberta com itens de “${esc(v.q)}”${v.uf ? ` em ${esc(localDe(v))}` : ''}. Tente um nome mais simples${v.ibge ? ' ou escolha “Todas as cidades”' : ''}${v.todas === '1' ? '' : ' ou escolha “Todas as modalidades”'}.`); return; }
     const s = r.resumo;
-    res.innerHTML = `<div class="opo-resumo"><span><b>${fmtNum(r.total)}</b> abertas para “${esc(v.q)}”</span><span><b>${s.comHistorico}</b> com preço pago antes para comparar</span>
+    res.innerHTML = `<div class="opo-resumo"><span><b>${fmtNum(r.total)}</b> abertas para “${esc(v.q)}”${v.uf ? ` em ${esc(localDe(v))}` : ''}</span><span><b>${s.comHistorico}</b> com preço pago antes para comparar</span>
       ${s.folgaMediaPct != null ? `<span>Folga média sobre o estimado: <b>${opoPct(s.folgaMediaPct)}</b></span>` : ''}</div>
       ${r.itens.map((o) => opoCartao(o, r.filtros.margem)).join('')}
       <p class="small text-muted mt-3"><i class="bi bi-info-circle"></i> Valores são estimativas feitas com compras anteriores registradas no PNCP (mediana e 1º quartil do que foi pago). O preço sugerido nunca passa do estimado pelo órgão. Confira o edital e o seu custo real antes de propor; nada aqui garante resultado.</p>`;
     res.querySelectorAll('.opo').forEach((art) => art.addEventListener('input', (e) => { if (e.target.classList.contains('opo-custo')) opoCalcular(art, r.filtros.margem); }));
   }
   form.addEventListener('submit', (e) => { e.preventDefault(); buscar(); });
+  form.uf.addEventListener('change', () => { selCidade.value = ''; carregarCidades(form.uf.value, ''); });
   form.addEventListener('change', (e) => { if (e.target.name !== 'q') buscar(); });
   $('#opoSug').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (b) { form.q.value = b.dataset.s; buscar(); } });
   const ini = await api('/api/oportunidades?q=').catch(() => null);
   if (!viva()) return;
   if (ini?.sugestoes?.length) $('#opoSug').innerHTML = ini.sugestoes.map((x) => `<button type="button" class="chip chip-brand border-0" data-s="${esc(x)}">${esc(x)}</button>`).join('');
   if (!f.q && ini?.sugestoes?.length) { form.q.value = ini.sugestoes[0]; }
+  if (f.uf) await carregarCidades(f.uf, f.ibge);
+  if (!viva()) return;
   buscar();
 }
 

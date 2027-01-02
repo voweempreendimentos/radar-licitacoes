@@ -15,7 +15,7 @@ const futuro = (dias) => new Date(Date.now() - 3 * 3600_000 + dias * 86400_000).
 function licitacao(id, { objeto, uf = 'SC', modalidadeId = '8', dias = 3, valor = 1000 }) {
   const dados = { id, objeto, orgao: 'PREFEITURA TESTE', municipio: 'Araranguá', uf, modalidade: modalidadeId === '8' ? 'Dispensa' : 'Pregão', modalidadeId, valor, encerramentoPropostas: futuro(dias), linkPncp: `https://pncp.gov.br/${id}` };
   const r = db.prepare('INSERT INTO licitacoes (id, uf, ibge, municipio, modalidade_id, objeto, orgao, publicacao, encerramento, valor, dados) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-    .run(id, uf, '4201606', 'Araranguá', modalidadeId, objeto, 'PREFEITURA TESTE', futuro(-1), futuro(dias), valor, JSON.stringify(dados));
+    .run(id, uf, '4201406', 'Araranguá', modalidadeId, objeto, 'PREFEITURA TESTE', futuro(-1), futuro(dias), valor, JSON.stringify(dados));
   db.prepare('INSERT INTO licitacoes_fts (rowid, objeto, orgao, municipio) VALUES (?,?,?,?)').run(Number(r.lastInsertRowid), objeto, 'PREFEITURA TESTE', 'Araranguá');
 }
 function item(id, numero, descricao, quantidade, valorUnitario, unidade = 'Unidade') {
@@ -95,4 +95,24 @@ test('alertas do usuário viram sugestões', () => {
   db.prepare("INSERT INTO usuarios (id, nome, email, senha_hash) VALUES (1, 'T', 't@t.com', 'x')").run();
   db.prepare("INSERT INTO alertas (usuario_id, q) VALUES (1, 'cadeira de escritório'), (1, ''), (1, 'cadeira de escritório')").run();
   assert.deepEqual(op.sugestoes(1), ['cadeira de escritório']);
+});
+
+test('filtro de cidade: só as licitações do município (código IBGE), junto com o estado; código inválido é ignorado', () => {
+  // Criciúma/SC, outra cidade do mesmo estado
+  const id = 'F-1', dados = { id, objeto: 'Cadeiras para a escola', orgao: 'PREFEITURA CRICIUMA', municipio: 'Criciúma', uf: 'SC', modalidade: 'Dispensa', modalidadeId: '8', valor: 1000, encerramentoPropostas: futuro(3), linkPncp: '' };
+  const r = db.prepare('INSERT INTO licitacoes (id, uf, ibge, municipio, modalidade_id, objeto, orgao, publicacao, encerramento, valor, dados) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .run(id, 'SC', '4204608', 'Criciúma', '8', dados.objeto, dados.orgao, futuro(-1), futuro(3), 1000, JSON.stringify(dados));
+  db.prepare('INSERT INTO licitacoes_fts (rowid, objeto, orgao, municipio) VALUES (?,?,?,?)').run(Number(r.lastInsertRowid), dados.objeto, dados.orgao, 'Criciúma');
+  item(id, 1, 'Cadeira de escritório giratória', 6, 480);
+
+  const sc = op.listar(1, { q: 'cadeira', uf: 'SC' }).itens.map((o) => o.id);
+  assert.ok(sc.includes('F-1') && sc.includes('A-1'), 'no estado todo aparecem as duas cidades');
+  const crici = op.listar(1, { q: 'cadeira', uf: 'SC', ibge: '4204608' });
+  assert.deepEqual(crici.itens.map((o) => o.id), ['F-1'], 'só Criciúma');
+  assert.equal(crici.filtros.ibge, '4204608');
+  const ararangua = op.listar(1, { q: 'cadeira', uf: 'SC', ibge: '4201406' }).itens.map((o) => o.id);
+  assert.ok(ararangua.includes('A-1') && !ararangua.includes('F-1'));
+  const invalido = op.listar(1, { q: 'cadeira', uf: 'SC', ibge: "4204608' OR 1=1" });
+  assert.equal(invalido.filtros.ibge, '', 'código fora do formato é ignorado');
+  assert.ok(invalido.itens.length >= 2);
 });
