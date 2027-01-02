@@ -44,6 +44,19 @@ test('IA: sem chave é detectado; com chave a chamada usa o modelo padrão e a c
   } finally { globalThis.fetch = original; delete process.env.ANTHROPIC_API_KEY; }
 });
 
+test('IA: cada recusa da Anthropic vira uma explicação em português, sem repetir o corpo da resposta', () => {
+  const corpo = (tipo, message) => JSON.stringify({ type: 'error', error: { type: tipo, message } });
+  assert.match(ap.erroDaIA(400, corpo('invalid_request_error', 'Your credit balance is too low to access the Anthropic API.')), /sem crédito/);
+  assert.match(ap.erroDaIA(401, corpo('authentication_error', 'invalid x-api-key')), /recusou a chave/);
+  assert.match(ap.erroDaIA(403, corpo('permission_error', 'no access')), /permissão/);
+  assert.match(ap.erroDaIA(404, corpo('not_found_error', 'model: xyz')), /modelo de IA configurado .*não foi encontrado/);
+  assert.match(ap.erroDaIA(429, corpo('rate_limit_error', 'slow down')), /limite de uso/);
+  assert.match(ap.erroDaIA(529, corpo('overloaded_error', 'Overloaded')), /instável ou sobrecarregada/);
+  assert.match(ap.erroDaIA(500, ''), /instável/);
+  assert.equal(ap.erroDaIA(400, 'não é json'), 'A IA não respondeu agora. Tente de novo.');
+  assert.ok(!ap.erroDaIA(401, corpo('authentication_error', 'invalid x-api-key sk-ant-segredo')).includes('sk-ant'));
+});
+
 test('equipe de agentes: valida o pedido e só permite uma pesquisa por vez por usuário', async () => {
   assert.throws(() => eq.iniciar(7, { pedido: 'a' }), (e) => e.status === 400);
   const original = globalThis.fetch;
